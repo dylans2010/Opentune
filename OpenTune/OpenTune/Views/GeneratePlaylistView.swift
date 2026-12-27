@@ -187,95 +187,6 @@ struct GeneratePlaylistView: View {
     }
 
     var body: some View {
-        ZStack {
-            if generating || revealTransition {
-                MIEImmersiveGenerationView(
-                    prompt: submittedPrompt.isEmpty ? composedPrompt : submittedPrompt,
-                    stage: progressReporter.stage,
-                    progress: progressReporter.value,
-                    seedSongs: immersiveSeedPool,
-                    previewSongs: previewSongs,
-                    resultSongs: revealTransition ? (result?.songs ?? []) : [],
-                    isRevealing: revealTransition,
-                    sessionKey: generationID,
-                    onCancel: { cancelGeneration() },
-                    onDebugSimulateFailure: {
-                        #if DEBUG
-                        cancelGeneration()
-                        errorMessage = "Simulated generation failure (debug)"
-                        MIERendererDiagnostics.shared.generationLifecycle = "failed"
-                        #endif
-                    }
-                )
-                .transition(.opacity)
-                .zIndex(2)
-            } else if result != nil || !combinedSongs.isEmpty {
-                resultsScreen
-                    .transition(.opacity)
-            } else {
-                promptScreen
-                    .transition(.opacity)
-            }
-        }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: revealTransition)
-        .preferredColorScheme(.dark)
-        .alert("Something Went Wrong", isPresented: Binding(
-            get: { errorMessage != nil },
-            set: { if !$0 { errorMessage = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
-        }
-        .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
-        .onChange(of: photoItem) { _, item in
-            guard let item else { return }
-            Task {
-                do {
-                    if let data = try await item.loadTransferable(type: Data.self) {
-                        setArtwork(data)
-                    }
-                } catch {
-                    errorMessage = error.localizedDescription
-                }
-            }
-        }
-        .sheet(isPresented: $showAddSongsSheet) {
-            AddSongsSheet(selected: $manualSongs)
-        }
-        .sheet(isPresented: $showAddToPlaylist) {
-            GeneratePlaylistAddToSheet(songs: combinedSongs)
-        }
-        .task { await prepareArtworkInfrastructure() }
-        .onAppear { refreshRecents() }
-        .onDisappear {
-            dictation.stop()
-            generationTask?.cancel()
-            revealTask?.cancel()
-        }
-    }
-
-    private var promptScreen: some View {
-        MIEPlaylistPromptView(
-            prompt: $prompt,
-            focus: $promptFocused,
-            dictation: dictation,
-            canSubmit: request.hasContent || !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            ideas: Self.playlistIdeas,
-            recentSessions: recentSessions,
-            topBar: AnyView(topBar),
-            onSubmit: { generate() },
-            onIdea: { idea in
-                prompt = idea
-                generate()
-            },
-            onRecent: { session in
-                loadSession(session)
-            }
-        )
-    }
-
-    private var resultsScreen: some View {
         ZStack(alignment: .bottom) {
             PlaygroundBackdrop()
                 .ignoresSafeArea()
@@ -301,14 +212,84 @@ struct GeneratePlaylistView: View {
                     }
                     .padding(.horizontal, AppSpacing.md)
                     .padding(.top, AppSpacing.sm)
-                    .padding(.bottom, 130)
+                    .padding(.bottom, result == nil ? 360 : 40)
                     .frame(maxWidth: 640)
                     .frame(maxWidth: .infinity)
                 }
                 .scrollDismissesKeyboard(.interactively)
             }
 
-            bottomGlassPanel
+            if result == nil && !generating && !revealTransition {
+                bottomGlassPanel
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+
+            if generating || revealTransition {
+                MIEImmersiveGenerationView(
+                    prompt: submittedPrompt.isEmpty ? composedPrompt : submittedPrompt,
+                    stage: progressReporter.stage,
+                    progress: progressReporter.value,
+                    seedSongs: immersiveSeedPool,
+                    previewSongs: previewSongs,
+                    resultSongs: revealTransition ? (result?.songs ?? []) : [],
+                    isRevealing: revealTransition,
+                    sessionKey: generationID,
+                    onCancel: { cancelGeneration() },
+                    onDebugSimulateFailure: {
+                        #if DEBUG
+                        cancelGeneration()
+                        errorMessage = "Simulated generation failure (debug)"
+                        MIERendererDiagnostics.shared.generationLifecycle = "failed"
+                        #endif
+                    }
+                )
+                .transition(.opacity)
+                .zIndex(2)
+            }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: revealTransition)
+        .preferredColorScheme(.dark)
+        .alert("Something Went Wrong", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "")
+        }
+        .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
+        .onChange(of: photoItem) { _, item in
+            guard let item else { return }
+            Task {
+                do {
+                    if let data = try await item.loadTransferable(type: Data.self) {
+                        setArtwork(data)
+                    }
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
+            }
+        }
+        .onChange(of: promptFocused) { _, focused in
+            if focused {
+                MIEKeyboardGlowController.shared.start()
+            } else {
+                MIEKeyboardGlowController.shared.stop()
+            }
+        }
+        .sheet(isPresented: $showAddSongsSheet) {
+            AddSongsSheet(selected: $manualSongs)
+        }
+        .sheet(isPresented: $showAddToPlaylist) {
+            GeneratePlaylistAddToSheet(songs: combinedSongs)
+        }
+        .task { await prepareArtworkInfrastructure() }
+        .onAppear { refreshRecents() }
+        .onDisappear {
+            MIEKeyboardGlowController.shared.stop()
+            dictation.stop()
+            generationTask?.cancel()
+            revealTask?.cancel()
         }
     }
 
@@ -522,7 +503,7 @@ struct GeneratePlaylistView: View {
     }
 
     private var resultsSection: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.md) {
+        VStack(alignment: .leading, spacing: 14) {
             if let result, result.songs.isEmpty, manualSongs.isEmpty {
                 Label(result.note ?? String(localized: "No songs were found."), systemImage: "exclamationmark.circle")
                     .font(.subheadline)
@@ -532,6 +513,77 @@ struct GeneratePlaylistView: View {
                     .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
             } else {
                 resultHero
+
+                HStack(spacing: 10) {
+                    Button {
+                        Haptics.impact(.light)
+                        player.play(combinedSongs, source: .named(String(localized: "Generated Playlist"), icon: "sparkles"))
+                    } label: {
+                        Label("Play", systemImage: "play.fill")
+                            .font(.subheadline.weight(.bold))
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .foregroundStyle(.white)
+                            .background(
+                                LinearGradient(
+                                    colors: [AppTheme.accent, AppTheme.accent.opacity(0.72)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                in: Capsule()
+                            )
+                            .shadow(color: AppTheme.accent.opacity(0.45), radius: 14, y: 5)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("generate-playlist-play")
+
+                    if result != nil {
+                        Button {
+                            generate()
+                        } label: {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 48, height: 48)
+                                .background(Color.white.opacity(0.10), in: Circle())
+                                .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(generating)
+                        .accessibilityLabel("Regenerate")
+                        .accessibilityIdentifier("generate-playlist-regenerate")
+                    }
+
+                    if result != nil {
+                        Menu {
+                            Button {
+                                player.addToQueue(combinedSongs)
+                                Haptics.selection()
+                            } label: {
+                                Label("Queue All", systemImage: "text.badge.plus")
+                            }
+                            Button {
+                                showAddToPlaylist = true
+                            } label: {
+                                Label("Add to Playlist", systemImage: "music.note.list")
+                            }
+                            if canUndo {
+                                Button {
+                                    undoLastChange()
+                                } label: {
+                                    Label("Undo", systemImage: "arrow.uturn.backward")
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                                .font(.title3)
+                                .foregroundStyle(Color.white.opacity(0.85))
+                                .frame(width: 48, height: 48)
+                                .background(Color.white.opacity(0.10), in: Circle())
+                                .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75))
+                        }
+                        .accessibilityLabel("Playlist actions")
+                    }
+                }
 
                 if let note = result?.note {
                     Label(note, systemImage: "info.circle")
@@ -544,62 +596,9 @@ struct GeneratePlaylistView: View {
                         .foregroundStyle(Color.white.opacity(0.7))
                 }
 
-                HStack(spacing: AppSpacing.sm) {
-                    Button {
-                        Haptics.impact(.light)
-                        player.play(combinedSongs, source: .named(String(localized: "Generated Playlist"), icon: "sparkles"))
-                    } label: {
-                        Label("Play", systemImage: "play.fill")
-                            .font(.subheadline.weight(.bold))
-                            .frame(maxWidth: .infinity, minHeight: 46)
-                            .foregroundStyle(.white)
-                            .background(
-                                LinearGradient(
-                                    colors: [AppTheme.accent, AppTheme.accent.opacity(0.72)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                in: Capsule()
-                            )
-                            .shadow(color: AppTheme.accent.opacity(0.45), radius: 12, y: 4)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("generate-playlist-play")
-
-                    if result != nil {
-                        Button {
-                            generate()
-                        } label: {
-                            Label("Regenerate", systemImage: "arrow.triangle.2.circlepath")
-                                .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity, minHeight: 46)
-                                .foregroundStyle(.white)
-                                .background(Color.white.opacity(0.12), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(generating)
-                        .accessibilityIdentifier("generate-playlist-regenerate")
-                    }
-                }
-
                 if result != nil {
-                    HStack(spacing: AppSpacing.sm) {
-                        playlistActionButton("Queue All", systemImage: "text.badge.plus") {
-                            player.addToQueue(combinedSongs)
-                            Haptics.selection()
-                        }
-                        playlistActionButton("Add to Playlist", systemImage: "music.note.list") {
-                            showAddToPlaylist = true
-                        }
-                        if canUndo {
-                            playlistActionButton("Undo", systemImage: "arrow.uturn.backward") {
-                                undoLastChange()
-                            }
-                        }
-                    }
-
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 8) {
                             ForEach(Self.refineChips, id: \.self) { chip in
                                 Button {
                                     Haptics.selection()
@@ -612,11 +611,12 @@ struct GeneratePlaylistView: View {
                                 } label: {
                                     Text(chip)
                                         .font(.caption.weight(.semibold))
-                                        .foregroundStyle(Color.white.opacity(0.85))
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 7)
-                                        .frame(minHeight: 32)
-                                        .background(Color.white.opacity(0.10), in: Capsule())
+                                        .foregroundStyle(Color.white.opacity(0.88))
+                                        .padding(.horizontal, 13)
+                                        .padding(.vertical, 8)
+                                        .background(.ultraThinMaterial, in: Capsule())
+                                        .background(Color.white.opacity(0.06), in: Capsule())
+                                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.6))
                                 }
                                 .buttonStyle(.plain)
                                 .disabled(generating)
@@ -626,36 +626,61 @@ struct GeneratePlaylistView: View {
                     .scrollClipDisabled()
                 }
 
-                LazyVStack(spacing: AppSpacing.sm) {
-                    ForEach(combinedSongs.indexed) { entry in
-                        songRow(entry.song)
+                HStack {
+                    Text("Songs")
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(.white)
+                    Text("\(combinedSongs.count)")
+                        .font(.caption.weight(.bold).monospacedDigit())
+                        .foregroundStyle(Color.white.opacity(0.7))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.white.opacity(0.10), in: Capsule())
+                    Spacer()
+                    if !manualSongs.isEmpty {
+                        Text("\(manualSongs.count) added")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Color.white.opacity(0.55))
                     }
                 }
+                .padding(.horizontal, 4)
+                .padding(.top, 2)
+
+                LazyVStack(spacing: 0) {
+                    ForEach(combinedSongs.indexed) { entry in
+                        songRow(entry.song)
+                        if entry.index < combinedSongs.count - 1 {
+                            Rectangle()
+                                .fill(Color.white.opacity(0.07))
+                                .frame(height: 0.5)
+                                .padding(.leading, 76)
+                        }
+                    }
+                }
+                .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.75)
+                        .allowsHitTesting(false)
+                )
             }
         }
-        .padding(AppSpacing.md)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.75)
-                .allowsHitTesting(false)
-        )
     }
 
     private var resultHero: some View {
-        HStack(alignment: .center, spacing: AppSpacing.md) {
+        HStack(alignment: .center, spacing: 14) {
             Button {
                 showPhotoPicker = true
             } label: {
                 ZStack(alignment: .bottomTrailing) {
                     coverPreview
-                        .frame(width: 92, height: 92)
-                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+                        .frame(width: 96, height: 96)
+                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                         .overlay(
-                            RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
                                 .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.75)
                         )
-                        .shadow(color: .black.opacity(0.4), radius: 14, y: 6)
+                        .shadow(color: .black.opacity(0.42), radius: 16, y: 8)
                     Image(systemName: "camera.fill")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.white)
@@ -668,22 +693,22 @@ struct GeneratePlaylistView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Change cover art")
 
-            VStack(alignment: .leading, spacing: 7) {
-                if let summary = result?.summary, !summary.isEmpty {
-                    Text(summary)
-                        .font(.callout)
-                        .foregroundStyle(Color.white.opacity(0.8))
-                        .lineLimit(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
                     statChip(countText(combinedSongs), systemImage: "music.note.list")
                     if combinedSongs.contains(where: { $0.isExplicit == true }) {
                         statChip("Explicit", systemImage: "e.circle")
                     }
-                    if result?.usedFoundationModels == true {
-                        AppleIntelligenceLabel("Apple Intelligence")
-                    }
+                }
+                if let summary = result?.summary, !summary.isEmpty {
+                    Text(summary)
+                        .font(.callout)
+                        .foregroundStyle(Color.white.opacity(0.78))
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if result?.usedFoundationModels == true {
+                    AppleIntelligenceLabel("Apple Intelligence")
                 }
             }
             Spacer(minLength: 0)
@@ -714,15 +739,17 @@ struct GeneratePlaylistView: View {
 
     private func songRow(_ song: Song) -> some View {
         let isGenerated = result?.songs.contains(where: { $0.videoId == song.videoId }) == true
-        return HStack(spacing: AppSpacing.xs) {
+        return HStack(spacing: 12) {
             Artwork(url: song.thumbnailUrl)
-                .frame(width: 44, height: 44)
+                .frame(width: 48, height: 48)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(song.title)
-                    .font(.body.weight(.medium))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                 SubtitleLine(text: song.artist, explicit: song.isExplicit == true)
+                    .font(.caption)
             }
             if lockedIds.contains(song.videoId) {
                 Image(systemName: "lock.fill")
@@ -735,35 +762,15 @@ struct GeneratePlaylistView: View {
                 ProgressView().controlSize(.small)
             } else {
                 PreviewButton(song: song, previews: previews)
-                if isGenerated {
-                    Button {
-                        Haptics.selection()
-                        replace(song)
-                    } label: {
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                            .font(.title3)
-                            .foregroundStyle(Color.white.opacity(0.65))
-                            .frame(width: 34, height: 34)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Replace \(song.title) with a similar song")
-                }
-                Button(role: .destructive) {
-                    Haptics.selection()
-                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { remove(song) }
-                } label: {
-                    Image(systemName: "minus.circle")
-                        .font(.title3)
-                        .foregroundStyle(AppTheme.destructive)
-                        .frame(width: 34, height: 34)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .tint(AppTheme.destructive)
-                .accessibilityLabel("Remove \(song.title)")
-
                 Menu {
+                    if isGenerated {
+                        Button {
+                            Haptics.selection()
+                            replace(song)
+                        } label: {
+                            Label("Replace with Similar", systemImage: "arrow.triangle.2.circlepath")
+                        }
+                    }
                     Button {
                         player.playNext(song)
                     } label: {
@@ -788,17 +795,25 @@ struct GeneratePlaylistView: View {
                             Button(Self.feedbackTitle(kind)) { recordTrackFeedback(kind, for: song) }
                         }
                     }
+                    Divider()
+                    Button(role: .destructive) {
+                        Haptics.selection()
+                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { remove(song) }
+                    } label: {
+                        Label("Remove", systemImage: "minus.circle")
+                    }
                 } label: {
                     Image(systemName: "ellipsis")
                         .font(.body.weight(.semibold))
                         .foregroundStyle(Color.white.opacity(0.65))
-                        .frame(width: 30, height: 34)
+                        .frame(width: 32, height: 40)
                         .contentShape(Rectangle())
                 }
+                .accessibilityLabel("Actions for \(song.title)")
             }
-            SongMenu(song: song, inPlaylist: nil)
-                .foregroundStyle(Color.white.opacity(0.65))
         }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
     }
 
     private var bottomGlassPanel: some View {

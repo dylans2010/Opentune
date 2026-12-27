@@ -791,3 +791,132 @@ struct MIEDiagnosticsView: View {
     }
 }
 #endif
+
+// MARK: - Keyboard glow behind the system keyboard
+
+/// Passthrough window that never takes touches.
+private final class MIEPassthroughWindow: UIWindow {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
+}
+
+/// Shows a rainbow glow in a window placed just below the system keyboard
+/// window, so the translucent keyboard blurs the colour behind it.
+@MainActor
+final class MIEKeyboardGlowController {
+    static let shared = MIEKeyboardGlowController()
+
+    private var window: UIWindow?
+    private var tokens: [NSObjectProtocol] = []
+    private var active = false
+
+    func start() {
+        guard !active else { return }
+        active = true
+        let center = NotificationCenter.default
+        tokens.append(center.addObserver(
+            forName: UIResponder.keyboardWillChangeFrameNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect ?? .zero
+            let duration = note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
+            Task { @MainActor in
+                self?.update(frame: frame, duration: duration)
+            }
+        })
+        tokens.append(center.addObserver(
+            forName: UIResponder.keyboardWillHideNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.hide()
+            }
+        })
+    }
+
+    func stop() {
+        guard active else { return }
+        active = false
+        for token in tokens { NotificationCenter.default.removeObserver(token) }
+        tokens.removeAll()
+        hide()
+        window?.rootViewController = nil
+        window = nil
+    }
+
+    private func update(frame: CGRect, duration: Double) {
+        guard active, frame.width > 0, frame.height > 0 else {
+            hide()
+            return
+        }
+        guard let glowWindow = ensureWindow() else { return }
+        glowWindow.isHidden = false
+        UIView.animate(withDuration: max(0.01, duration), delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+            glowWindow.frame = frame
+        }
+    }
+
+    private func hide() {
+        guard let window else { return }
+        window.isHidden = true
+    }
+
+    private func ensureWindow() -> UIWindow? {
+        if let window { return window }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return nil }
+        let created = MIEPassthroughWindow(windowScene: scene)
+        created.windowLevel = UIWindow.Level.alert + 1
+        created.backgroundColor = .clear
+        created.isOpaque = false
+        created.isUserInteractionEnabled = false
+        created.isHidden = false
+        let host = UIHostingController(rootView: MIEKeyboardGlowView())
+        host.view.backgroundColor = .clear
+        host.view.isOpaque = false
+        created.rootViewController = host
+        window = created
+        return created
+    }
+}
+
+/// Saturated rainbow light that sits behind the keyboard blur.
+struct MIEKeyboardGlowView: View {
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { context in
+            let phase = MIERainbowColorEngine.phase(at: context.date.timeIntervalSinceReferenceDate)
+            ZStack {
+                LinearGradient(
+                    colors: [
+                        MIERainbowColorEngine.color(phase: phase, offset: 0.0, intensity: 1),
+                        MIERainbowColorEngine.color(phase: phase, offset: 0.13, intensity: 1),
+                        MIERainbowColorEngine.color(phase: phase, offset: 0.27, intensity: 1),
+                        MIERainbowColorEngine.color(phase: phase, offset: 0.42, intensity: 1),
+                        MIERainbowColorEngine.color(phase: phase, offset: 0.57, intensity: 1),
+                        MIERainbowColorEngine.color(phase: phase, offset: 0.72, intensity: 1),
+                        MIERainbowColorEngine.color(phase: phase, offset: 0.86, intensity: 1),
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                // Brighter wash near the top edge of the keyboard.
+                RadialGradient(
+                    colors: [
+                        Color.white.opacity(0.32),
+                        MIERainbowColorEngine.color(phase: phase, offset: 0.45, intensity: 1).opacity(0.25),
+                        Color.clear,
+                    ],
+                    center: .top,
+                    startRadius: 4,
+                    endRadius: 220
+                )
+                .blendMode(.screen)
+            }
+            .compositingGroup()
+            .opacity(0.96)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+    }
+}
