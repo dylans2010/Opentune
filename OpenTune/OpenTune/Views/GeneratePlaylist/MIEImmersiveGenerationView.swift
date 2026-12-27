@@ -881,42 +881,117 @@ final class MIEKeyboardGlowController {
     }
 }
 
-/// Saturated rainbow light that sits behind the keyboard blur.
+/// Warm amber-style glow that sits behind the keyboard blur. The shape stays
+/// the same as the reference: a bright rim at the top edge that falls into a
+/// dark wash, with a faint second colour in the bottom corners. The hue moves
+/// slowly through the rainbow over time.
 struct MIEKeyboardGlowView: View {
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { context in
             let phase = MIERainbowColorEngine.phase(at: context.date.timeIntervalSinceReferenceDate)
-            ZStack {
-                LinearGradient(
-                    colors: [
-                        MIERainbowColorEngine.color(phase: phase, offset: 0.0, intensity: 1),
-                        MIERainbowColorEngine.color(phase: phase, offset: 0.13, intensity: 1),
-                        MIERainbowColorEngine.color(phase: phase, offset: 0.27, intensity: 1),
-                        MIERainbowColorEngine.color(phase: phase, offset: 0.42, intensity: 1),
-                        MIERainbowColorEngine.color(phase: phase, offset: 0.57, intensity: 1),
-                        MIERainbowColorEngine.color(phase: phase, offset: 0.72, intensity: 1),
-                        MIERainbowColorEngine.color(phase: phase, offset: 0.86, intensity: 1),
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                // Brighter wash near the top edge of the keyboard.
-                RadialGradient(
-                    colors: [
-                        Color.white.opacity(0.32),
-                        MIERainbowColorEngine.color(phase: phase, offset: 0.45, intensity: 1).opacity(0.25),
-                        Color.clear,
-                    ],
-                    center: .top,
-                    startRadius: 4,
-                    endRadius: 220
-                )
-                .blendMode(.screen)
-            }
-            .compositingGroup()
-            .opacity(0.96)
+            glow(phase: phase)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
+    }
+
+    @ViewBuilder
+    private func glow(phase: Double) -> some View {
+        let warm = MIERainbowColorEngine.color(phase: phase, offset: 0.0, intensity: 1)
+        let warmDeep = MIERainbowColorEngine.color(phase: phase, offset: 0.02, intensity: 0.55)
+        let hot = MIERainbowColorEngine.color(phase: phase, offset: -0.015, intensity: 1)
+        // A distant hue for the soft lower corners, like the violet at the
+        // bottom of the reference image.
+        let far = MIERainbowColorEngine.color(phase: phase, offset: 0.38, intensity: 0.85)
+
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            ZStack {
+                // Deep base, tinted with the current colour so the keys sit on
+                // a dark warm field instead of pure black.
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.16, green: 0.10, blue: 0.06).opacity(0.85),
+                        Color(red: 0.08, green: 0.05, blue: 0.04),
+                        Color(red: 0.03, green: 0.025, blue: 0.03),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+
+                // Broad dark wash of the current hue through the middle.
+                LinearGradient(
+                    colors: [
+                        warmDeep.opacity(0.55),
+                        warmDeep.opacity(0.22),
+                        Color.clear,
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+
+                // Bright rim at the top edge, falling off quickly.
+                LinearGradient(
+                    stops: [
+                        .init(color: hot.opacity(0.98), location: 0.0),
+                        .init(color: warm.opacity(0.9), location: 0.06),
+                        .init(color: warm.opacity(0.62), location: 0.16),
+                        .init(color: warmDeep.opacity(0.34), location: 0.32),
+                        .init(color: Color.clear, location: 0.6),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+
+                // Thin lighter line at the very top, like a light source just
+                // above the keyboard.
+                LinearGradient(
+                    colors: [
+                        Color.white.opacity(0.55),
+                        hot.opacity(0.28),
+                        Color.clear,
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: max(24, h * 0.14))
+                .frame(maxHeight: .infinity, alignment: .top)
+                .blendMode(.screen)
+
+                // Wide soft glow across the top, slightly off-centre so the
+                // rim looks like light, not a flat bar.
+                RadialGradient(
+                    colors: [
+                        warm.opacity(0.8),
+                        warm.opacity(0.35),
+                        warmDeep.opacity(0.12),
+                        Color.clear,
+                    ],
+                    center: UnitPoint(x: 0.5, y: -0.04),
+                    startRadius: 0,
+                    endRadius: max(w, h) * 0.62
+                )
+                .blendMode(.screen)
+
+                // Soft lower-corner colour, slowly drifting with the rainbow.
+                RadialGradient(
+                    colors: [far.opacity(0.32), Color.clear],
+                    center: .bottomLeading,
+                    startRadius: 0,
+                    endRadius: max(w, h) * 0.3
+                )
+                .blendMode(.screen)
+                RadialGradient(
+                    colors: [far.opacity(0.26), Color.clear],
+                    center: .bottomTrailing,
+                    startRadius: 0,
+                    endRadius: max(w, h) * 0.26
+                )
+                .blendMode(.screen)
+            }
+            .frame(width: w, height: h)
+            .compositingGroup()
+        }
     }
 }
