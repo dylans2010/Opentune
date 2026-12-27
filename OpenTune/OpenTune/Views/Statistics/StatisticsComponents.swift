@@ -302,6 +302,10 @@ struct StatisticsRankRow: View {
                 .buttonStyle(.plain)
                 .accessibilityHint("Double tap to play")
                 .contextMenu {
+                    Button { withSong { _, song in SongActionCoordinator.shared.presentAddToPlaylist(song) } } label: {
+                        Label("Add to Playlist", systemImage: "text.badge.plus")
+                    }
+                    .tint(AppTheme.accent)
                     Button { withSong { player, song in player.playNext(song) } } label: {
                         Label("Play next", systemImage: "text.insert")
                     }

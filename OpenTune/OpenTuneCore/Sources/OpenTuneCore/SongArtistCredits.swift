@@ -101,6 +101,7 @@ public actor SongArtistCreditsResolver {
     private var running = 0
     private var failures: [String: Int] = [:]
     private var notifyTask: Task<Void, Never>?
+    private var pendingChangedIDs = Set<String>()
     private static let concurrency = 2
     private static let queueLimit = 400
 
@@ -153,7 +154,10 @@ public actor SongArtistCreditsResolver {
         do {
             let json = try await Innertube.shared.next(videoId)
             let credits = InnertubeParser.parseWatchArtistCredits(json, videoId: videoId)
-            if store.store(credits, for: videoId) { scheduleNotification() }
+            if store.store(credits, for: videoId) {
+                pendingChangedIDs.insert(videoId)
+                scheduleNotification()
+            }
         } catch {
             failures[videoId, default: 0] += 1
         }
@@ -170,8 +174,14 @@ public actor SongArtistCreditsResolver {
     private func finishNotification() {
         notifyTask = nil
         store.persistIfNeeded()
+        let changed = Array(pendingChangedIDs)
+        pendingChangedIDs.removeAll()
         Task { @MainActor in
-            NotificationCenter.default.post(name: .songArtistCreditsDidChange, object: nil)
+            NotificationCenter.default.post(
+                name: .songArtistCreditsDidChange,
+                object: nil,
+                userInfo: changed.isEmpty ? nil : ["videoIds": changed]
+            )
         }
     }
 }

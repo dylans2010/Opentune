@@ -160,7 +160,7 @@ struct SongRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var status: NowPlayingStatus
     @EnvironmentObject private var library: Library
-    @ObservedObject private var artistCredits = ArtistCreditsObserver.shared
+    @State private var creditsRevision = 0
     @ScaledMetric(relativeTo: .body) private var artworkSize: CGFloat = 50
 
     let song: Song
@@ -201,6 +201,7 @@ struct SongRow: View {
     }
 
     var body: some View {
+        let _ = creditsRevision
         HStack(spacing: AppSpacing.sm) {
             Button {
                 Haptics.selection()
@@ -265,6 +266,13 @@ struct SongRow: View {
             .accessibilityLabel(accessibilitySummary)
             .accessibilityHint(isSelected != nil ? "Double tap to toggle selection" : "Double tap to play")
             .onAppear { ArtistCreditsObserver.request(song) }
+            .onReceive(NotificationCenter.default.publisher(for: .songArtistCreditsDidChange)) { note in
+                if let ids = note.userInfo?["videoIds"] as? [String] {
+                    if ids.contains(song.videoId) { creditsRevision &+= 1 }
+                } else {
+                    creditsRevision &+= 1
+                }
+            }
             .accessibilityAddTraits(isSelected == true ? [.isSelected] : [])
 
             if isSelected == nil {
@@ -272,6 +280,9 @@ struct SongRow: View {
                 SongMenu(song: song, inPlaylist: inPlaylist)
                     .foregroundStyle(AppTheme.subtle)
             }
+        }
+        .contextMenu {
+            SongMenuContent(song: song, inPlaylist: inPlaylist)
         }
     }
 
@@ -346,22 +357,89 @@ struct SongDownloadStatusBadge: View {
     }
 }
 
-struct SongMenu: View {
+@MainActor
+@Observable
+final class SongActionCoordinator {
+    static let shared = SongActionCoordinator()
+
+    struct PlaylistRequest: Identifiable {
+        let id: String
+        let song: Song
+    }
+
+    struct EditRequest: Identifiable {
+        let id: String
+    }
+
+    var playlistRequest: PlaylistRequest?
+    var editRequest: EditRequest?
+
+    func presentAddToPlaylist(_ song: Song) {
+        playlistRequest = PlaylistRequest(id: song.videoId, song: song)
+    }
+
+    func presentEditInfo(_ videoId: String) {
+        editRequest = EditRequest(id: videoId)
+    }
+}
+
+/// One shared sheet host for Add to Playlist and Edit Info, so song rows do
+/// not each carry their own sheet modifiers while scrolling.
+struct SongActionSheets: ViewModifier {
+    @State private var coordinator = SongActionCoordinator.shared
+
+    func body(content: Content) -> some View {
+        @Bindable var coordinator = coordinator
+        content
+            .sheet(item: $coordinator.playlistRequest) { request in
+                PlaylistPicker(song: request.song)
+            }
+            .sheet(item: $coordinator.editRequest) { request in
+                TrackMetadataEditor(videoId: request.id)
+            }
+    }
+}
+
+extension View {
+    func songActionSheets() -> some View {
+        modifier(SongActionSheets())
+    }
+
+    @ViewBuilder
+    func songContextMenu(_ song: Song?, inPlaylist: String? = nil) -> some View {
+        if let song {
+            contextMenu {
+                SongMenuContent(song: song, inPlaylist: inPlaylist)
+            }
+        } else {
+            self
+        }
+    }
+}
+
+struct SongMenuContent: View {
     @PlayerHandle private var player
     @EnvironmentObject private var library: Library
     @Environment(\.openRoute) private var openRoute
     let song: Song
     var inPlaylist: String?
-    @State private var choosingPlaylist = false
-    @State private var editingInfo = false
 
     private var shareURL: URL {
         URL(string: "https://music.youtube.com/watch?v=\(song.videoId)")!
     }
 
     var body: some View {
-        Menu {
-            Section("Playback") {
+        Section {
+            Button {
+                Haptics.impact(.light)
+                SongActionCoordinator.shared.presentAddToPlaylist(song)
+            } label: {
+                Label("Add to Playlist", systemImage: "text.badge.plus")
+            }
+            .tint(AppTheme.accent)
+        }
+
+        Section("Playback") {
                 Button {
                     Haptics.impact(.light)
                     player.playNext(song)
@@ -420,10 +498,6 @@ struct SongMenu: View {
                 }
                 .tint(library.isLiked(song) ? AppTheme.destructive : AppTheme.accent)
 
-                Button { choosingPlaylist = true } label: {
-                    Label("Add to playlist", systemImage: "text.badge.plus")
-                }
-
                 if let inPlaylist {
                     Button(role: .destructive) {
                         library.remove(song.videoId, from: inPlaylist)
@@ -445,7 +519,9 @@ struct SongMenu: View {
             }
 
             Section("Offline") {
-                SongOfflineMenuItems(song: song) { editingInfo = true }
+                SongOfflineMenuItems(song: song) {
+                    SongActionCoordinator.shared.presentEditInfo(song.videoId)
+                }
             }
 
             Section("Navigate") {
@@ -469,14 +545,22 @@ struct SongMenu: View {
                     }
                 }
             }
+    }
+}
+
+struct SongMenu: View {
+    let song: Song
+    var inPlaylist: String?
+
+    var body: some View {
+        Menu {
+            SongMenuContent(song: song, inPlaylist: inPlaylist)
         } label: {
             Image(systemName: "ellipsis")
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
         .accessibilityLabel(Text("More options for \(song.title)"))
-        .sheet(isPresented: $choosingPlaylist) { PlaylistPicker(song: song) }
-        .sheet(isPresented: $editingInfo) { TrackMetadataEditor(videoId: song.videoId) }
     }
 }
 
@@ -996,6 +1080,7 @@ struct ShelfItemSection: View {
                     ShelfCard(item: item)
                 }
                 .buttonStyle(.plain)
+                .songContextMenu(item.song)
                 .onAppear { onAppear?(item) }
             }
         }
@@ -1032,6 +1117,7 @@ struct ShelfFullListView: View {
                     }
                 }
                 .buttonStyle(.plain)
+                .songContextMenu(item.song)
                 .listRowBackground(Color.clear)
             }
             .listStyle(.plain)

@@ -474,6 +474,13 @@ struct QueuePane: View {
         .contextMenu {
             Button {
                 Haptics.selection()
+                SongActionCoordinator.shared.presentAddToPlaylist(item.song)
+            } label: {
+                Label("Add to Playlist", systemImage: "text.badge.plus")
+            }
+            .tint(AppTheme.accent)
+            Button {
+                Haptics.selection()
                 player.jump(to: player.index + 1 + item.index)
             } label: {
                 Label("Play Now", systemImage: "play.fill")

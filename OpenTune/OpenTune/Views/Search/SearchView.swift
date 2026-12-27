@@ -71,7 +71,7 @@ struct SearchView: View {
             GeneratePlaylistView()
         }
         .whatsNew(.search, isActive: isActive)
-        .navigationTitle(isScrolledAway ? "" : "Search")
+        .navigationTitle("Search")
         .searchable(
             text: $query,
             isPresented: $isSearchPresented,
@@ -156,30 +156,28 @@ struct SearchView: View {
 
     @ToolbarContentBuilder
     private var searchToolbar: some ToolbarContent {
-        if !isScrolledAway {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    Haptics.selection()
-                    showAskForMusic = true
-                } label: {
-                    MusicSparklesSymbol(size: 18)
-                }
-                .accessibilityLabel("Generate Playlist")
-                .accessibilityIdentifier("search-ask-for-music")
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                Haptics.selection()
+                showAskForMusic = true
+            } label: {
+                MusicSparklesSymbol(size: 18)
             }
+            .accessibilityLabel("Generate Playlist")
+            .accessibilityIdentifier("search-ask-for-music")
+        }
 
-            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        ToolbarSpacer(.fixed, placement: .topBarTrailing)
 
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    Haptics.selection()
-                    openRoute?(.radio)
-                } label: {
-                    Label("Radio", systemImage: "dot.radiowaves.left.and.right")
-                }
-                .accessibilityLabel("Radio")
-                .accessibilityIdentifier("search-radio")
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                Haptics.selection()
+                openRoute?(.radio)
+            } label: {
+                Label("Radio", systemImage: "dot.radiowaves.left.and.right")
             }
+            .accessibilityLabel("Radio")
+            .accessibilityIdentifier("search-radio")
         }
     }
 

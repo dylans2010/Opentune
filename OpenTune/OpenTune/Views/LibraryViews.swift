@@ -26,8 +26,6 @@ struct LibraryView: View {
     @AppStorage("library.sortAscending") private var sortAscending = true
 
     @State private var searchText = ""
-    @State private var allTopID: String?
-    @State private var allScrolling = false
     @State private var isSelecting = false
     @State private var selectedIds: Set<String> = []
     @State private var pendingPlaylistDeletion: LocalPlaylist?
@@ -699,37 +697,12 @@ struct LibraryView: View {
                             }
                         }
                     }
-                    .scrollTargetLayout()
                     .padding(.horizontal, AppSpacing.md)
                     .padding(.vertical, AppSpacing.sm)
-                }
-                .scrollPosition(id: $allTopID, anchor: .top)
-                .onScrollPhaseChange { _, phase in
-                    withAnimation(.easeInOut(duration: 0.18)) { allScrolling = phase.isScrolling }
-                }
-                .overlay(alignment: .topTrailing) {
-                    if allScrolling, let text = allTopDateText {
-                        Text(text)
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(AppTheme.primaryText)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .liquidGlass(in: Capsule())
-                            .padding(.top, AppSpacing.xs)
-                            .padding(.trailing, AppSpacing.md)
-                            .transition(.opacity)
-                            .accessibilityLabel("Added in \(text)")
-                    }
                 }
                 .bottomScrollClearance()
             }
         }
-    }
-
-    private var allTopDateText: String? {
-        guard let allTopID, let entry = allEntries.first(where: { $0.id == allTopID }) else { return nil }
-        guard entry.date != .distantPast else { return nil }
-        return entry.date.formatted(.dateTime.month(.abbreviated).year())
     }
 
     @ViewBuilder
@@ -1413,14 +1386,19 @@ struct LibraryView: View {
         switch layoutStyle {
         case .compactList:
             CompactLibrarySongRow(song: song, isSelected: isSelected, onTap: onTap)
+                .songContextMenu(song)
         case .denseList:
             CompactLibrarySongRow(song: song, isSelected: isSelected, artworkSize: 28, dense: true, onTap: onTap)
+                .songContextMenu(song)
         case .largeList:
             CompactLibrarySongRow(song: song, isSelected: isSelected, artworkSize: 60, onTap: onTap)
+                .songContextMenu(song)
         case .bigList:
             CompactLibrarySongRow(song: song, isSelected: isSelected, artworkSize: 84, onTap: onTap)
+                .songContextMenu(song)
         case .circleList:
             CompactLibrarySongRow(song: song, isSelected: isSelected, artworkSize: 50, isCircle: true, onTap: onTap)
+                .songContextMenu(song)
         default:
             SongRow(song: song, isSelected: isSelected, onTap: onTap)
         }
@@ -1472,6 +1450,7 @@ struct LibraryView: View {
                             }
                             .modifier(SelectedAccessibility(selected: isSelecting && selectedIds.contains(song.videoId), title: song.title))
                             .buttonStyle(.plain)
+                            .songContextMenu(song)
                         }
                     }
                     .padding(.horizontal, AppSpacing.md)
@@ -2243,6 +2222,12 @@ struct ImportedListView: View {
                         .tint(.blue)
                     }
                     .contextMenu {
+                        Button {
+                            SongActionCoordinator.shared.presentAddToPlaylist(song)
+                        } label: {
+                            Label("Add to Playlist", systemImage: "text.badge.plus")
+                        }
+                        .tint(AppTheme.accent)
                         Button {
                             activeSheet = .editingTrack(song.videoId)
                         } label: {
@@ -4648,6 +4633,12 @@ struct LibraryDuplicatesSheet: View {
                                         removalButtons(for: song)
                                     }
                                     .contextMenu {
+                                        Button {
+                                            SongActionCoordinator.shared.presentAddToPlaylist(song)
+                                        } label: {
+                                            Label("Add to Playlist", systemImage: "text.badge.plus")
+                                        }
+                                        .tint(AppTheme.accent)
                                         removalButtons(for: song)
                                     }
                             }

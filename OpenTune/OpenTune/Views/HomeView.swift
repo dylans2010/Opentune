@@ -843,6 +843,7 @@ struct HomeView: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    .songContextMenu(song)
 
                 case .album(let collection):
                     Button {

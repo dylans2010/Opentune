@@ -77,6 +77,14 @@ extension FrequentHomeItem {
 extension View {
     func homeCardContextMenu(target: HomeCardTarget, actions: HomeCardActions) -> some View {
         contextMenu {
+            if target.kind == .song, let song = target.songs.first {
+                Button {
+                    SongActionCoordinator.shared.presentAddToPlaylist(song)
+                } label: {
+                    Label("Add to Playlist", systemImage: "text.badge.plus")
+                }
+                .tint(AppTheme.accent)
+            }
             Button { actions.play(target) } label: {
                 Label("Play", systemImage: "play.fill")
             }
@@ -275,7 +283,6 @@ struct PredictiveCarouselSection: View {
                 .padding(.horizontal)
             }
             .scrollTargetBehavior(.viewAligned)
-            .scrollPosition(id: $prominentId)
         }
     }
 }

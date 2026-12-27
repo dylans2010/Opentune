@@ -47,6 +47,7 @@ struct SearchTopResultCard: View, Equatable {
             .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous), tint: AppTheme.accent.opacity(0.055), interactive: true)
         }
         .buttonStyle(.plain)
+        .songContextMenu(entity.song)
         .accessibilityLabel("Top result: \(entity.title), \(entity.typeLine)")
         .accessibilityIdentifier("search-top-result")
     }

@@ -522,6 +522,12 @@ private struct MemoryTrackRow: View {
             Button("Forget", role: .destructive, action: onForget)
         }
         .contextMenu {
+            Button {
+                SongActionCoordinator.shared.presentAddToPlaylist(song)
+            } label: {
+                Label("Add to Playlist", systemImage: "text.badge.plus")
+            }
+            .tint(AppTheme.accent)
             Button("Forget", systemImage: "trash", role: .destructive, action: onForget)
         }
     }

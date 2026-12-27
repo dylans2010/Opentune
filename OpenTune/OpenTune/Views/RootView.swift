@@ -231,6 +231,7 @@ struct RootView: View {
         .skThemedRoot()
         .motionArtworkCovered(showsOnboarding || activeSheet != nil || playerCover != nil)
         .sheet(item: rootSheetPresentation) { sheet in rootSheet(sheet) }
+        .songActionSheets()
         .whatsNewHost()
         .shuffleModeSheet(suppressed: playerCover != nil)
         .overlay {

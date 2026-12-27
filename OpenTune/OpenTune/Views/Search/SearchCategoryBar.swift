@@ -70,13 +70,6 @@ struct SearchListChrome: ViewModifier {
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.immediately)
             .bottomScrollClearance()
-            .onScrollGeometryChange(for: Int.self) { geometry in
-                let distance = geometry.contentOffset.y + geometry.contentInsets.top
-                return distance <= 8 ? 0 : (distance >= 36 ? 2 : 1)
-            } action: { _, zone in
-                guard zone != 1, isScrolledAway != (zone == 2) else { return }
-                withAnimation(.easeOut(duration: 0.2)) { isScrolledAway = zone == 2 }
-            }
     }
 }
 
