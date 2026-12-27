@@ -552,6 +552,7 @@ final class GlobalCacheManager: ObservableObject {
         BlurredArtworkCache.shared.purgeMemory()
         ArtworkColorExtractor.shared.purgeMemory()
         await ArtworkCache.shared.purgeMemory()
+        await MIEArtworkCacheManager.shared.purgeMemory()
     }
 
     func releaseDerivedData() async {
@@ -714,6 +715,7 @@ final class GlobalCacheManager: ObservableObject {
             BlurredArtworkCache.shared.purgeMemory()
             ArtworkColorExtractor.shared.purgeMemory()
             await ArtworkCache.shared.clearAll()
+            await MIEArtworkCacheManager.shared.clearAll()
         case .catalog:
             await CatalogCache.shared.clearAll()
         case .discovery:
@@ -743,6 +745,7 @@ final class GlobalCacheManager: ObservableObject {
         FuzzyMatcher.purgeCache()
         LibraryDuplicates.purgeCache()
         await ArtworkCache.shared.clearAll()
+        await MIEArtworkCacheManager.shared.clearAll()
         await CatalogCache.shared.clearAll()
         await DiscoveryCache.shared.clearAll()
         await IntelligenceCache.shared.clearAll()
@@ -763,6 +766,7 @@ final class GlobalCacheManager: ObservableObject {
         await BackgroundWorkCoordinator.shared.run(lane: .maintenance, priority: .maintenance) {
             for cache in participants { await cache.pruneCache() }
             await ArtworkCache.shared.pruneDiskIfNeeded()
+            await MIEArtworkCacheManager.shared.trimToBudgetIfNeeded()
             await CatalogCache.shared.pruneDisk()
             await DiscoveryCache.shared.pruneDisk()
             await IntelligenceCache.shared.pruneDisk()

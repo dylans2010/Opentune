@@ -165,6 +165,14 @@ struct RootView: View {
             }
             .onChange(of: library.revision) { _, _ in
                 SearchKitHost.libraryDidChange()
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(3))
+                    guard !Task.isCancelled else { return }
+                    let songs = MIEArtworkDiscoveryService.discoverableSongs(library: library)
+                    if !songs.isEmpty {
+                        await MIEArtworkCacheManager.shared.register(songs: songs)
+                    }
+                }
             }
             .onChange(of: SiriNavigator.shared.pending?.tab, initial: true) { _, tab in
                 guard let tab else { return }
@@ -358,6 +366,12 @@ struct RootView: View {
                 if launchPlayerOnLaunch && player.hasPublishedNowPlayingSession {
                     NotificationCenter.default.post(name: .openTuneShowNowPlaying, object: nil)
                 }
+            }
+        }
+        let artworkSongs = MIEArtworkDiscoveryService.discoverableSongs(library: library)
+        if !artworkSongs.isEmpty {
+            Task(priority: .utility) {
+                await MIEArtworkCacheManager.shared.register(songs: artworkSongs)
             }
         }
     }

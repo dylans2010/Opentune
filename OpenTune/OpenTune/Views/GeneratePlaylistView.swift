@@ -50,6 +50,10 @@ struct GeneratePlaylistView: View {
     @StateObject private var progressReporter = GenerationProgressReporter()
     @StateObject private var dictation = PromptDictationController()
     @FocusState private var promptFocused: Bool
+    @State private var submittedPrompt = ""
+    @State private var revealTransition = false
+    @State private var revealTask: Task<Void, Never>?
+    @State private var immersiveSeedPool: [Song] = []
 
     var onUse: ((GeneratedPlaylist) -> Void)?
 
@@ -183,48 +187,37 @@ struct GeneratePlaylistView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            PlaygroundBackdrop()
-                .ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                topBar
-                    .padding(.horizontal, AppSpacing.md)
-                    .padding(.top, AppSpacing.sm)
-                    .padding(.bottom, AppSpacing.xs)
-
-                ScrollView {
-                    VStack(alignment: .leading, spacing: AppSpacing.md) {
-                        titleField
-                        addSongsRow
-
-                        if generating {
-                            GenerationLoadingView(
-                                songs: previewSongs,
-                                stage: progressReporter.stage,
-                                progress: progressReporter.value,
-                                onCancel: cancelGeneration
-                            )
-                            .padding(.top, AppSpacing.sm)
-                        } else if !combinedSongs.isEmpty || result != nil {
-                            resultsSection
-                                .padding(.top, AppSpacing.xs)
-                        } else {
-                            emptyStateCopy
-                                .padding(.top, 72)
-                        }
+        ZStack {
+            if generating || revealTransition {
+                MIEImmersiveGenerationView(
+                    prompt: submittedPrompt.isEmpty ? composedPrompt : submittedPrompt,
+                    stage: progressReporter.stage,
+                    progress: progressReporter.value,
+                    seedSongs: immersiveSeedPool,
+                    previewSongs: previewSongs,
+                    resultSongs: revealTransition ? (result?.songs ?? []) : [],
+                    isRevealing: revealTransition,
+                    sessionKey: generationID,
+                    onCancel: { cancelGeneration() },
+                    onDebugSimulateFailure: {
+                        #if DEBUG
+                        cancelGeneration()
+                        errorMessage = "Simulated generation failure (debug)"
+                        MIERendererDiagnostics.shared.generationLifecycle = "failed"
+                        #endif
                     }
-                    .padding(.horizontal, AppSpacing.md)
-                    .padding(.top, AppSpacing.sm)
-                    .padding(.bottom, result == nil && !generating ? 360 : 130)
-                    .frame(maxWidth: 640)
-                    .frame(maxWidth: .infinity)
-                }
-                .scrollDismissesKeyboard(.interactively)
+                )
+                .transition(.opacity)
+                .zIndex(2)
+            } else if result != nil || !combinedSongs.isEmpty {
+                resultsScreen
+                    .transition(.opacity)
+            } else {
+                promptScreen
+                    .transition(.opacity)
             }
-
-            bottomGlassPanel
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: revealTransition)
         .preferredColorScheme(.dark)
         .alert("Something Went Wrong", isPresented: Binding(
             get: { errorMessage != nil },
@@ -253,10 +246,79 @@ struct GeneratePlaylistView: View {
         .sheet(isPresented: $showAddToPlaylist) {
             GeneratePlaylistAddToSheet(songs: combinedSongs)
         }
+        .task { await prepareArtworkInfrastructure() }
         .onAppear { refreshRecents() }
         .onDisappear {
             dictation.stop()
             generationTask?.cancel()
+            revealTask?.cancel()
+        }
+    }
+
+    private var promptScreen: some View {
+        MIEPlaylistPromptView(
+            prompt: $prompt,
+            focus: $promptFocused,
+            dictation: dictation,
+            canSubmit: request.hasContent || !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            ideas: Self.playlistIdeas,
+            recentSessions: recentSessions,
+            topBar: AnyView(topBar),
+            onSubmit: { generate() },
+            onIdea: { idea in
+                prompt = idea
+                generate()
+            },
+            onRecent: { session in
+                loadSession(session)
+            }
+        )
+    }
+
+    private var resultsScreen: some View {
+        ZStack(alignment: .bottom) {
+            PlaygroundBackdrop()
+                .ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                topBar
+                    .padding(.horizontal, AppSpacing.md)
+                    .padding(.top, AppSpacing.sm)
+                    .padding(.bottom, AppSpacing.xs)
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: AppSpacing.md) {
+                        titleField
+                        addSongsRow
+
+                        if !combinedSongs.isEmpty || result != nil {
+                            resultsSection
+                                .padding(.top, AppSpacing.xs)
+                        } else {
+                            emptyStateCopy
+                                .padding(.top, 72)
+                        }
+                    }
+                    .padding(.horizontal, AppSpacing.md)
+                    .padding(.top, AppSpacing.sm)
+                    .padding(.bottom, 130)
+                    .frame(maxWidth: 640)
+                    .frame(maxWidth: .infinity)
+                }
+                .scrollDismissesKeyboard(.interactively)
+            }
+
+            bottomGlassPanel
+        }
+    }
+
+    private func prepareArtworkInfrastructure() async {
+        let all = MIEArtworkDiscoveryService.discoverableSongs(library: library)
+        if immersiveSeedPool.isEmpty {
+            immersiveSeedPool = Array(all.prefix(240))
+        }
+        if !all.isEmpty {
+            await MIEArtworkCacheManager.shared.register(songs: all)
         }
     }
 
@@ -346,6 +408,12 @@ struct GeneratePlaylistView: View {
                     activeFilterCount > 0 ? "Filters (\(activeFilterCount))" : "Filters",
                     systemImage: "slider.horizontal.3"
                 )
+            }
+
+            Button {
+                showAddSongsSheet = true
+            } label: {
+                Label("Add Songs", systemImage: "plus.circle")
             }
 
             Button {
@@ -916,10 +984,7 @@ struct GeneratePlaylistView: View {
             }
             .frame(width: 26, height: 26)
 
-            TextField(
-                result == nil ? "What do you want to hear?" : "Refine: “make it longer”, “remove Drake”…",
-                text: $prompt
-            )
+            TextField("Describe Playlist…", text: $prompt)
                 .font(.body)
                 .foregroundStyle(.white)
                 .tint(AppTheme.accent)
@@ -1116,6 +1181,8 @@ struct GeneratePlaylistView: View {
         guard request.hasContent || !trimmedPrompt.isEmpty, !generating else { return }
         dictation.stop()
         promptFocused = false
+        revealTask?.cancel()
+        revealTransition = false
         generationID += 1
         let id = generationID
         generating = true
@@ -1124,6 +1191,11 @@ struct GeneratePlaylistView: View {
         progressReporter.reset()
         previewSongs = []
         let text = trimmedPrompt.isEmpty ? composedPrompt : trimmedPrompt
+        submittedPrompt = text
+        if immersiveSeedPool.isEmpty {
+            immersiveSeedPool = Array(MIEArtworkDiscoveryService.discoverableSongs(library: library).prefix(240))
+        }
+        MIERendererDiagnostics.shared.generationLifecycle = "generating"
         let options = MIEGenerateOptions(scope: mieScope, length: length, allowExplicit: allowExplicit)
         let reporter = progressReporter
         generationTask?.cancel()
@@ -1167,7 +1239,6 @@ struct GeneratePlaylistView: View {
                     return
                 }
                 playlist.songs = applyingTrackLength(playlist.songs)
-                generating = false
                 if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     title = playlist.title
                 }
@@ -1175,13 +1246,33 @@ struct GeneratePlaylistView: View {
                 prompt = refined ? "" : text
                 await refreshSessionState()
                 refreshRecents()
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { result = playlist }
+                // Generation is complete: keep the mosaic mounted while it
+                // resolves toward the playlist artwork, then reveal results.
+                result = playlist
+                revealTransition = true
+                generating = false
+                MIERendererDiagnostics.shared.generationLifecycle = "revealingResult"
                 Haptics.notification(playlist.songs.isEmpty ? .warning : .success)
+                revealTask?.cancel()
+                revealTask = Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(reduceMotion ? 240 : 560))
+                    guard !Task.isCancelled, id == generationID else { return }
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) {
+                        revealTransition = false
+                    }
+                    MIERendererDiagnostics.shared.generationLifecycle = "completed"
+                }
             } catch is CancellationError {
-                if id == generationID { generating = false }
+                if id == generationID {
+                    generating = false
+                    revealTransition = false
+                    MIERendererDiagnostics.shared.generationLifecycle = "cancelled"
+                }
             } catch {
                 guard !Task.isCancelled, id == generationID else { return }
                 generating = false
+                revealTransition = false
+                MIERendererDiagnostics.shared.generationLifecycle = "failed"
                 errorMessage = error.localizedDescription
             }
         }
@@ -1191,9 +1282,14 @@ struct GeneratePlaylistView: View {
         generationID += 1
         generationTask?.cancel()
         generationTask = nil
+        revealTask?.cancel()
+        revealTask = nil
+        revealTransition = false
         generating = false
+        submittedPrompt = ""
         previewSongs = []
         progressReporter.reset()
+        MIERendererDiagnostics.shared.generationLifecycle = "cancelled"
     }
 
     // MARK: - Engine session
@@ -1433,7 +1529,7 @@ private struct PlaygroundBackdrop: View {
     }
 }
 
-private struct GeneratePlaylistRecentCard: View {
+struct GeneratePlaylistRecentCard: View {
     let session: MIEGenerationSession
     let onTap: () -> Void
     @State private var title = ""
