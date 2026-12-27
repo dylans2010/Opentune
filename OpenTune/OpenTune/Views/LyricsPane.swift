@@ -274,6 +274,19 @@ struct LyricsPane: View {
         renderStyle.isVocal(line)
     }
 
+    /// Small lead (seconds) so the highlight lands as the singer starts the
+    /// word instead of after it. Matches the perceptual lead used by karaoke
+    /// displays and is added to the configured display offset.
+    private var lyricLeadSeconds: Double {
+        0.12 + cfg.sync.displayOffsetMs / 1000
+    }
+
+    /// Current lyric time in milliseconds, with output latency already removed
+    /// by `precisePosition` plus the small lead and user display offset.
+    private func lyricPositionMs() -> Int64 {
+        Int64((player.precisePosition + lyricLeadSeconds) * 1000)
+    }
+
     /// Word timings for the active line. Provider or on-device word timings are
     /// used as they are. Plain line-synced lyrics get a smooth word-by-word
     /// sweep inside the timed line, so every synced song fills with the vocal
@@ -285,10 +298,12 @@ struct LyricsPane: View {
         guard tokens.count > 1 else { return nil }
         let weights = tokens.map { max(1.0, Double($0.count)) }
         let totalWeight = weights.reduce(0, +)
-        // Cap the sweep at a natural singing pace so a long instrumental gap
-        // after the line cannot make the last word crawl for many seconds.
-        let maxSpan = max(700.0, Double(line.text.count) * 95.0)
-        let span = min(Double(line.endMs - line.startMs), maxSpan)
+        // Fit the sweep to a natural singing pace and finish just before the
+        // line ends, so words never trail behind the vocal or crawl through a
+        // pause between lines.
+        let lineSpan = Double(line.endMs - line.startMs) * 0.94
+        let maxSpan = max(600.0, Double(line.text.count) * 72.0)
+        let span = min(lineSpan, maxSpan)
         let origin = Double(line.startMs)
         var cursor = origin
         var words: [LyricWord] = []
@@ -753,7 +768,7 @@ struct LyricsPane: View {
                                 isActive: index == active,
                                 isPast: index < active,
                                 distanceFromActive: abs(index - active),
-                                positionMs: Int64(player.precisePosition * 1000),
+                                positionMs: lyricPositionMs(),
                                 alignment: rowAlignment(line)
                             )
                         }
@@ -772,7 +787,7 @@ struct LyricsPane: View {
                 }
                 .scrollIndicators(.hidden)
                 .background {
-                    ActiveLineClock(lines: lines, activeIndex: $preciseActiveLine)
+                    ActiveLineClock(lines: lines, activeIndex: $preciseActiveLine, leadSeconds: lyricLeadSeconds)
                 }
                 .mask(edgeFadeMask)
                 .simultaneousGesture(
@@ -978,7 +993,7 @@ struct LyricsPane: View {
 
     private func focusLyricsView(lines: [LyricLine]) -> some View {
         TimelineView(.animation(minimumInterval: 1.0 / 120.0, paused: !player.isPlaying)) { _ in
-            let positionMs = Int64(player.precisePosition * 1000)
+            let positionMs = lyricPositionMs()
             let active = lines.activeIndex(positionMs)
 
             VStack(spacing: 10) {
@@ -1492,6 +1507,7 @@ private struct ActiveLineClock: View {
     @EnvironmentObject private var player: Player
     let lines: [LyricLine]
     @Binding var activeIndex: Int
+    var leadSeconds: Double = 0
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !player.isPlaying)) { context in
@@ -1514,7 +1530,7 @@ private struct ActiveLineClock: View {
 
     @MainActor
     private func updateActiveLine() {
-        let next = lines.activeIndex(Int64(player.precisePosition * 1000))
+        let next = lines.activeIndex(Int64((player.precisePosition + leadSeconds) * 1000))
         if next != activeIndex { activeIndex = next }
     }
 }

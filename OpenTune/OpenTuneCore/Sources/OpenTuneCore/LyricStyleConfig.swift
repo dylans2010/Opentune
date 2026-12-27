@@ -95,8 +95,8 @@ public struct LyricTypography: Codable, Hashable, Sendable {
 
     public init(
         design: LyricFontDesign = .default,
-        activeWeight: LyricFontWeight = .semibold,
-        inactiveWeight: LyricFontWeight = .medium,
+        activeWeight: LyricFontWeight = .bold,
+        inactiveWeight: LyricFontWeight = .semibold,
         italic: Bool = false,
         tracking: Double = -0.2,
         activeScale: Double = 1.04,
@@ -1090,6 +1090,31 @@ extension LyricCustomization {
         expected.typography = roundedTypography
         return candidate == expected
     }
+
+    /// True when the document still holds the v8 system-design factory look
+    /// (semibold active, medium inactive). It is upgraded to the bolder weights
+    /// on load; edited values stay.
+    public var isUntouchedPreV9Default: Bool {
+        let systemTypography = LyricTypography(
+            design: .default,
+            activeWeight: .semibold,
+            inactiveWeight: .medium,
+            italic: false,
+            tracking: -0.2,
+            activeScale: 1.04,
+            capitalization: .none,
+            wordSpacing: 5,
+            translationScale: 0.68,
+            translationWeight: .medium,
+            translationItalic: false
+        )
+        var candidate = sanitized()
+        candidate.alignment = .leading
+        candidate.typography = systemTypography
+        var expected = LyricStyleDocument.factoryCustomization
+        expected.typography = systemTypography
+        return candidate == expected
+    }
 }
 
 // MARK: Custom styles + document
@@ -1128,7 +1153,7 @@ public struct CustomLyricStyle: Codable, Hashable, Sendable, Identifiable {
 
 /// Everything the lightweight lyrics-customization system persists.
 public struct LyricStyleDocument: Codable, Sendable {
-    public static let currentVersion = 8
+    public static let currentVersion = 9
 
     /// Built-in style shipped as the factory default. The "Default" style is
     /// the flagship look — documents still holding an untouched pre-v4
@@ -1180,7 +1205,8 @@ public struct LyricStyleDocument: Codable, Sendable {
         // hand-edited value are otherwise preserved byte-for-byte.
         if decodedVersion < Self.currentVersion {
             if customization.isUntouchedLegacyDefault || customization.isUntouchedFactoryDefault
-                || customization.isUntouchedPreV7Default || customization.isUntouchedPreV8Default {
+                || customization.isUntouchedPreV7Default || customization.isUntouchedPreV8Default
+                || customization.isUntouchedPreV9Default {
                 customization.applyStyle(id: LyricStyleDocument.factoryStyleId)
             }
             version = Self.currentVersion
