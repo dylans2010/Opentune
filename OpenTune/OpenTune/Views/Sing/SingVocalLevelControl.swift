@@ -40,12 +40,20 @@ struct SingVocalLevelControl: View {
     var body: some View {
         Group {
             if usesListenifyEngine, canUseListenifySlider {
-                // The native engine activates immediately and has no percentage
-                // preparation phase: the slider is always available.
-                if case .failed(let error) = player.singState {
+                // The native engine activates in one tap: a clear Sing button with
+                // progress while it starts. Vocal balance lives in Sing Settings
+                // and the context menu, so nobody has to guess what a drag does.
+                switch player.singState {
+                case .failed(let error):
                     failedPill(error: error)
-                } else {
-                    verticalSlider
+                case .separating(let progress):
+                    if progress > 0 {
+                        separatingPill(progress: progress)
+                    } else {
+                        preparingPill
+                    }
+                default:
+                    singTogglePill
                 }
             } else {
                 legacyControl
@@ -87,6 +95,87 @@ struct SingVocalLevelControl: View {
                 }
             }
         }
+    }
+
+    private var singIsOn: Bool {
+        player.singStemsActive || player.singState == .ready
+    }
+
+    private var singTogglePill: some View {
+        Button {
+            Haptics.selection()
+            if singIsOn {
+                player.disableSingForCurrentSong()
+            } else {
+                player.activateSingStemsForCurrentSong()
+            }
+        } label: {
+            HStack(spacing: 6) {
+                singIcon(foreground: chromeTint)
+                Text(singIsOn ? "Sing On" : "Sing")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(chromeTint)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 40)
+        }
+        .buttonStyle(.plain)
+        .liquidGlass(
+            in: Capsule(),
+            tint: singIsOn ? chromeTint.opacity(0.32) : chromeTint.opacity(0.14),
+            interactive: true
+        )
+        .contextMenu {
+            Button {
+                Haptics.selection()
+                player.setSingVocalLevel(0)
+                if !singIsOn { player.activateSingStemsForCurrentSong() }
+            } label: {
+                Label("Instrumental (No Vocals)", systemImage: "waveform")
+            }
+            Button {
+                Haptics.selection()
+                player.setSingVocalLevel(1)
+                if !singIsOn { player.activateSingStemsForCurrentSong() }
+            } label: {
+                Label("Original Vocals", systemImage: "music.microphone")
+            }
+            Divider()
+            Button {
+                Haptics.selection()
+                player.disableSingForCurrentSong()
+            } label: {
+                Label("Play Original Mix", systemImage: "arrow.uturn.backward")
+            }
+            if let onOpenSingSettings {
+                Button {
+                    onOpenSingSettings()
+                } label: {
+                    Label("Sing Settings…", internalSymbol: .sing)
+                }
+            }
+        }
+        .accessibilityLabel(singIsOn ? "Turn off Sing" : "Turn on Sing")
+        .accessibilityHint(singIsOn ? "Plays the original vocals again" : "Removes the vocals so you hear the instrumental")
+        .accessibilityValue(singIsOn ? "On" : "Off")
+    }
+
+    private var preparingPill: some View {
+        HStack(spacing: 6) {
+            ProgressView()
+                .controlSize(.mini)
+                .tint(chromeTint)
+            Text("Starting…")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(chromeTint)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 40)
+        .liquidGlass(in: Capsule(), tint: chromeTint.opacity(0.16), interactive: false)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Starting Sing")
     }
 
     private var verticalSlider: some View {

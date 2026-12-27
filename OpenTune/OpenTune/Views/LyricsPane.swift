@@ -274,6 +274,36 @@ struct LyricsPane: View {
         renderStyle.isVocal(line)
     }
 
+    /// Word timings for the active line. Provider or on-device word timings are
+    /// used as they are. Plain line-synced lyrics get a smooth word-by-word
+    /// sweep inside the timed line, so every synced song fills with the vocal
+    /// timing instead of waiting for the whole line to change at once.
+    private func renderWords(for line: LyricLine) -> [LyricWord]? {
+        if let words = line.words, !words.isEmpty { return words }
+        guard line.endMs > line.startMs else { return nil }
+        let tokens = line.text.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard tokens.count > 1 else { return nil }
+        let weights = tokens.map { max(1.0, Double($0.count)) }
+        let totalWeight = weights.reduce(0, +)
+        // Cap the sweep at a natural singing pace so a long instrumental gap
+        // after the line cannot make the last word crawl for many seconds.
+        let maxSpan = max(700.0, Double(line.text.count) * 95.0)
+        let span = min(Double(line.endMs - line.startMs), maxSpan)
+        let origin = Double(line.startMs)
+        var cursor = origin
+        var words: [LyricWord] = []
+        words.reserveCapacity(tokens.count)
+        for (index, token) in tokens.enumerated() {
+            let start = Int64(cursor.rounded())
+            cursor += span * weights[index] / totalWeight
+            let end = index == tokens.count - 1
+                ? Int64((origin + span).rounded())
+                : Int64(cursor.rounded())
+            words.append(LyricWord(startMs: start, endMs: max(start, end), text: token))
+        }
+        return words
+    }
+
     // MARK: - Lyrics content
 
     var body: some View {
@@ -826,7 +856,8 @@ struct LyricsPane: View {
         let lineTranslation = translationActive ? translationText(at: index) : nil
         let mainText = translationDisplayMode == .translatedOnly ? (lineTranslation ?? line.text) : line.text
         let wordMode = lyricWordMode
-        let showWordSync = isActive && mainText == line.text && wordMode != .line && !vocal
+        let timedWords = renderWords(for: line)
+        let showWordSync = isActive && mainText == line.text && wordMode != .line && timedWords != nil
         // Line-level reveal for progressive styles when the source provides
         // only line timing — never fabricates word timing.
         let lineReveal: CGFloat = {
@@ -847,7 +878,7 @@ struct LyricsPane: View {
                 }
 
                 Group {
-                    if showWordSync, let words = line.words, !words.isEmpty {
+                    if showWordSync, let words = timedWords {
                         KaraokeWordsView(
                             words: words,
                             positionMs: positionMs,
@@ -957,8 +988,8 @@ struct LyricsPane: View {
                     let vocal = isVocalLine(line)
                     let baseSize = fontSize.syncedBaseSize * dynamicScale * lyricStyle.value.textSize * 1.12
                     Group {
-                        if lyricWordMode != .line, !vocal,
-                           let words = line.words, !words.isEmpty {
+                        if lyricWordMode != .line,
+                           let words = renderWords(for: line) {
                             KaraokeWordsView(
                                 words: words,
                                 positionMs: positionMs,

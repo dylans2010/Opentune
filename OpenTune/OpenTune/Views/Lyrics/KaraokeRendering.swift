@@ -419,15 +419,16 @@ enum LyricMotionResolver {
         case .fade:
             return LyricLineMotion(duration: base, animation: .easeOut(duration: base), offset: 0, blur: 0, scale: 1, drifts: false)
         case .smoothReveal:
-            // Modern physical reveal: a short critically-damped settle with
-            // enough lateral travel and scale to feel alive without turning
-            // the active line into a bouncing banner.
+            // Modern, quiet reveal: a short ease-out with a tiny rise and scale.
+            // The active line settles into place while the words fill with the
+            // vocal timing, like Apple Music.
+            let duration = min(0.42, max(0.22, (0.26 + config.intensity * 0.12) / speed))
             return LyricLineMotion(
-                duration: base,
-                animation: .spring(response: base * 1.35, dampingFraction: max(config.damping, 0.88)),
-                offset: distance * 1.1,
+                duration: duration,
+                animation: .easeOut(duration: duration),
+                offset: min(3, distance * 0.35),
                 blur: 0,
-                scale: 0.975,
+                scale: 0.994,
                 drifts: false
             )
         case .scale:
@@ -599,8 +600,19 @@ struct KaraokeWordsView: View {
         return CGFloat(min(1, max(0, Double(positionMs - word.startMs) / Double(span))))
     }
 
+    /// Only the explicit motion styles bounce letters; the default smooth
+    /// style sweeps whole words with the vocal timing.
+    private var usesLetterWave: Bool {
+        switch customization.animation.style {
+        case .wave, .sequentialReveal, .typewriter, .bounce, .elastic, .ripple, .cascadeWords:
+            return true
+        default:
+            return false
+        }
+    }
+
     private func wordVerticalOffset(fill: CGFloat, singing: Bool, arc: Double, measured: Bool) -> CGFloat {
-        guard singing, !reduceMotion else { return 0 }
+        guard singing, !reduceMotion, customization.animation.style != .smoothReveal else { return 0 }
         let multiplier: Double = switch customization.animation.style {
         case .magnetic: 1.15
         case .neonPulse: 0.35 + 0.35 * arc
@@ -611,7 +623,7 @@ struct KaraokeWordsView: View {
     }
 
     private func wordHorizontalOffset(index: Int, fill: CGFloat, singing: Bool, measured: Bool) -> CGFloat {
-        guard singing, !reduceMotion, measured else { return 0 }
+        guard singing, !reduceMotion, measured, customization.animation.style != .smoothReveal else { return 0 }
         switch customization.animation.style {
         case .ripple:
             return CGFloat(sin((Double(index) * 0.85) + Double(fill) * .pi) * 2.8 * customization.animation.intensity)
@@ -635,7 +647,7 @@ struct KaraokeWordsView: View {
     }
 
     private func wordStyleScale(fill: CGFloat, singing: Bool, measured: Bool) -> CGFloat {
-        guard singing, !reduceMotion, measured else { return 1 }
+        guard singing, !reduceMotion, measured, customization.animation.style != .smoothReveal else { return 1 }
         switch customization.animation.style {
         case .magnetic: return 1 + 0.035 * (1 - fill) * customization.animation.intensity
         case .neonPulse: return 1 + 0.018 * sin(Double(fill) * .pi)
@@ -692,7 +704,7 @@ struct KaraokeWordsView: View {
                 let stateScale = fill >= 1 ? wordStates.completedScale : (singing ? wordStates.activeScale : wordStates.upcomingScale)
                 let stateOpacity = fill >= 1 ? wordStates.completedOpacity : (singing ? wordStates.activeOpacity : wordStates.upcomingOpacity)
                 Group {
-                    if letterReveal || (singing && customization.letterWave > 0.05) {
+                    if letterReveal || (singing && customization.letterWave > 0.05 && usesLetterWave) {
                         KaraokeLetterWaveView(
                             word: word,
                             positionMs: positionMs,
@@ -732,7 +744,7 @@ struct KaraokeWordsView: View {
                     y: wordVerticalOffset(fill: fill, singing: singing, arc: arc, measured: measured)
                 )
                 .rotationEffect(.degrees(wordRotation(index: wordIndex, fill: fill, singing: singing, measured: measured)))
-                .scaleEffect((singing && !reduceMotion && measured ? 1 + 0.045 * arc : 1) * stateScale * wordStyleScale(fill: fill, singing: singing, measured: measured), anchor: .bottom)
+                .scaleEffect((singing && !reduceMotion && measured && customization.animation.style != .smoothReveal ? 1 + 0.02 * arc : 1) * stateScale * wordStyleScale(fill: fill, singing: singing, measured: measured), anchor: .bottom)
                 .opacity(stateOpacity * (measured ? 1 : 0.88))
                 // The clock itself supplies continuous intermediate states. A
                 // one-frame transaction smooths rasterization without letting
@@ -899,7 +911,7 @@ struct KaraokeLineEffects: ViewModifier {
     }
 
     private var lineOffsetY: CGFloat {
-        let automaticOffset: CGFloat = (!reduceMotion && !isUserScrolling && !isActive && lineScale < 1) ? 8 : 0
+        let automaticOffset: CGFloat = (!reduceMotion && !isUserScrolling && !isActive && lineScale < 1) ? 3 : 0
         return automaticOffset + stateVisual.offsetY + (isActive ? 0 : motion.offset)
     }
 
@@ -908,8 +920,8 @@ struct KaraokeLineEffects: ViewModifier {
         if reduceMotion || isUserScrolling || isActive {
             automaticBlur = 0
         } else {
-            let base = min(9, customization.blur * 1.8 * Double(distanceFromActive))
-            automaticBlur = base + customization.effects.softFocus * 6 * CGFloat(min(distanceFromActive, 3))
+            let base = min(4, customization.blur * 1.0 * Double(distanceFromActive))
+            automaticBlur = base + customization.effects.softFocus * 3 * CGFloat(min(distanceFromActive, 3))
         }
         return automaticBlur + stateVisual.blur + (isActive ? 0 : motion.blur * 0.35)
     }
@@ -953,7 +965,7 @@ struct KaraokeLineEffects: ViewModifier {
 
     private var cascadeDelay: Double {
         guard !reduceMotion, !isActive, !isPast else { return 0 }
-        return customization.cascade * 0.09 * Double(min(distanceFromActive, 6))
+        return customization.cascade * 0.04 * Double(min(distanceFromActive, 6))
             + customization.animation.delay
     }
 
@@ -963,11 +975,11 @@ struct KaraokeLineEffects: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .opacity(dimmed * (isActive ? 0.62 + 0.38 * activationProgress : 1))
-            .scaleEffect(lineScale * (isActive ? 0.982 + 0.018 * activationProgress : 1), anchor: .leading)
+            .opacity(dimmed * (isActive ? 0.86 + 0.14 * activationProgress : 1))
+            .scaleEffect(lineScale * (isActive ? 0.992 + 0.008 * activationProgress : 1), anchor: .leading)
             .offset(
-                x: lineStyleOffsetX + (isActive && !reduceMotion ? (1 - activationProgress) * -9 : 0),
-                y: lineOffsetY + (isActive ? (1 - activationProgress) * 7 : 0)
+                x: lineStyleOffsetX + (isActive && !reduceMotion ? (1 - activationProgress) * -3 : 0),
+                y: lineOffsetY + (isActive ? (1 - activationProgress) * 3 : 0)
             )
             .rotation3DEffect(
                 .degrees(lineStyleTiltDegrees),
@@ -976,7 +988,7 @@ struct KaraokeLineEffects: ViewModifier {
                 perspective: 0.75
             )
             .rotationEffect(.degrees(lineStyleZRotation), anchor: .leading)
-            .blur(radius: blurRadius + lineStyleExtraBlur + (isActive && !reduceMotion ? (1 - activationProgress) * 2.2 : 0))
+            .blur(radius: blurRadius + lineStyleExtraBlur + (isActive && !reduceMotion ? (1 - activationProgress) * 0.8 : 0))
             .adaptiveAnimation(
                 motion.animation.delay(cascadeDelay),
                 value: focusState,

@@ -57,9 +57,9 @@ struct SingContentView: View {
                         .font(.subheadline)
                         .foregroundStyle(AppTheme.subtle)
                 }
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text("Default Vocal Level")
+                        Text("Vocals")
                         Spacer()
                         Text(vocalLevelText)
                             .font(.subheadline.monospacedDigit())
@@ -69,13 +69,20 @@ struct SingContentView: View {
                         get: { player.singVocalLevel },
                         set: { player.setSingVocalLevel($0) }
                     ), in: 0...1)
-                    .accessibilityLabel("Default vocal level")
+                    .accessibilityLabel("Vocals")
                     .accessibilityValue(vocalLevelText)
+                    HStack {
+                        Text("Instrumental")
+                        Spacer()
+                        Text("Original")
+                    }
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.subtle)
                 }
             } header: {
                 Text("Sing")
             } footer: {
-                Text("Sing lowers or removes the vocals so you can sing along. Streaming songs are prepared from temporary audio that never becomes a download, and separation runs entirely on this device.")
+                Text("Sing plays the beat with the words you sing along to. Leave Vocals at Instrumental to remove them completely. Streaming songs use a temporary audio copy that never becomes a download, and separation runs on this device.")
             }
 
             Section {
@@ -297,8 +304,8 @@ struct SingContentView: View {
     }
 
     private var vocalLevelText: String {
-        if player.singVocalLevel <= 0 { return "Off" }
-        if player.singVocalLevel >= 1 { return "Full" }
+        if player.singVocalLevel <= 0.01 { return "Instrumental" }
+        if player.singVocalLevel >= 0.99 { return "Original" }
         return "\(Int((player.singVocalLevel * 100).rounded()))%"
     }
 
