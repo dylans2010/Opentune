@@ -2,7 +2,8 @@ import AppIntents
 import Foundation
 import OpenTuneCore
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
+@AppIntent(.tool)
 struct SetListenifyShuffleModeIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Set Listenify Shuffle Mode"
     static let description: IntentDescription? = IntentDescription(
@@ -47,7 +48,7 @@ struct SetListenifyShuffleModeIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct GetListenifyShuffleModeIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Shuffle Mode"
     static let description: IntentDescription? = IntentDescription(
@@ -75,7 +76,7 @@ struct GetListenifyShuffleModeIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct ShuffleListenifyPlaylistIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Shuffle Listenify Playlist"
     static let description: IntentDescription? = IntentDescription(
@@ -115,7 +116,7 @@ struct ShuffleListenifyPlaylistIntent: SiriCataloguedIntent, AudioPlaybackIntent
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct ShuffleListenifyArtistIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Shuffle Listenify Artist"
     static let description: IntentDescription? = IntentDescription(
@@ -155,7 +156,7 @@ struct ShuffleListenifyArtistIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct ShuffleListenifyAlbumIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Shuffle Listenify Album"
     static let description: IntentDescription? = IntentDescription(
@@ -191,7 +192,7 @@ struct ShuffleListenifyAlbumIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 extension SiriActionRegistry {
     static let shuffleIntents: [any SiriCataloguedIntent.Type] = [
         SetListenifyShuffleModeIntent.self, GetListenifyShuffleModeIntent.self, ShuffleListenifyPlaylistIntent.self,

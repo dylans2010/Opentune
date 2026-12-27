@@ -114,29 +114,44 @@ final class SingPreparationCoordinator {
     /// model runs. It never becomes a user download and is removed immediately
     /// after separation; only the small compressed stem cache remains.
     static func ephemeralSourceURL(for song: Song) async -> URL? {
-        guard !song.isLocalTrack, !song.isVideo, !song.videoId.isEmpty else { return nil }
-        do {
-            let stream = try await Innertube.shared.stream(song.videoId, preferDirectFile: true)
-            guard !stream.isHLS, stream.mimeType?.hasPrefix("audio/mp4") == true else { return nil }
-            if let length = stream.contentLength, length > 96 * 1024 * 1024 { return nil }
+        guard !song.isLocalTrack, !song.videoId.isEmpty else { return nil }
+        // The direct-file preference resolves the best audio-only stream. If the first client only
+        // offers HLS, retry once with a forced refresh so another client can return a file.
+        for attempt in 0..<2 {
+            if Task.isCancelled { return nil }
+            do {
+                let stream = try await Innertube.shared.stream(
+                    song.videoId,
+                    forceRefresh: attempt > 0,
+                    preferDirectFile: true
+                )
+                guard !stream.isHLS else { continue }
+                if let length = stream.contentLength, length > 96 * 1024 * 1024 { return nil }
+                let mime = stream.mimeType ?? ""
+                let ext = mime.hasPrefix("audio/mp4") ? "m4a" : (mime.hasPrefix("audio/webm") ? "webm" : "audio")
 
-            var request = URLRequest(url: stream.url, timeoutInterval: 30)
-            for (field, value) in stream.headers {
-                request.setValue(value, forHTTPHeaderField: field)
+                var request = URLRequest(url: stream.url, timeoutInterval: 30)
+                for (field, value) in stream.headers {
+                    request.setValue(value, forHTTPHeaderField: field)
+                }
+                let (downloadedURL, response) = try await URLSession.shared.download(for: request)
+                if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                    try? FileManager.default.removeItem(at: downloadedURL)
+                    continue
+                }
+                let directory = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("ListenifySingStreams", isDirectory: true)
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                let target = directory.appendingPathComponent("\(song.videoId)-\(UUID().uuidString).\(ext)")
+                try? FileManager.default.removeItem(at: target)
+                try FileManager.default.moveItem(at: downloadedURL, to: target)
+                return target
+            } catch {
+                if Task.isCancelled { return nil }
+                continue
             }
-            let (downloadedURL, response) = try await URLSession.shared.download(for: request)
-            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { return nil }
-
-            let directory = FileManager.default.temporaryDirectory
-                .appendingPathComponent("ListenifySingStreams", isDirectory: true)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let target = directory.appendingPathComponent("\(song.videoId)-\(UUID().uuidString).m4a")
-            try? FileManager.default.removeItem(at: target)
-            try FileManager.default.moveItem(at: downloadedURL, to: target)
-            return target
-        } catch {
-            return nil
         }
+        return nil
     }
 
     private static func candidates(

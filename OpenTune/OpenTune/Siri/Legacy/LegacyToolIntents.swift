@@ -1,7 +1,8 @@
 import AppIntents
 import Foundation
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
+@AppIntent(.tool)
 struct GetListenifyPlaybackIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Playback Status"
     static let description: IntentDescription? = IntentDescription(
@@ -32,7 +33,8 @@ struct GetListenifyPlaybackIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
+@AppIntent(.tool)
 struct GetListenifySleepTimerIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Sleep Timer Status"
     static let description: IntentDescription? = IntentDescription(

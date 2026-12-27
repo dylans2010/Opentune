@@ -174,7 +174,7 @@ struct SiriActionDescriptor: Identifiable, Sendable {
         confirmation: Bool = false,
         account: Bool = false,
         schema: String? = nil,
-        minimumOS: String = "27.0",
+        minimumOS: String = "27.3",
         keywords: [String] = [],
         preview: SiriActionPreview? = nil
     ) {
@@ -190,9 +190,11 @@ struct SiriActionDescriptor: Identifiable, Sendable {
         execution = foreground ? .foreground : .background
         requiresConfirmation = confirmation
         requiresAccount = account
-        // ToolIntent is not present in the Xcode 27.0 SDK this project builds with.
-        // The same intents remain available as regular App Intents and App Shortcuts.
-        isTool = false
+        if #available(iOS 27.3, *) {
+            isTool = intent is any ToolIntent.Type
+        } else {
+            isTool = false
+        }
         self.schema = schema
         self.minimumOS = minimumOS
         self.keywords = keywords

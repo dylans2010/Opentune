@@ -2,7 +2,7 @@ import AppIntents
 import Foundation
 import OpenTuneCore
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 extension SiriManager {
     // MARK: Model → entity
 

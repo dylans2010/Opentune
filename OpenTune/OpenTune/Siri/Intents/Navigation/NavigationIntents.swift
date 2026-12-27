@@ -2,7 +2,8 @@ import AppIntents
 import Foundation
 import OpenTuneCore
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
+@AppIntent(.tool)
 struct OpenListenifyScreenIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Open Listenify Screen"
     static let description: IntentDescription? = IntentDescription(
@@ -43,7 +44,7 @@ struct OpenListenifyScreenIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct OpenListenifyPlaylistIntent: SiriCataloguedIntent, OpenIntent {
     static let title: LocalizedStringResource = "Open Playlist in Listenify"
     static let description: IntentDescription? = IntentDescription("Opens one of the person's playlists in Listenify.", categoryName: "Navigation")
@@ -72,7 +73,7 @@ struct OpenListenifyPlaylistIntent: SiriCataloguedIntent, OpenIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct OpenListenifyArtistIntent: SiriCataloguedIntent, OpenIntent {
     static let title: LocalizedStringResource = "Open Artist in Listenify"
     static let description: IntentDescription? = IntentDescription("Opens an artist's page in Listenify.", categoryName: "Navigation")
@@ -101,7 +102,7 @@ struct OpenListenifyArtistIntent: SiriCataloguedIntent, OpenIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct OpenListenifyAlbumIntent: SiriCataloguedIntent, OpenIntent {
     static let title: LocalizedStringResource = "Open Album in Listenify"
     static let description: IntentDescription? = IntentDescription("Opens an album from the library in Listenify.", categoryName: "Navigation")
@@ -130,7 +131,7 @@ struct OpenListenifyAlbumIntent: SiriCataloguedIntent, OpenIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct OpenListenifySongIntent: SiriCataloguedIntent, OpenIntent {
     static let title: LocalizedStringResource = "Open Song in Listenify"
     static let description: IntentDescription? = IntentDescription(
@@ -162,7 +163,7 @@ struct OpenListenifySongIntent: SiriCataloguedIntent, OpenIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct GetListenifyFeatureStatusIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Feature Status"
     static let description: IntentDescription? = IntentDescription(
@@ -185,7 +186,7 @@ struct GetListenifyFeatureStatusIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 extension SiriActionRegistry {
     static let navigationIntents: [any SiriCataloguedIntent.Type] = [
         SearchListenifyIntent.self, OpenListenifySongIntent.self, OpenListenifyScreenIntent.self,

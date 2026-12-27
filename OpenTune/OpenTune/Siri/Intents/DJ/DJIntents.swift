@@ -2,7 +2,8 @@ import AppIntents
 import Foundation
 import OpenTuneCore
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
+@AppIntent(.tool)
 struct StartListenifyDJIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Start Listenify DJ"
     static let description: IntentDescription? = IntentDescription(
@@ -40,7 +41,8 @@ struct StartListenifyDJIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
+@AppIntent(.tool)
 struct InstructListenifyDJIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Give Listenify DJ an Instruction"
     static let description: IntentDescription? = IntentDescription(
@@ -77,7 +79,7 @@ struct InstructListenifyDJIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct StartListenifyDJFromPlaylistIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Start Listenify DJ from Playlist"
     static let description: IntentDescription? = IntentDescription(
@@ -113,7 +115,7 @@ struct StartListenifyDJFromPlaylistIntent: SiriCataloguedIntent, AudioPlaybackIn
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct SetListenifyDJMoodIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Change Listenify DJ Mood"
     static let description: IntentDescription? = IntentDescription(
@@ -145,7 +147,8 @@ struct SetListenifyDJMoodIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
+@AppIntent(.tool)
 struct SendListenifyDJFeedbackIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Steer Listenify DJ"
     static let description: IntentDescription? = IntentDescription(
@@ -188,7 +191,7 @@ struct SendListenifyDJFeedbackIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct RefreshListenifyDJIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Refresh Listenify DJ Picks"
     static let description: IntentDescription? = IntentDescription(
@@ -212,7 +215,8 @@ struct RefreshListenifyDJIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
+@AppIntent(.tool)
 struct ExplainListenifySongPickIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Explain Listenify Recommendation"
     static let description: IntentDescription? = IntentDescription(
@@ -237,7 +241,7 @@ struct ExplainListenifySongPickIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct SetListenifyDJVoiceIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Turn Listenify DJ Voice On or Off"
     static let description: IntentDescription? = IntentDescription(
@@ -269,7 +273,8 @@ struct SetListenifyDJVoiceIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
+@AppIntent(.tool)
 struct SaveListenifyDJSessionIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Save Listenify DJ Session as Playlist"
     static let description: IntentDescription? = IntentDescription(
@@ -294,7 +299,8 @@ struct SaveListenifyDJSessionIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
+@AppIntent(.tool)
 struct EndListenifyDJIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "End Listenify DJ Session"
     static let description: IntentDescription? = IntentDescription(
@@ -319,7 +325,7 @@ struct EndListenifyDJIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct GetListenifyDJStatusIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify DJ Status"
     static let description: IntentDescription? = IntentDescription(
@@ -344,7 +350,7 @@ struct GetListenifyDJStatusIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 extension SiriActionRegistry {
     static let djIntents: [any SiriCataloguedIntent.Type] = [
         StartListenifyDJIntent.self, InstructListenifyDJIntent.self, StartListenifyDJFromPlaylistIntent.self,

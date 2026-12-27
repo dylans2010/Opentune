@@ -2,7 +2,7 @@ import AppIntents
 import Foundation
 import OpenTuneCore
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct SetListenifyCleanMusicEnabledIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Set Clean Music"
     static let description: IntentDescription? = IntentDescription(
@@ -35,7 +35,7 @@ struct SetListenifyCleanMusicEnabledIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct ToggleListenifyCleanMusicIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Toggle Clean Music"
     static let description: IntentDescription? = IntentDescription(
@@ -64,7 +64,7 @@ struct ToggleListenifyCleanMusicIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct SetListenifyCleanMusicSensitivityIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Set Clean Music Sensitivity"
     static let description: IntentDescription? = IntentDescription(
@@ -97,7 +97,7 @@ struct SetListenifyCleanMusicSensitivityIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct GetListenifyCleanMusicStatusIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Get Clean Music Status"
     static let description: IntentDescription? = IntentDescription(
@@ -127,7 +127,7 @@ struct GetListenifyCleanMusicStatusIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct PlayListenifyMusicWithCleanMusicIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Play Music with Clean Music"
     static let description: IntentDescription? = IntentDescription(
@@ -160,7 +160,7 @@ struct PlayListenifyMusicWithCleanMusicIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 extension SiriActionRegistry {
     static let cleanMusicIntents: [any SiriCataloguedIntent.Type] = [
         SetListenifyCleanMusicEnabledIntent.self, ToggleListenifyCleanMusicIntent.self,

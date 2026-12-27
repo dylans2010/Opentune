@@ -1,7 +1,7 @@
 import AppIntents
 import Foundation
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct CreateListenifyMusicRoutineIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Create Listenify Music Routine"
     static let description: IntentDescription? = IntentDescription(
@@ -62,7 +62,7 @@ struct CreateListenifyMusicRoutineIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct RunListenifyMusicRoutineIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Run Listenify Music Routine"
     static let description: IntentDescription? = IntentDescription(
@@ -96,7 +96,7 @@ struct RunListenifyMusicRoutineIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct RenameListenifyMusicRoutineIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Rename Listenify Music Routine"
     static let description: IntentDescription? = IntentDescription("Renames a saved music routine.", categoryName: "Music Routines")
@@ -121,7 +121,7 @@ struct RenameListenifyMusicRoutineIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct ModifyListenifyMusicRoutineIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Modify Listenify Music Routine"
     static let description: IntentDescription? = IntentDescription(
@@ -181,7 +181,7 @@ struct ModifyListenifyMusicRoutineIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct DuplicateListenifyMusicRoutineIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Duplicate Listenify Music Routine"
     static let description: IntentDescription? = IntentDescription("Copies a music routine and its structured configuration under a unique name.", categoryName: "Music Routines")
@@ -208,7 +208,7 @@ struct DuplicateListenifyMusicRoutineIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct DeleteListenifyMusicRoutineIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Delete Listenify Music Routine"
     static let description: IntentDescription? = IntentDescription("Deletes a saved music routine. Music, playlists and listening history are not changed.", categoryName: "Music Routines")
@@ -233,7 +233,7 @@ struct DeleteListenifyMusicRoutineIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct GetListenifyMusicRoutinesIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Get Listenify Music Routines"
     static let description: IntentDescription? = IntentDescription("Returns every music routine saved on this device, with its name, configuration summary and last-run date.", categoryName: "Music Routines")
@@ -254,7 +254,7 @@ struct GetListenifyMusicRoutinesIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 extension SiriActionRegistry {
     static let routineIntents: [any SiriCataloguedIntent.Type] = [
     CreateListenifyMusicRoutineIntent.self,

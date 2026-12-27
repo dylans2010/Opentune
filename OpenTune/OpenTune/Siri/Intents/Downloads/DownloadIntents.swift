@@ -2,7 +2,8 @@ import AppIntents
 import Foundation
 import OpenTuneCore
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
+@AppIntent(.tool)
 struct DownloadListenifySongIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Download Song in Listenify"
     static let description: IntentDescription? = IntentDescription(
@@ -39,7 +40,7 @@ struct DownloadListenifySongIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct DownloadListenifyPlaylistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Download Playlist in Listenify"
     static let description: IntentDescription? = IntentDescription(
@@ -78,7 +79,7 @@ struct DownloadListenifyPlaylistIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct DownloadListenifyAlbumIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Download Album in Listenify"
     static let description: IntentDescription? = IntentDescription(
@@ -116,7 +117,8 @@ struct DownloadListenifyAlbumIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
+@AppIntent(.tool)
 struct GetListenifyDownloadStatusIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Download Status"
     static let description: IntentDescription? = IntentDescription(
@@ -146,7 +148,7 @@ struct GetListenifyDownloadStatusIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct ControlListenifyDownloadsIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Control Listenify Downloads"
     static let description: IntentDescription? = IntentDescription(
@@ -183,7 +185,7 @@ struct ControlListenifyDownloadsIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct CancelListenifyDownloadIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Cancel Song Download in Listenify"
     static let description: IntentDescription? = IntentDescription("Cancels the unfinished download of one song in Listenify.", categoryName: "Downloads")
@@ -212,7 +214,7 @@ struct CancelListenifyDownloadIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct RemoveListenifyDownloadIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Remove Download in Listenify"
     static let description: IntentDescription? = IntentDescription(
@@ -247,7 +249,7 @@ struct RemoveListenifyDownloadIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 extension SiriActionRegistry {
     static let downloadIntents: [any SiriCataloguedIntent.Type] = [
         DownloadListenifySongIntent.self, DownloadListenifyPlaylistIntent.self, DownloadListenifyAlbumIntent.self,

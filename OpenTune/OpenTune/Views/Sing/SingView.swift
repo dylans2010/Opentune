@@ -23,7 +23,7 @@ struct SingContentView: View {
     @AppStorage(SingPreparationCoordinator.autoPrepareKey) private var autoPrepare = true
     @AppStorage(SingPreparationCoordinator.prepareUpcomingKey) private var prepareUpcoming = true
     @AppStorage("sing.userEnabled") private var singEnabled = false
-    @AppStorage("sing.useListenifyEngine") private var useListenifyEngine = false
+    @AppStorage("sing.useListenifyEngine") private var useListenifyEngine = true
     @State private var confirmDeleteStems = false
     @State private var modelPendingDeletion: SingModelDescriptor?
     @State private var showAdvanced = false

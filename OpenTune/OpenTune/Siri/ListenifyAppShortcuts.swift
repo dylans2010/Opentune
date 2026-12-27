@@ -50,7 +50,7 @@ struct ListenifyAppShortcuts: AppShortcutsProvider {
             shortTitle: "Play Favorites",
             systemImageName: "heart.fill"
         )
-        if #available(iOS 27.0, *) {
+        if #available(iOS 27.3, *) {
             AppShortcut(
                 intent: StartListenifyDJIntent(),
                 phrases: [
@@ -115,7 +115,7 @@ struct ListenifyAppShortcuts: AppShortcutsProvider {
     /// Intent type names that have an App Shortcut on this OS. The directory reads this.
     static var intentIdentifiers: Set<String> {
         var result: Set<String> = ["PlayPlaylistIntent", "SearchLibraryIntent", "StartShuffleIntent", "PlayFavoritesIntent"]
-        if #available(iOS 27.0, *) {
+        if #available(iOS 27.3, *) {
             result.formUnion([
                 "StartListenifyDJIntent", "PlayListenifyLibraryCollectionIntent", "CreateListenifyPlaylistIntent",
                 "AddCurrentSongToListenifyPlaylistIntent", "OpenListenifyRewindIntent", "PlayListenifyRecommendationsIntent",

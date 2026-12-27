@@ -390,6 +390,7 @@ final class AudioEnginePlayer {
         let resumeFrame = currentFrame(of: file)
         generation &+= 1
         stopPlaybackNodes()
+        if engine.isRunning { engine.stop() }
         engine.reset()
         connectGraph(format: file.processingFormat)
         applyAllParameters()
@@ -441,6 +442,7 @@ final class AudioEnginePlayer {
         let resumeFrame = currentFrame(of: file)
         generation &+= 1
         stopPlaybackNodes()
+        if engine.isRunning { engine.stop() }
         connectGraph(format: file.processingFormat)
         applyAllParameters()
         seekFrameOffset = resumeFrame
@@ -823,14 +825,15 @@ final class AudioEnginePlayer {
             return true
         } catch {
             guard gen == generation, audioFile === file else { return false }
+            // Stop the engine before detaching nodes; mutating a running graph can crash.
+            stopPlaybackNodes()
+            if engine.isRunning { engine.stop() }
             detachAttachedRealtimeNode()
             realtimeSing?.stop()
             AESingEngine.shared.stopRealtimePlayback()
             realtimeSing = nil
             realtimeSingURL = nil
             realtimeSingVideoId = nil
-            stopPlaybackNodes()
-            if engine.isRunning { engine.stop() }
             singStems = nil
             connectGraph(format: file.processingFormat)
             applyAllParameters()

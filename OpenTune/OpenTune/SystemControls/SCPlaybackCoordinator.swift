@@ -1,7 +1,7 @@
 import Foundation
 import OpenTuneCore
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 @MainActor
 final class SCPlaybackCoordinator {
     let player: Player
@@ -201,7 +201,10 @@ final class SCPlaybackCoordinator {
         case .noSong:
             throw SiriError.nothingPlaying
         case .streamOnly:
-            throw SiriError.singUnavailable(String(localized: "This song can't be prepared for Sing."))
+            guard player.singBackendKind == .listenify else {
+                throw SiriError.singUnavailable(String(localized: "This song can't be prepared for Sing."))
+            }
+            break
         case .localFileUnavailable:
             throw SiriError.singUnavailable(String(localized: "The downloaded file is missing."))
         case .unavailableWithCleanMusic:
@@ -243,7 +246,7 @@ final class SCPlaybackCoordinator {
     }
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 private extension SCDJMode {
     var listenifyMode: ListenifyDJMode {
         switch self {
@@ -263,7 +266,7 @@ private extension SCDJMode {
     }
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 private extension SCAudioEffect {
     var listenifyAudioSetting: ListenifyAudioSetting {
         switch self {

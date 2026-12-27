@@ -1,7 +1,7 @@
 import Foundation
 import OpenTuneCore
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 @MainActor
 extension SiriManager {
     /// Compound workflows treat an already-offline selection as a successful no-op; direct

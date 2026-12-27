@@ -2,7 +2,8 @@ import AppIntents
 import Foundation
 import OpenTuneCore
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
+@AppIntent(.tool)
 struct PlayListenifyRadioStationIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Play Listenify Internet Radio"
     static let description: IntentDescription? = IntentDescription(
@@ -63,7 +64,7 @@ struct PlayListenifyRadioStationIntent: SiriCataloguedIntent, AudioPlaybackInten
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct FindListenifyRadioStationsIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Find Internet Radio Stations in Listenify"
     static let description: IntentDescription? = IntentDescription(
@@ -94,7 +95,7 @@ struct FindListenifyRadioStationsIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct SetListenifyRadioFavoriteIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Save or Remove Listenify Radio Station"
     static let description: IntentDescription? = IntentDescription(
@@ -129,7 +130,7 @@ struct SetListenifyRadioFavoriteIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct StopListenifyRadioIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Stop Listenify Radio"
     static let description: IntentDescription? = IntentDescription("Stops the internet radio station playing in Listenify.", categoryName: "Radio")
@@ -150,7 +151,7 @@ struct StopListenifyRadioIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 extension SiriActionRegistry {
     static let radioIntents: [any SiriCataloguedIntent.Type] = [
         PlayListenifyRadioStationIntent.self, FindListenifyRadioStationsIntent.self, SetListenifyRadioFavoriteIntent.self,

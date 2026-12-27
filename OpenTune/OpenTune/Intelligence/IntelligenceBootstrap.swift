@@ -44,20 +44,14 @@ enum IntelligenceBootstrap {
     }
 
     static func handleAppBackground() {
-        var background: UIBackgroundTaskIdentifier = .invalid
-        background = UIApplication.shared.beginBackgroundTask(withName: "intelligence.flush") {
-            if background != .invalid {
-                UIApplication.shared.endBackgroundTask(background)
-                background = .invalid
-            }
-        }
         SmartShuffleController.shared.flushPortableState()
-        Task {
+        // The expiration handler can run on a different thread than the flush task.
+        // The handle ends the task exactly once and always on the main thread, so
+        // the background transition cannot race or end a task twice.
+        let handle = BackgroundFlushTask(name: "intelligence.flush")
+        Task { @MainActor in
             await MusicMemoryStore.shared.flush()
-            if background != .invalid {
-                UIApplication.shared.endBackgroundTask(background)
-                background = .invalid
-            }
+            handle.end()
         }
         scheduleBackgroundRefresh()
     }
@@ -100,6 +94,34 @@ enum IntelligenceBootstrap {
         request.earliestBeginDate = Date(timeIntervalSinceNow: 6 * 3_600)
         try? BGTaskScheduler.shared.submit(request)
         #endif
+    }
+}
+
+private final class BackgroundFlushTask: @unchecked Sendable {
+    private let lock = NSLock()
+    private var identifier: UIBackgroundTaskIdentifier = .invalid
+
+    init(name: String) {
+        let id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+            self?.end()
+        }
+        identifier = id
+    }
+
+    func end() {
+        let id = lock.withLock {
+            let current = identifier
+            identifier = .invalid
+            return current
+        }
+        guard id != .invalid else { return }
+        if Thread.isMainThread {
+            UIApplication.shared.endBackgroundTask(id)
+        } else {
+            DispatchQueue.main.async {
+                UIApplication.shared.endBackgroundTask(id)
+            }
+        }
     }
 }
 

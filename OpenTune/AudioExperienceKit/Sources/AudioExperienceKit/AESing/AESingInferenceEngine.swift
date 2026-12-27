@@ -80,16 +80,17 @@ public final class AESingInferenceEngine: @unchecked Sendable {
         var instL = AESingSpectrogram(bins: bins, frames: frames)
         var instR = AESingSpectrogram(bins: bins, frames: frames)
 
-        // Frequency weighting: keep the vocal formant region, roll off sub-bass
-        // and the top octave so hi-hats and air stay untouched.
+        // Frequency weighting: cover the whole vocal range (low male voices to
+        // sibilance) while leaving the sub-bass and the very top air alone so the
+        // beat keeps its kick and cymbals.
         var binWeight = [Float](repeating: 0, count: bins)
         let binHz = Float(model.sampleRate) / Float(fftSize)
         for bin in 0..<bins {
             let hz = Float(bin) * binHz
-            let low = Self.smoothstep(edge0: 90, edge1: 180, x: hz)
-            let high = 1 - Self.smoothstep(edge0: 6_500, edge1: 11_000, x: hz)
-            let presence: Float = 0.78 + 0.22 * (Self.smoothstep(edge0: 200, edge1: 700, x: hz)
-                * (1 - Self.smoothstep(edge0: 3_600, edge1: 6_500, x: hz)))
+            let low = Self.smoothstep(edge0: 65, edge1: 135, x: hz)
+            let high = 1 - Self.smoothstep(edge0: 9_000, edge1: 14_000, x: hz)
+            let presence: Float = 0.86 + 0.14 * (Self.smoothstep(edge0: 180, edge1: 600, x: hz)
+                * (1 - Self.smoothstep(edge0: 4_000, edge1: 9_000, x: hz)))
             binWeight[bin] = low * high * presence
         }
 
@@ -110,16 +111,24 @@ public final class AESingInferenceEngine: @unchecked Sendable {
                 let sideMag = (sr * sr + si * si).squareRoot()
                 let denom = midMag + sideMag + 1e-7
                 let centerness = midMag / denom
-                let rawMask = Self.smoothstep(edge0: 0.50, edge1: 0.80, x: centerness) * binWeight[bin]
+                // A sharper centerness gate removes centre-panned vocals
+                // completely. The gate starts above 0.50, which is the
+                // centerness of pure side (wide stereo) content, so stereo
+                // instruments and the beat are never pulled into the vocal stem.
+                let rawMask = Self.smoothstep(edge0: 0.52, edge1: 0.72, x: centerness) * binWeight[bin]
                 // Temporal smoothing (fast attack, slower release) suppresses
                 // musical noise while keeping plosives and consonants intact.
                 let previous = maskState[bin]
-                let coef: Float = rawMask > previous ? 0.65 : 0.30
+                let coef: Float = rawMask > previous ? 0.80 : 0.45
                 let mask = previous + (rawMask - previous) * coef
                 maskState[bin] = mask
 
-                let vr = mr * mask
-                let vi = mi * mask
+                // Subtract the vocal estimate once, never more: subtracting
+                // more than the centre estimate would pull side content into
+                // the instrumental and thin out the beat.
+                let gain = min(1, mask * 1.3)
+                let vr = mr * gain
+                let vi = mi * gain
                 vocalL[bin, frame] = (vr, vi)
                 vocalR[bin, frame] = (vr, vi)
                 instL[bin, frame] = (lr - vr, li - vi)

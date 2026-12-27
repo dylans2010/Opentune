@@ -1,7 +1,7 @@
 import AppIntents
 import Foundation
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct GenerateSavePlayListenifyPlaylistWorkflowIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Generate, Save and Play Listenify Playlist"
     static let description: IntentDescription? = IntentDescription(
@@ -42,7 +42,7 @@ struct GenerateSavePlayListenifyPlaylistWorkflowIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct GenerateDownloadListenifyPlaylistWorkflowIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Generate, Save and Download Listenify Playlist"
     static let description: IntentDescription? = IntentDescription(
@@ -80,7 +80,7 @@ struct GenerateDownloadListenifyPlaylistWorkflowIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct AddSongToPlaylistAndPlayNextWorkflowIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Add Song to Playlist and Play Next"
     static let description: IntentDescription? = IntentDescription(
@@ -117,7 +117,7 @@ struct AddSongToPlaylistAndPlayNextWorkflowIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct StartListenifyPlaylistDJWorkflowIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Start DJ from Listenify Playlist"
     static let description: IntentDescription? = IntentDescription(
@@ -152,7 +152,7 @@ struct StartListenifyPlaylistDJWorkflowIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct CreateListenifyStatisticsPlaylistWorkflowIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Create Playlist from Listenify Statistics"
     static let description: IntentDescription? = IntentDescription(
@@ -197,7 +197,7 @@ struct CreateListenifyStatisticsPlaylistWorkflowIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct MergeDeduplicateListenifyPlaylistsWorkflowIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Merge and Deduplicate Listenify Playlists"
     static let description: IntentDescription? = IntentDescription(
@@ -233,7 +233,7 @@ struct MergeDeduplicateListenifyPlaylistsWorkflowIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct PrepareListenifyOfflineMusicWorkflowIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Prepare Listenify Music for Offline Listening"
     static let description: IntentDescription? = IntentDescription(
@@ -280,7 +280,7 @@ struct PrepareListenifyOfflineMusicWorkflowIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct ApplyListenifyAudioAndPlayWorkflowIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Apply Audio Setting and Play Music"
     static let description: IntentDescription? = IntentDescription(
@@ -317,7 +317,7 @@ struct ApplyListenifyAudioAndPlayWorkflowIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct CreateListenifyRediscoveryPlaylistWorkflowIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Create Rediscovery Playlist in Listenify"
     static let description: IntentDescription? = IntentDescription(
@@ -359,7 +359,7 @@ struct CreateListenifyRediscoveryPlaylistWorkflowIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct CreateListenifyDurationPlaylistWorkflowIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Create Listenify Playlist for a Duration"
     static let description: IntentDescription? = IntentDescription(
@@ -401,7 +401,7 @@ struct CreateListenifyDurationPlaylistWorkflowIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct PrepareListenifyFavoritesOfflineWithLyricsWorkflowIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Prepare Favorite Music and Lyrics Offline"
     static let description: IntentDescription? = IntentDescription(
@@ -433,7 +433,7 @@ struct PrepareListenifyFavoritesOfflineWithLyricsWorkflowIntent: SiriCataloguedI
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 extension SiriActionRegistry {
     static let workflowIntents: [any SiriCataloguedIntent.Type] = [
     GenerateSavePlayListenifyPlaylistWorkflowIntent.self,

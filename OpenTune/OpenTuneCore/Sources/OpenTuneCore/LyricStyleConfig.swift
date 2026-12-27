@@ -94,16 +94,16 @@ public struct LyricTypography: Codable, Hashable, Sendable {
     public var translationItalic: Bool
 
     public init(
-        design: LyricFontDesign = .default,
-        activeWeight: LyricFontWeight = .bold,
-        inactiveWeight: LyricFontWeight = .bold,
+        design: LyricFontDesign = .rounded,
+        activeWeight: LyricFontWeight = .semibold,
+        inactiveWeight: LyricFontWeight = .medium,
         italic: Bool = false,
-        tracking: Double = -0.5,
-        activeScale: Double = 1.0,
+        tracking: Double = -0.2,
+        activeScale: Double = 1.04,
         capitalization: LyricCapitalization = .none,
-        wordSpacing: Double = 4,
-        translationScale: Double = 0.55,
-        translationWeight: LyricFontWeight = .regular,
+        wordSpacing: Double = 5,
+        translationScale: Double = 0.68,
+        translationWeight: LyricFontWeight = .medium,
         translationItalic: Bool = false
     ) {
         self.design = design
@@ -1040,6 +1040,32 @@ extension LyricCustomization {
         candidate.alignment = .leading
         return candidate == LyricStyleDocument.factoryCustomization
     }
+
+    /// True when the document still holds the pre-v7 factory look: system
+    /// default design, bold weights and tight tracking. Those documents are
+    /// upgraded to the rounded typography on load; any hand-edited typography
+    /// value is preserved.
+    public var isUntouchedPreV7Default: Bool {
+        let legacyTypography = LyricTypography(
+            design: .default,
+            activeWeight: .bold,
+            inactiveWeight: .bold,
+            italic: false,
+            tracking: -0.5,
+            activeScale: 1.0,
+            capitalization: .none,
+            wordSpacing: 4,
+            translationScale: 0.55,
+            translationWeight: .regular,
+            translationItalic: false
+        )
+        var candidate = sanitized()
+        candidate.alignment = .leading
+        candidate.typography = legacyTypography
+        var expected = LyricStyleDocument.factoryCustomization
+        expected.typography = legacyTypography
+        return candidate == expected
+    }
 }
 
 // MARK: Custom styles + document
@@ -1078,7 +1104,7 @@ public struct CustomLyricStyle: Codable, Hashable, Sendable, Identifiable {
 
 /// Everything the lightweight lyrics-customization system persists.
 public struct LyricStyleDocument: Codable, Sendable {
-    public static let currentVersion = 6
+    public static let currentVersion = 7
 
     /// Built-in style shipped as the factory default. The "Default" style is
     /// the flagship look — documents still holding an untouched pre-v4
@@ -1129,7 +1155,8 @@ public struct LyricStyleDocument: Codable, Sendable {
         // untouched factory default are moved forward; alignment and every
         // hand-edited value are otherwise preserved byte-for-byte.
         if decodedVersion < Self.currentVersion {
-            if customization.isUntouchedLegacyDefault || customization.isUntouchedFactoryDefault {
+            if customization.isUntouchedLegacyDefault || customization.isUntouchedFactoryDefault
+                || customization.isUntouchedPreV7Default {
                 customization.applyStyle(id: LyricStyleDocument.factoryStyleId)
             }
             version = Self.currentVersion

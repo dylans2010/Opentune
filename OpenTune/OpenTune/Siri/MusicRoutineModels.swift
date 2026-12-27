@@ -148,7 +148,7 @@ final class ListenifyMusicRoutineStore {
     }
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct ListenifyMusicRoutine: AppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Music Routine"
     static let defaultQuery = ListenifyMusicRoutineQuery()
@@ -181,7 +181,7 @@ struct ListenifyMusicRoutine: AppEntity {
     }
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct ListenifyMusicRoutineQuery: EntityStringQuery {
     @MainActor
     func entities(for identifiers: [String]) async throws -> [ListenifyMusicRoutine] {

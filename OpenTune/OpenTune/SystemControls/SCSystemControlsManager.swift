@@ -1,7 +1,7 @@
 import Foundation
 import OpenTuneCore
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 @MainActor
 final class SCAppControlExecutor: SCControlExecuting {
     private let coordinator: SCPlaybackCoordinator
@@ -37,7 +37,7 @@ final class SCSystemControlsManager {
     var isRuntimeAvailable: Bool {
         guard FeatureFlags.isEnabled(FeatureFlags.systemControls),
               FeatureFlags.isEnabled(FeatureFlags.appIntents) else { return false }
-        if #available(iOS 27.0, *) { return true }
+        if #available(iOS 27.3, *) { return true }
         return false
     }
 
@@ -46,7 +46,7 @@ final class SCSystemControlsManager {
         didAttach = true
         SCControlConfigurationProvider.shared.attach(player: player, library: library, siri: siri)
         guard isRuntimeAvailable else { return }
-        if #available(iOS 27.0, *) {
+        if #available(iOS 27.3, *) {
             let executor = SCAppControlExecutor(player: player, library: library, siri: siri)
             executorStorage = executor
             SCIntentExecutor.shared.register(executor)

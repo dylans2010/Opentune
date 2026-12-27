@@ -6,7 +6,7 @@ import OpenTuneCore
 // Apple-defined audio schema entities. Identifiers are the app's persisted identifiers
 // (video id, playlist id) or keys derived from persisted metadata (normalised album / artist name).
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 @AppEntity(schema: .audio.artist)
 struct ListenifyArtist: IndexedEntity {
     static let defaultQuery = ListenifyArtistQuery()
@@ -36,7 +36,7 @@ struct ListenifyArtist: IndexedEntity {
     }
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 @AppEntity(schema: .audio.album)
 struct ListenifyAlbum: IndexedEntity {
     static let defaultQuery = ListenifyAlbumQuery()
@@ -71,7 +71,7 @@ struct ListenifyAlbum: IndexedEntity {
     }
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 @AppEntity(schema: .audio.song)
 struct ListenifySong: IndexedEntity {
     static let defaultQuery = ListenifySongQuery()
@@ -143,7 +143,7 @@ struct ListenifySong: IndexedEntity {
     }
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 @AppEntity(schema: .audio.playlist)
 struct ListenifyPlaylist: IndexedEntity {
     static let defaultQuery = ListenifyPlaylistQuery()
@@ -196,7 +196,7 @@ struct ListenifyPlaylist: IndexedEntity {
     }
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 @AppEntity(schema: .audio.liveRadioStation)
 struct ListenifyRadioStation: AppEntity {
     static let defaultQuery = ListenifyRadioStationQuery()
@@ -232,7 +232,7 @@ struct ListenifyRadioStation: AppEntity {
     }
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 @AppEntity(schema: .audio.algorithmicRadioStation)
 struct ListenifyMoodStation: AppEntity {
     static let defaultQuery = ListenifyMoodStationQuery()
@@ -257,7 +257,7 @@ struct ListenifyMoodStation: AppEntity {
 }
 
 /// A generated set of songs: Made For You mixes, Smart Collections, Rediscover and Offline Mixes.
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 @AppEntity(schema: .audio.songCollection)
 struct ListenifyMix: AppEntity {
     static let defaultQuery = ListenifyMixQuery()
@@ -287,7 +287,7 @@ struct ListenifyMix: AppEntity {
     }
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 enum ListenifyMixKind: String, AppEnum {
     case madeForYou, smartCollection, rediscover, offlineMix
 
@@ -301,7 +301,7 @@ enum ListenifyMixKind: String, AppEnum {
 }
 
 /// The audio item union the Apple audio schemas pass to play, add and like actions.
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 @UnionValue
 enum ListenifyAudioItem {
     case song(ListenifySong)
@@ -314,7 +314,7 @@ enum ListenifyAudioItem {
 }
 
 /// Who owns a playlist, as the Apple audio schema defines it.
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 @UnionValue
 enum ListenifyPlaylistOwner {
     case person(IntentPerson)
@@ -323,7 +323,7 @@ enum ListenifyPlaylistOwner {
 
 /// The Apple audio schema's pre-warmed queue token. Listenify's player starts a queue when it loads
 /// it, so the app never produces one; the type exists because the play schema declares the parameter.
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 @AppEntity(schema: .audio.warmupAudioQueueResult)
 struct ListenifyWarmupAudioQueueResult: TransientAppEntity {
     init() {}

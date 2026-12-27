@@ -41,12 +41,20 @@ final class SmartShuffleController: ObservableObject {
         }
 
         cancellables.removeAll()
-        player.objectWillChange
-            .debounce(for: .milliseconds(400), scheduler: RunLoop.main)
-            .sink { [weak self] in
-                Task { @MainActor in self?.playerStateChanged() }
-            }
-            .store(in: &cancellables)
+        // Only queue, shuffle and source changes matter. Subscribing to the
+        // whole player object would wake this controller for every tick and
+        // progress update, which wastes CPU while music plays in the background.
+        Publishers.MergeMany(
+            player.$queueState.map { _ in () }.eraseToAnyPublisher(),
+            player.$shuffleMode.map { _ in () }.eraseToAnyPublisher(),
+            player.$shuffled.map { _ in () }.eraseToAnyPublisher(),
+            player.$playbackSource.map { _ in () }.eraseToAnyPublisher()
+        )
+        .debounce(for: .milliseconds(250), scheduler: RunLoop.main)
+        .sink { [weak self] in
+            Task { @MainActor in self?.playerStateChanged() }
+        }
+        .store(in: &cancellables)
 
         NotificationCenter.default
             .addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -194,7 +202,11 @@ final class SmartShuffleController: ObservableObject {
             now: now
         )
         guard !result.songs.isEmpty else { return upcoming }
-        recommendationIds = Set(result.ranked.filter { $0.candidate.origin == .recommendation }.map(\.candidate.song.videoId))
+        let rankedIds = Set(result.ranked.filter { $0.candidate.origin == .recommendation }.map(\.candidate.song.videoId))
+        let queuedIds = Set(result.songs.map(\.videoId))
+        // Keep earlier recommendations that are still queued so they can still be
+        // removed or credited for feedback after a later reshuffle.
+        recommendationIds = rankedIds.union(recommendationIds.intersection(queuedIds))
         return result.songs
     }
 
@@ -305,6 +317,7 @@ final class SmartShuffleController: ObservableObject {
         guard FeatureFlags.isEnabled(FeatureFlags.smartShuffle),
               preferences.allowExternalDiscovery,
               let player,
+              player.shuffled, player.shuffleMode == .intelligent,
               isOnline,
               !preferences.offlineOnly else { return }
         let seed = player.current

@@ -33,10 +33,9 @@ offers the 14 original intents and four App Shortcuts.
 
 - **Apple audio schemas** (handled natively by Siri and Apple Intelligence, never tools):
   `audio.playAudio`, `audio.addToLibrary`, `audio.addToPlaylist`, `audio.createStation`,
-  `audio.updateAudioAffinity`, plus `system.searchInApp`. Entities: `audio.song`, `audio.album`,
-  `audio.artist`, `audio.playlist`, `audio.songCollection`, `audio.liveRadioStation`,
+  `audio.updateAudioAffinity`, plus `system.searchInApp`. Entities: `audio.song`,   `audio.album`, `audio.artist`, `audio.playlist`, `audio.songCollection`, `audio.liveRadioStation`,
   `audio.algorithmicRadioStation`, `audio.warmupAudioQueueResult`.
-- **Tool intents** (Siri's model can choose and fill them): 38 of the system's limit of 40.
+- **Tool intents** (Siri's model can choose and fill them): 37 of the system's limit of 40.
 - **App Shortcuts**: 10, the system limit.
 - **Everything else** is an ordinary App Intent: available in Shortcuts and automations, not chosen
   by Siri in conversation.

@@ -31,7 +31,14 @@ public final class SingBackendAuthorization: @unchecked Sendable {
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        self.backend = defaults.bool(forKey: Self.defaultsKey) ? .listenify : .legacy
+        self.backend = Self.persistedBackend(in: defaults)
+    }
+
+    /// The native Listenify engine is the default. The legacy model is used only
+    /// when the person has explicitly switched to it.
+    private static func persistedBackend(in defaults: UserDefaults) -> SingBackend {
+        guard defaults.object(forKey: defaultsKey) != nil else { return .listenify }
+        return defaults.bool(forKey: defaultsKey) ? .listenify : .legacy
     }
 
     /// Re-reads the persisted backend. Called at launch before any Sing manager
@@ -39,7 +46,7 @@ public final class SingBackendAuthorization: @unchecked Sendable {
     @discardableResult
     public func restoreFromDefaults() -> SingBackend {
         lock.withLock {
-            backend = defaults.bool(forKey: Self.defaultsKey) ? .listenify : .legacy
+            backend = Self.persistedBackend(in: defaults)
             generation &+= 1
             return backend
         }

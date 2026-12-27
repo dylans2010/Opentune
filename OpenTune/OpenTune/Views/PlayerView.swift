@@ -170,29 +170,11 @@ struct PlayerView: View, Equatable {
                             .id(player.current?.videoId)
                         }
                         if fullscreenMotionActive, pane == .cover {
-                            // Keep the loop visible: only the bottom, where the
-                            // controls sit, gets a soft blur and a light dim.
-                            ZStack {
-                                Rectangle()
-                                    .fill(.ultraThinMaterial)
-                                    .mask(
-                                        LinearGradient(
-                                            stops: [
-                                                .init(color: .clear, location: 0.52),
-                                                .init(color: .black, location: 1),
-                                            ],
-                                            startPoint: .top,
-                                            endPoint: .bottom
-                                        )
-                                    )
-                                LinearGradient(
-                                    colors: [.clear, .clear, .black.opacity(0.28)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            }
-                            .allowsHitTesting(false)
-                            .transition(.opacity)
+                            // Subtle frosted blur at the bottom where controls sit, so they
+                            // render properly without disturbing the motion artwork above.
+                            MotionArtworkBottomScrim()
+                                .allowsHitTesting(false)
+                                .transition(.opacity)
                         }
                         if let incoming = autoMixPending {
                             AutoMixBackdropBlend(song: incoming, fadeDuration: autoMixFadeDuration, reduceMotion: reduceMotion)
@@ -1673,6 +1655,34 @@ private struct SmartShuffleGlow: View {
             }
         }
         .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Frosted scrim at the bottom of fullscreen motion artwork. Only the lower
+/// half is blurred, so the artwork above stays untouched while controls remain
+/// legible.
+private struct MotionArtworkBottomScrim: View {
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [.clear, .black.opacity(0.12)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .mask {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0.45),
+                            .init(color: .black.opacity(0.9), location: 1),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+        }
         .accessibilityHidden(true)
     }
 }

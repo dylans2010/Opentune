@@ -288,12 +288,14 @@ final class Player: ObservableObject {
         guard let song = current else { return .noSong }
         let offline = library.offline(song.videoId)
         if cleanPlaybackURL(for: song, offlineURL: offline?.url) != nil { return .unavailableWithCleanMusic }
-        if let offline {
-            return FileManager.default.fileExists(atPath: offline.url.path) ? .eligible : .localFileUnavailable
+        if let offline, FileManager.default.fileExists(atPath: offline.url.path) {
+            return .eligible
         }
-        // Streamed songs use a temporary audio copy only while separation runs.
-        // They never become downloads, so Sing is available throughout the catalogue.
-        return song.isLocalTrack || song.isVideo ? .streamOnly : .eligible
+        // A local track with no readable file cannot be fetched from anywhere else.
+        if song.isLocalTrack, offline == nil { return .localFileUnavailable }
+        // Everything else (including streamed and downloaded-but-missing songs) uses a temporary
+        // audio copy only while Sing runs. It never becomes a download.
+        return .streamOnly
     }
 
     private func singCacheValidationURL(for song: Song) -> URL {
@@ -618,7 +620,7 @@ final class Player: ObservableObject {
         dolbyAtmosEnabled = false
         spatialAudioEnabled = false
         audioLevel = .low
-        singVocalLevel = 1
+        singVocalLevel = 0
         if Self.singUserEnabled || singStemsActive {
             disableSingForCurrentSong()
         }
@@ -684,7 +686,11 @@ final class Player: ObservableObject {
             guard !Task.isCancelled, self.current?.videoId == videoId else { return }
             // The Listenify Engine is fully native: it never downloads or loads a model.
             var ephemeral: URL?
-            var sourceURL: URL? = self.library.offline(videoId)?.url
+            var sourceURL: URL?
+            if let offline = self.library.offline(videoId)?.url,
+               FileManager.default.fileExists(atPath: offline.path) {
+                sourceURL = offline
+            }
             if sourceURL == nil {
                 sourceURL = await SingPreparationCoordinator.ephemeralSourceURL(for: song)
                 ephemeral = sourceURL
@@ -1188,7 +1194,7 @@ final class Player: ObservableObject {
     private var singVocalLevelSaveTask: Task<Void, Never>?
 
     private static var savedSingVocalLevel: Double {
-        guard let value = UserDefaults.standard.object(forKey: "sing.vocalLevel") as? NSNumber else { return 1 }
+        guard let value = UserDefaults.standard.object(forKey: "sing.vocalLevel") as? NSNumber else { return 0 }
         return max(0, min(1, value.doubleValue))
     }
 
@@ -4642,12 +4648,14 @@ final class Player: ObservableObject {
                 guard case .useProcessed = decision?.action else { return false }
                 return true
             }()
-            Task {
-                await CleanMusicEngine.shared.playbackDidProgress(
-                    song: song,
-                    analysis: decision?.analysis,
-                    censored: censored
-                )
+            if CleanMusicEngine.shared.isActive {
+                Task {
+                    await CleanMusicEngine.shared.playbackDidProgress(
+                        song: song,
+                        analysis: decision?.analysis,
+                        censored: censored
+                    )
+                }
             }
         }
         if isPlaying, lastSessionSaveAt.map({ Date().timeIntervalSince($0) >= 8 }) ?? true {

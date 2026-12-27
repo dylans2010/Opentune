@@ -2,7 +2,8 @@ import AppIntents
 import Foundation
 import OpenTuneCore
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
+@AppIntent(.tool)
 struct PlayListenifyRecommendationsIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Play Listenify Recommendations"
     static let description: IntentDescription? = IntentDescription(
@@ -41,7 +42,7 @@ struct PlayListenifyRecommendationsIntent: SiriCataloguedIntent, AudioPlaybackIn
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct GetListenifyRecommendationsIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Get Listenify Recommendations"
     static let description: IntentDescription? = IntentDescription(
@@ -75,7 +76,8 @@ struct GetListenifyRecommendationsIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
+@AppIntent(.tool)
 struct PlayListenifyMoodIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Play Listenify Mood Station"
     static let description: IntentDescription? = IntentDescription(
@@ -115,7 +117,7 @@ struct PlayListenifyMoodIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct CreateListenifyMoodStationIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Create Listenify Mood Station"
     static let description: IntentDescription? = IntentDescription(
@@ -147,7 +149,7 @@ struct CreateListenifyMoodStationIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct PlayListenifyMixIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Play Listenify Mix"
     static let description: IntentDescription? = IntentDescription(
@@ -184,7 +186,7 @@ struct PlayListenifyMixIntent: SiriCataloguedIntent, AudioPlaybackIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct GetListenifySimilarSongsIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Find Songs Similar to a Song in Listenify"
     static let description: IntentDescription? = IntentDescription(
@@ -221,7 +223,7 @@ struct GetListenifySimilarSongsIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct GetListenifySimilarArtistSongsIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Find Music Similar to an Artist in Listenify"
     static let description: IntentDescription? = IntentDescription(
@@ -257,7 +259,7 @@ struct GetListenifySimilarArtistSongsIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct RateListenifyRecommendationIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Rate Listenify Recommendation"
     static let description: IntentDescription? = IntentDescription(
@@ -293,7 +295,7 @@ struct RateListenifyRecommendationIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 extension SiriActionRegistry {
     static let recommendationIntents: [any SiriCataloguedIntent.Type] = [
         PlayListenifyRecommendationsIntent.self, GetListenifyRecommendationsIntent.self, PlayListenifyMoodIntent.self,

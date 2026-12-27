@@ -2,7 +2,7 @@ import AppIntents
 import Foundation
 import OpenTuneCore
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct SetListenifySongLikedIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Like or Unlike Song in Listenify"
     static let description: IntentDescription? = IntentDescription(
@@ -45,7 +45,7 @@ struct SetListenifySongLikedIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct SetListenifySongSavedIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Save or Remove Song in Listenify Library"
     static let description: IntentDescription? = IntentDescription(
@@ -87,7 +87,7 @@ struct SetListenifySongSavedIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct FollowListenifyArtistIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Follow or Unfollow Artist in Listenify"
     static let description: IntentDescription? = IntentDescription(
@@ -122,7 +122,8 @@ struct FollowListenifyArtistIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
+@AppIntent(.tool)
 struct GetListenifyLibrarySongsIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Library Collection"
     static let description: IntentDescription? = IntentDescription(
@@ -170,7 +171,7 @@ struct GetListenifyLibrarySongsIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct GetListenifyLibraryStatisticsIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Read Listenify Library Statistics"
     static let description: IntentDescription? = IntentDescription(
@@ -197,7 +198,7 @@ struct GetListenifyLibraryStatisticsIntent: SiriCataloguedIntent {
     )
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 extension SiriActionRegistry {
     static let libraryIntents: [any SiriCataloguedIntent.Type] = [
         AddListenifyAudioToLibraryIntent.self, UpdateListenifyAudioAffinityIntent.self, SetListenifySongLikedIntent.self,

@@ -2,7 +2,7 @@ import AppIntents
 import Foundation
 import OpenTuneCore
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct ListenifyEqualizerPreset: AppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Equalizer Preset"
     static let defaultQuery = ListenifyEqualizerPresetQuery()
@@ -26,7 +26,7 @@ struct ListenifyEqualizerPreset: AppEntity {
     }
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct ListenifyPlaylistFolder: AppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Playlist Folder"
     static let defaultQuery = ListenifyPlaylistFolderQuery()
@@ -51,7 +51,7 @@ struct ListenifyPlaylistFolder: AppEntity {
 }
 
 /// What Listenify is playing right now. Returned by read-only status actions.
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct ListenifyNowPlaying: TransientAppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Now Playing"
 
@@ -106,7 +106,7 @@ struct ListenifyNowPlaying: TransientAppEntity {
 }
 
 /// Real listening statistics for one period, calculated by the statistics store.
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct ListenifyListeningSummary: TransientAppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Listening Summary"
 
@@ -170,7 +170,7 @@ struct ListenifyListeningSummary: TransientAppEntity {
     }
 }
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 struct ListenifyDownloadStatus: TransientAppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Download Status"
 

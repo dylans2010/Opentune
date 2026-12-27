@@ -354,17 +354,19 @@ struct SingSeparationTests {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let auth = SingBackendAuthorization(defaults: defaults)
-        #expect(auth.currentBackend == .legacy)
-        auth.setBackend(.listenify)
+        // The native Listenify engine is the fresh-install default.
         #expect(auth.currentBackend == .listenify)
-        #expect(defaults.bool(forKey: SingBackendAuthorization.defaultsKey))
+        #expect(auth.allowsLegacyModelAccess("test") == false)
+        auth.setBackend(.legacy)
+        #expect(auth.currentBackend == .legacy)
+        #expect(defaults.bool(forKey: SingBackendAuthorization.defaultsKey) == false)
         let relaunched = SingBackendAuthorization(defaults: defaults)
-        #expect(relaunched.currentBackend == .listenify)
-        #expect(relaunched.allowsLegacyModelAccess("test") == false)
-        let generation = relaunched.currentGeneration
-        relaunched.setBackend(.legacy)
-        #expect(relaunched.isGenerationCurrent(generation) == false)
+        #expect(relaunched.currentBackend == .legacy)
         #expect(relaunched.allowsLegacyModelAccess("test") == true)
+        let generation = relaunched.currentGeneration
+        relaunched.setBackend(.listenify)
+        #expect(relaunched.isGenerationCurrent(generation) == false)
+        #expect(relaunched.allowsLegacyModelAccess("test") == false)
     }
 
     private func makeReadyModelDir(base: URL, descriptor: SingModelDescriptor) throws {

@@ -3,7 +3,7 @@ import Foundation
 import OpenTuneCore
 import UIKit
 
-@available(iOS 27.0, *)
+@available(iOS 27.3, *)
 extension SiriManager {
     // MARK: Audio
 
@@ -202,7 +202,11 @@ extension SiriManager {
         switch player.singEligibility {
         case .eligible: break
         case .noSong: throw SiriError.nothingPlaying
-        case .streamOnly: throw SiriError.singUnavailable(String(localized: "Download the song first."))
+        case .streamOnly:
+            // The Listenify engine prepares streamed songs itself; only the legacy model needs a download.
+            guard player.singBackendKind == .listenify else {
+                throw SiriError.singUnavailable(String(localized: "Download the song first."))
+            }
         case .localFileUnavailable: throw SiriError.singUnavailable(String(localized: "The downloaded file is missing."))
         case .unavailableWithCleanMusic: throw SiriError.singUnavailable(String(localized: "Sing is unavailable while this song is using Clean Music censorship."))
         }
