@@ -365,7 +365,6 @@ struct NativeLyricLineText: View {
                 .accessibilityHidden(true)
             }
         }
-        .modifier(LyricTextEffects(effects: effects, colors: colors, tint: tint, isActive: isActive))
         .background {
             if isActive, effects.highlightCapsule {
                 Capsule()
@@ -593,10 +592,6 @@ struct KaraokeWordsView: View {
         customization.wordLift * (0.4 + 0.6 * customization.animation.intensity)
     }
 
-    private var glowAmount: Double {
-        max(customization.glow, customization.effects.bloom * 0.7)
-    }
-
     private func fill(for word: LyricWord) -> CGFloat {
         guard positionMs >= word.startMs else { return 0 }
         guard positionMs < word.endMs else { return 1 }
@@ -649,16 +644,6 @@ struct KaraokeWordsView: View {
         }
     }
 
-    private func wordGlowOpacity(arc: Double, measured: Bool) -> Double {
-        let multiplier: Double = switch customization.animation.style {
-        case .laserSweep: 1.35
-        case .neonPulse: 1.55 + 0.3 * arc
-        case .prism: 1.15
-        default: 1.0
-        }
-        return min(1, glowAmount * 0.5 * (0.35 + 0.65 * arc) * multiplier * (measured ? 1 : 0.35))
-    }
-
     /// Playback-synchronized gradient movement. The lyric color palette stays
     /// unchanged; only the gradient vector progresses with the measured sung
     /// fraction of the current word.
@@ -678,14 +663,6 @@ struct KaraokeWordsView: View {
             startPoint: UnitPoint(x: 0.5 - cos(angle.radians) / 2, y: 0.5 - sin(angle.radians) / 2),
             endPoint: UnitPoint(x: 0.5 + cos(angle.radians) / 2, y: 0.5 + sin(angle.radians) / 2)
         ))
-    }
-
-    private func wordGlowRadiusMultiplier(arc: Double) -> CGFloat {
-        switch customization.animation.style {
-        case .laserSweep: return CGFloat(0.18 + 0.55 * arc)
-        case .neonPulse: return CGFloat(0.45 + 0.85 * arc)
-        default: return CGFloat(0.3 + 0.7 * arc)
-        }
     }
 
     static func isRightToLeftScript(_ text: String) -> Bool {
@@ -757,23 +734,6 @@ struct KaraokeWordsView: View {
                 .rotationEffect(.degrees(wordRotation(index: wordIndex, fill: fill, singing: singing, measured: measured)))
                 .scaleEffect((singing && !reduceMotion && measured ? 1 + 0.045 * arc : 1) * stateScale * wordStyleScale(fill: fill, singing: singing, measured: measured), anchor: .bottom)
                 .opacity(stateOpacity * (measured ? 1 : 0.88))
-                .shadow(
-                    color: LyricColorResolver.baseColor(customization.colors.sungWord, artwork: tint)
-                        .opacity(singing ? wordGlowOpacity(arc: arc, measured: measured) : 0),
-                    radius: singing ? customization.glowSpread * wordGlowRadiusMultiplier(arc: arc) : 0
-                )
-                .shadow(
-                    color: customization.animation.style == .prism && singing ? Color.cyan.opacity(0.22 * customization.animation.intensity) : .clear,
-                    radius: 0,
-                    x: singing && customization.animation.style == .prism ? 1.4 : 0,
-                    y: 0
-                )
-                .shadow(
-                    color: customization.animation.style == .prism && singing ? Color.pink.opacity(0.22 * customization.animation.intensity) : .clear,
-                    radius: 0,
-                    x: singing && customization.animation.style == .prism ? -1.4 : 0,
-                    y: 0
-                )
                 // The clock itself supplies continuous intermediate states. A
                 // one-frame transaction smooths rasterization without letting
                 // animation duration become an independent timing source.
@@ -1001,24 +961,9 @@ struct KaraokeLineEffects: ViewModifier {
         KaraokeFocusState(isActive: isActive, isPast: isPast, distanceBucket: min(distanceFromActive, 3))
     }
 
-    private var glowColor: Color {
-        LyricColorResolver.baseColor(customization.colors.sungWord, artwork: tint)
-    }
-
     func body(content: Content) -> some View {
         content
-            // Large whole-row shadow radii merge multiline glyphs into a
-            // rectangular slab. Keep row-level glow tight; genuine word-synced
-            // rendering gets its larger, glyph-following glow per word below.
             .opacity(dimmed * (isActive ? 0.62 + 0.38 * activationProgress : 1))
-            .shadow(
-                color: glowColor.opacity(isActive && !isUserScrolling ? customization.glow * 0.42 : 0),
-                radius: isActive ? min(customization.glowSpread, 8) : 0
-            )
-            .shadow(
-                color: glowColor.opacity(isActive && !isUserScrolling ? customization.effects.bloom * 0.22 : 0),
-                radius: isActive ? min(customization.glowSpread * 0.6, 12) : 0
-            )
             .scaleEffect(lineScale * (isActive ? 0.982 + 0.018 * activationProgress : 1), anchor: .leading)
             .offset(
                 x: lineStyleOffsetX + (isActive && !reduceMotion ? (1 - activationProgress) * -9 : 0),
@@ -1038,34 +983,6 @@ struct KaraokeLineEffects: ViewModifier {
                 reduceMotion: reduceMotion
             )
             .adaptiveAnimation(.easeOut(duration: max(0.1, motion.duration) * 0.7), value: dimmed, reduceMotion: reduceMotion)
-    }
-}
-
-/// Text-level effects for a lyric line: configured shadow plus a stroked
-/// outline built from four directional zero-radius shadows (SwiftUI has no
-/// text stroke; this approximates it without doubling draw cost).
-struct LyricTextEffects: ViewModifier {
-    let effects: LyricEffects
-    let colors: LyricColors
-    let tint: Color
-    let isActive: Bool
-
-    private var outlineColor: Color {
-        LyricColorResolver.baseColor(colors.outline, artwork: tint)
-    }
-
-    func body(content: Content) -> some View {
-        let width = isActive ? CGFloat(effects.outlineWidth) : 0
-        content
-            .shadow(
-                color: LyricColorResolver.color(from: effects.shadow.hex, opacity: effects.shadow.opacity),
-                radius: effects.shadow.enabled ? CGFloat(effects.shadow.radius) : 0,
-                x: CGFloat(effects.shadow.x), y: CGFloat(effects.shadow.y)
-            )
-            .shadow(color: width > 0 ? outlineColor : .clear, radius: 0, x: width, y: 0)
-            .shadow(color: width > 0 ? outlineColor : .clear, radius: 0, x: -width, y: 0)
-            .shadow(color: width > 0 ? outlineColor : .clear, radius: 0, x: 0, y: width)
-            .shadow(color: width > 0 ? outlineColor : .clear, radius: 0, x: 0, y: -width)
     }
 }
 

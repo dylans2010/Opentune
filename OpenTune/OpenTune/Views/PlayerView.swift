@@ -806,7 +806,6 @@ struct PlayerView: View, Equatable {
                                 .lineLimit(2)
                                 .multilineTextAlignment(textAlignment)
                                 .tracking(cfg.typography.tracking)
-                                .modifier(LyricTextEffects(effects: cfg.effects, colors: cfg.colors, tint: activeTint, isActive: true))
                                 .frame(maxWidth: .infinity, alignment: frameAlignment)
                                 .id(index)
                                 .transition(.asymmetric(
