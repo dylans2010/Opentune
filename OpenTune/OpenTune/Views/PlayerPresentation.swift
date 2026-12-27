@@ -88,6 +88,14 @@ final class PlayerTransitionCoordinator {
             guard let self, token == self.generation else { return }
             self.finishClose()
         }
+        // Safety net: if a scroll or gesture interrupts the animation and the
+        // completion never fires, finish the close instead of leaving the
+        // player stuck on screen.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(650))
+            guard let self, token == self.generation, self.cover != nil else { return }
+            self.finishClose()
+        }
     }
 
     func dismissImmediately() {
@@ -235,18 +243,26 @@ extension View {
 }
 
 private struct PlayerDismissalDrag: ViewModifier {
-    @GestureState private var isTracking = false
+    @State private var isTracking = false
 
     func body(content: Content) -> some View {
         content
             .simultaneousGesture(
                 DragGesture(minimumDistance: 8, coordinateSpace: .global)
-                    .updating($isTracking) { _, state, _ in state = true }
-                    .onChanged { PlayerTransitionCoordinator.shared.dragChanged(translation: $0.translation) }
-                    .onEnded { PlayerTransitionCoordinator.shared.dragEnded(velocity: $0.velocity) }
+                    .onChanged { value in
+                        if !isTracking { isTracking = true }
+                        PlayerTransitionCoordinator.shared.dragChanged(translation: value.translation)
+                    }
+                    .onEnded { value in
+                        isTracking = false
+                        PlayerTransitionCoordinator.shared.dragEnded(velocity: value.velocity)
+                    }
             )
-            .onChange(of: isTracking) { _, tracking in
-                if !tracking { PlayerTransitionCoordinator.shared.dragAbandoned() }
+            .onDisappear {
+                if isTracking {
+                    isTracking = false
+                    PlayerTransitionCoordinator.shared.dragAbandoned()
+                }
             }
     }
 }

@@ -1110,6 +1110,12 @@ final class Player: ObservableObject {
     private var prefetchingVideoId: String?
     private var prefetchAttemptedVideoId: String?
     private var prefetchedVideoId: String?
+    private var streamPrewarmTask: Task<Void, Never>?
+    private var streamPrewarmKey = ""
+    private var searchPrewarmTask: Task<Void, Never>?
+    private var searchPrewarmKey = ""
+    private var skippedCacheCleanupTasks: [String: Task<Void, Never>] = [:]
+    private var quickSkipStreak = 0
     private var preloadStreamTask: Task<PreloadedStream?, Never>?
     private var preloadStreamEntryId: Int?
     private var preloadedStream: PreloadedStream?
@@ -2069,6 +2075,9 @@ final class Player: ObservableObject {
             preservedManualSongs = []
             Task { await UserMusicRecommendationManager.shared.clearSearchPlaybackSession(expectedSessionID: replacedSearchSessionID) }
         }
+        if let playing = current, playing.videoId != songs[start].videoId {
+            noteTrackLeftForStreamCache()
+        }
         queueState.replace(songs, start: start)
         for song in preservedManualSongs {
             queueState.append(song)
@@ -2120,6 +2129,7 @@ final class Player: ObservableObject {
         cancelCrossfade()
         clearPendingRadioAdvance()
         recordSkipIfEarly()
+        noteTrackLeftForStreamCache()
         if let cur = current { recordQueueHistory(cur) }
         recordPlaybackEvent(.queueTransition, song: current, message: "Jumped to track \(i + 1) of \(queue.count)", detail: queue[i].title)
         if let run = afterPlaylistRun, !run.songs.contains(where: { $0.videoId == queue[i].videoId }) {
@@ -2514,6 +2524,7 @@ final class Player: ObservableObject {
         cancelCrossfadeIfTargetChanged()
         refreshGapless()
         scheduleNextStreamPrefetch()
+        refreshStreamCachePrewarm()
         saveSession()
     }
 
@@ -2720,12 +2731,14 @@ final class Player: ObservableObject {
         clearPendingRadioAdvance()
         guard Date() >= churnSuppressedUntil else { return }
         recordSkipIfEarly()
+        noteTrackLeftForStreamCache()
         let outgoingEntry = queueState.currentEntry
         let outgoing = current
         noteSearchSessionRejectionIfMeaningful(outgoingEntry: outgoingEntry)
         if queueState.nextIndex(repeatMode: repeatMode) != nil {
             finishListening(.skippedNext)
             _ = queueState.advance(repeatMode: repeatMode)
+            preferDownloadedAfterSkipStreakIfNeeded()
             if let outgoing { recordQueueHistory(outgoing) }
             recordPlaybackEvent(.queueTransition, song: outgoing, message: "Advanced to next track", detail: current.map { "now playing: \($0.title)" })
             load()
@@ -2745,6 +2758,7 @@ final class Player: ObservableObject {
         if position > 3 || index == 0 {
             seek(to: 0)
         } else {
+            noteTrackLeftForStreamCache()
             let outgoing = current
             finishListening(.skippedPrevious)
             guard queueState.retreat() else { return seek(to: 0) }
@@ -2845,6 +2859,123 @@ final class Player: ObservableObject {
         prefetchTask?.cancel()
         prefetchTask = nil
         prefetchingVideoId = nil
+    }
+
+    // MARK: Temporary stream cache
+
+    /// Keeps the next five non-downloaded queue songs fully cached on disk so
+    /// skips start without a wait. Downloads run one at a time, nearest song
+    /// first, so the currently playing stream keeps its bandwidth.
+    private func refreshStreamCachePrewarm() {
+        var targets: [Song] = []
+        for song in queueState.entries.dropFirst(queueState.index + 1).map(\.song) {
+            guard targets.count < 5 else { break }
+            guard !song.isLocalTrack, !song.videoId.isEmpty,
+                  library.offline(song.videoId) == nil,
+                  !targets.contains(where: { $0.videoId == song.videoId }) else { continue }
+            targets.append(song)
+        }
+        let key = targets.map(\.videoId).joined(separator: "|")
+        guard key != streamPrewarmKey else { return }
+        streamPrewarmKey = key
+        streamPrewarmTask?.cancel()
+        guard !targets.isEmpty else {
+            streamPrewarmTask = nil
+            return
+        }
+        streamPrewarmTask = Task(priority: .utility) {
+            for song in targets {
+                guard !Task.isCancelled else { return }
+                await Self.cacheStream(for: song)
+            }
+        }
+    }
+
+    /// Starts caching the top search results as soon as they appear, so a search
+    /// tap starts playing with little or no wait.
+    func prewarmSearchResults(_ songs: [Song]) {
+        var targets: [Song] = []
+        for song in songs {
+            guard !song.isLocalTrack, !song.videoId.isEmpty,
+                  library.offline(song.videoId) == nil,
+                  !targets.contains(where: { $0.videoId == song.videoId }) else { continue }
+            targets.append(song)
+            if targets.count >= 2 { break }
+        }
+        let key = targets.map(\.videoId).joined(separator: "|")
+        guard key != searchPrewarmKey else { return }
+        searchPrewarmKey = key
+        searchPrewarmTask?.cancel()
+        guard !targets.isEmpty else {
+            searchPrewarmTask = nil
+            return
+        }
+        searchPrewarmTask = Task(priority: .userInitiated) {
+            for song in targets {
+                guard !Task.isCancelled else { return }
+                await Self.cacheStream(for: song)
+            }
+        }
+    }
+
+    private nonisolated static func cacheStream(for song: Song) async {
+        guard !StreamAudioCache.shared.isComplete(song.videoId) else { return }
+        guard let stream = try? await Innertube.shared.stream(song.videoId), !stream.isHLS else { return }
+        await StreamAudioCache.shared.prefetch(
+            videoId: song.videoId,
+            url: stream.url,
+            headers: stream.headers,
+            contentLength: stream.contentLength
+        )
+    }
+
+    /// Marks the song being left. Songs that got a real listen stay in the
+    /// temporary cache; quickly skipped songs are deleted five seconds later
+    /// unless the listener returns to them.
+    private func noteTrackLeftForStreamCache() {
+        guard let song = current, !song.isLocalTrack, !song.videoId.isEmpty,
+              library.offline(song.videoId) == nil else { return }
+        let listened = position >= 15 || (duration > 0 && position >= duration * 0.3)
+        if listened {
+            quickSkipStreak = 0
+            StreamAudioCache.shared.touch(song.videoId)
+            return
+        }
+        quickSkipStreak += 1
+        scheduleStreamCacheRemoval(afterSkipOf: song.videoId)
+    }
+
+    private func scheduleStreamCacheRemoval(afterSkipOf videoId: String) {
+        skippedCacheCleanupTasks[videoId]?.cancel()
+        skippedCacheCleanupTasks[videoId] = Task(priority: .utility) { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled, let self else { return }
+            self.skippedCacheCleanupTasks.removeValue(forKey: videoId)
+            let isCurrent = self.current?.videoId == videoId
+            let isUpcoming = self.queueState.entries.dropFirst(self.queueState.index + 1).prefix(8)
+                .contains { $0.song.videoId == videoId }
+            guard !isCurrent, !isUpcoming else { return }
+            StreamAudioCache.shared.remove(videoId)
+        }
+    }
+
+    /// After five quick skips, prefer a downloaded song already in the queue so
+    /// playback keeps going without a wait while the next five cache again.
+    private func preferDownloadedAfterSkipStreakIfNeeded() {
+        guard quickSkipStreak >= 5 else { return }
+        let isInstant: (Song) -> Bool = { song in
+            song.isLocalTrack || (self.library.isDownloaded(song) || self.library.offline(song.videoId) != nil)
+        }
+        let upcoming = queueState.entries.dropFirst(queueState.index + 1).prefix(10).map(\.song)
+        guard let first = upcoming.first else { return }
+        if isInstant(first) {
+            quickSkipStreak = 0
+            return
+        }
+        guard let candidate = upcoming.first(where: isInstant) else { return }
+        queueState.playNext(candidate)
+        quickSkipStreak = 0
+        refreshStreamCachePrewarm()
     }
 
     private func scheduleNextStreamPreload() {
@@ -3127,6 +3258,8 @@ final class Player: ObservableObject {
         prefetchedVideoId = nil
         prefetchAttemptedVideoId = nil
         radioPrefetchAttemptedEntryId = nil
+        skippedCacheCleanupTasks.removeValue(forKey: song.videoId)?.cancel()
+        refreshStreamCachePrewarm()
         if listenTracker?.song.videoId != song.videoId || initialPosition == nil { finishListening(.replaced) }
         let noteManualSelectionFirst = pendingManualSelectionNote
         pendingManualSelectionNote = false
@@ -4624,6 +4757,8 @@ final class Player: ObservableObject {
             return
         }
         let outgoing = current
+        quickSkipStreak = 0
+        if let outgoing { StreamAudioCache.shared.touch(outgoing.videoId) }
         if queueState.advance(repeatMode: autoAdvanceRepeatMode) {
             if let outgoing { recordQueueHistory(outgoing) }
             recordPlaybackEvent(
@@ -5586,18 +5721,35 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @unch
                 var offset = dataReq?.requestedOffset ?? 0
                 var remaining = Int64(dataReq?.requestedLength ?? 2)
                 if infoReq != nil && dataReq == nil { remaining = 2 }
+                if infoReq != nil && dataReq == nil,
+                   let cachedTotal = StreamAudioCache.shared.expectedLength(for: videoId), cachedTotal > 0 {
+                    infoReq!.isByteRangeAccessSupported = true
+                    infoReq!.contentType = UTType.mpeg4Audio.identifier
+                    infoReq!.contentLength = cachedTotal
+                    loadingRequest.finishLoading()
+                    return
+                }
                 let chunkSize: Int64 = 512 * 1024
                 var refreshes = 0
 
                 while remaining > 0 {
                     try Task.checkCancellation()
                     let step = min(chunkSize, remaining)
+                    // Serve the temporary cache first so prewarmed and already
+                    // heard songs start without touching the network.
+                    let cached = StreamAudioCache.shared.read(videoId: videoId, offset: offset, length: step)
+                    if !cached.isEmpty {
+                        dataReq?.respond(with: cached)
+                        offset += Int64(cached.count)
+                        remaining -= Int64(cached.count)
+                        continue
+                    }
                     let end = offset + step - 1
                     let snapshot = snapshotStreamState()
                     var req = URLRequest(url: snapshot.url, timeoutInterval: 25)
                     for (k, v) in snapshot.headers { req.setValue(v, forHTTPHeaderField: k) }
                     req.setValue("bytes=\(offset)-\(end)", forHTTPHeaderField: "Range")
-                    let (data, response) = try await fetchWithTransientRetry(req)
+                    let (raw, response) = try await fetchWithTransientRetry(req)
                     let code = (response as? HTTPURLResponse)?.statusCode ?? -1
                     if (code == 403 || code == 410), refreshes < 2 {
                         refreshes += 1
@@ -5612,17 +5764,35 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @unch
                             userInfo: [NSLocalizedDescriptionKey: "Stream returned HTTP \(code)"]
                         )
                     }
+                    var totalLength: Int64?
+                    if let cr = http.value(forHTTPHeaderField: "Content-Range"),
+                       let total = cr.split(separator: "/").last.flatMap({ Int64($0) }) {
+                        totalLength = total
+                    } else if let known = snapshot.length {
+                        totalLength = known
+                    }
+                    var data = raw
+                    if http.statusCode == 200 && offset > 0 {
+                        let count = raw.count
+                        if Int(offset) < count {
+                            data = raw.subdata(in: Int(offset)..<count)
+                        } else {
+                            data = Data()
+                        }
+                    } else if http.statusCode == 200 {
+                        totalLength = Int64(raw.count)
+                    }
                     if let infoReq {
                         infoReq.isByteRangeAccessSupported = true
                         infoReq.contentType = UTType.mpeg4Audio.identifier
-                        if let cr = http.value(forHTTPHeaderField: "Content-Range"),
-                           let total = cr.split(separator: "/").last.flatMap({ Int64($0) }) {
-                            infoReq.contentLength = total
-                        } else if let known = snapshot.length {
-                            infoReq.contentLength = known
+                        if let totalLength {
+                            infoReq.contentLength = totalLength
                         }
                     }
-                    dataReq?.respond(with: data)
+                    if let dataReq {
+                        dataReq.respond(with: data)
+                    }
+                    StreamAudioCache.shared.store(videoId: videoId, offset: offset, data: data, expectedLength: totalLength)
                     offset += Int64(data.count)
                     remaining -= Int64(data.count)
                     if Int64(data.count) < step { break }

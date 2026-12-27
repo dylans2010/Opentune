@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SearchResultsContent: View, Equatable {
     @ObservedObject private var cleanMusic = CleanMusicEngine.shared
+    @PlayerHandle private var player
     let snapshot: SearchResultsSnapshot
     let suggestions: [SearchSuggestion]
     let isLoadingMore: Bool
@@ -55,6 +56,20 @@ struct SearchResultsContent: View, Equatable {
         .overlay(alignment: .top) {
             SearchActivityIndicator(isSearching: isSearching)
         }
+        .onAppear { prewarmTopResults() }
+        .onChange(of: snapshot) { _, _ in prewarmTopResults() }
+    }
+
+    private func prewarmTopResults() {
+        var songs: [Song] = []
+        for section in snapshot.sections where section.kind == .songs || section.kind == .lyrics {
+            for result in section.results.prefix(6) {
+                if let song = result.entity.song { songs.append(song) }
+                if songs.count >= 2 { break }
+            }
+            if songs.count >= 2 { break }
+        }
+        player.prewarmSearchResults(songs)
     }
 
     @ViewBuilder

@@ -424,11 +424,6 @@ struct LyricsPane: View {
                 onInteraction?()
             }
         )
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 8).onChanged { _ in
-                if !chromeVisible { onInteraction?() }
-            }
-        )
         .accessibilityAction(named: "Show playback controls") { onInteraction?() }
         .fileImporter(
             isPresented: $isImportingLRC,
