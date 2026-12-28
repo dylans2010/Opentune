@@ -167,11 +167,50 @@ single-message delivery.
   the Diagnostics event log now records `storage/importCheck` and
   `bootstrap/*` stages to confirm the loop is gone in the field.
 
-## 9. Files changed
+## 9. Field evidence (post-install forensics)
+
+Crash logs and persisted engine state pulled from both devices via
+`devicectl ... --domain-type systemCrashLogs` and `appDataContainer`:
+
+- **iPhone `.ips`**: `OpenTune.cpu_resource_fatal-2026-12-28-142440.ips` —
+  the app was killed after **48 s at ~99 % CPU** while non-frontmost. The
+  iOS `eventLog` shows why: at 22:24:18Z a failed snapshot receipt was
+  followed *one second later* by `sync replacementSnapshot` → a brand-new
+  bootstrap → another failure → repeat. Each cycle re-encoded, recompressed
+  and rewrote the whole snapshot — exactly the reconcile loop fixed in §2.
+- **Watch `state.json` eventLog** (new build): `storage/importCheck`
+  recorded `available=unknown reliable=false` — the watch's capacity APIs
+  genuinely return nothing, confirming the "Zero KB" text came from the
+  pre-fix `?? 0` path, not a full disk. The same log then shows a first
+  import failing with **`accountMismatch`** ("This Apple Watch belongs to
+  another Listenify account.") followed by a second failing
+  `snapshotSegmentMissing` — the latter caused by the still-running old
+  iOS build replacing the snapshotID mid-assembly.
+- **Root cause of `accountMismatch`**: the coordinator stamped sync
+  payloads with the *live* account-derived `accountScope`. If the
+  signed-in account resolves or changes after pairing (async account
+  load, sign-in/out), snapshots and envelopes carry a scope the watch
+  never approved, and every import fails validation permanently.
+
+## 10. Additional fixes (this revision)
+
+- **`setAccountID` pins the sync scope to the paired credential**
+  (`WSEEngineCoordinator.swift` ~147): once `pairing.credential` exists,
+  `accountScope` used for snapshots, journal diffs, mutation contexts and
+  envelopes is `credential.accountScope` — the scope the watch approved.
+  The pairing manager still tracks the live account scope for future
+  pairings, so unpair → re-pair picks up account changes normally.
+- **Reconcile no longer persists on every watch report while a transfer
+  is in flight** — `updateState` writes the full ~1 MB state file, and
+  the watch reports state often; the in-flight branch now only writes
+  when the state actually changes.
+
+## 11. Files changed
 
 - `OpenTune/OpenTune/WatchSync/WSEEngineCoordinator.swift` — in-flight
   guard, persisted failure streak, streak reset/increment points,
-  `bootstrapInFlight` lifecycle.
+  `bootstrapInFlight` lifecycle, paired-scope pinning in `setAccountID`,
+  persist throttle in the in-flight reconcile branch.
 - `OpenTune/OpenTune/WatchSync/WSEStore.swift` — `snapshotFailureStreak`
   persisted field (additive decode).
 - `OpenTune/ListenifyWatch/Core/WatchSyncEngine/WSEWatchEngine.swift` —

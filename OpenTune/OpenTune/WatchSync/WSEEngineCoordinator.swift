@@ -150,7 +150,12 @@ final class WSEEngineCoordinator {
         let bridge = LCWAccountBridge.shared
         let scope = bridge.accountScope(accountID: id)
             ?? WSESecurity.sha256Hex("wse-local|\(WSEKeychain.installationID)")
-        accountScope = scope
+        // Once paired, every sync payload must keep the scope the watch
+        // approved at pairing time. If the signed-in account changes later,
+        // rebuilding snapshots or stamping envelopes with the new scope makes
+        // the watch reject them (accountMismatch) and sync can never recover.
+        // The pairing manager still tracks the live scope for future pairings.
+        accountScope = pairing.credential?.accountScope ?? scope
         pairing.setAccountScope(scope)
         pairing.migrateLegacyIfNeeded(accountID: id)
         refreshKnownDevices()
@@ -818,8 +823,12 @@ final class WSEEngineCoordinator {
             updateState(.changesApplied, fallback: .applyingPendingChanges)
         } else if snapshotTransferInFlight() {
             // A snapshot is already on its way; starting another would only
-            // reset the watch's progress. Wait for it to resolve.
-            updateState(.transferCompleted, fallback: .awaitingAcknowledgment)
+            // reset the watch's progress. Wait for it to resolve. Skip the
+            // state write when already awaiting — every updateState persists
+            // the full state file, and the watch reports state often.
+            if state.syncStatus.state != .awaitingAcknowledgment {
+                updateState(.transferCompleted, fallback: .awaitingAcknowledgment)
+            }
         } else if state.snapshotFailureStreak >= Self.maximumSnapshotFailureStreak {
             // Bounded retries exhausted: stay in a recoverable failure until
             // the user asks for Sync Now or the library changes.
