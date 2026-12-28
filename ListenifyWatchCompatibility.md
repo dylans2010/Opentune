@@ -56,9 +56,9 @@ effects for newer versions are not added yet.
 - iPhone simulator (27.3 SDK): the `OpenTune` scheme builds clean with the watch
   app embedded in `OpenTune.app/Watch/`.
 - macOS: `swift test` in `OpenTune/WatchIntegration` passes.
-- iPhone device build reached signing; the watch target then failed because the
-  bundle identifier was not registered to the team. It now uses
-  `com.opentune.ios.watch`; a new device build is required.
+- iPhone device build for Dylan's iPhone (with the watch app embedded) succeeds
+  and the app installs. The watch target uses `com.opentune.ios.watch` because
+  `com.opentune.ios.watchkitapp` is registered to another team.
 
 ## Not verified
 
