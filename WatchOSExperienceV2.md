@@ -214,6 +214,33 @@ extraction — no full-resolution decode per frame.
 - watchOS 9.0 deployment target unchanged; post-10 tab-style APIs are
   availability-gated.
 
+## Benchmarks
+
+`SnapshotBenchmarks.testSnapshotPipelineBenchmarks` (WatchSyncEngine test
+target, macOS host) measures the codec stages that dominate bootstrap.
+Synthetic libraries with realistic metadata, ~4 playlists per 100 songs,
+10% favorites, deduplicated album/artist lists and 100 history records:
+
+| Songs | JSON | LZFSE | Encode | Compress | Build | Decode+normalize |
+|------:|-----:|------:|-------:|---------:|------:|-----------------:|
+| 100   | 43 KB  | 4 KB   | 0.8 ms | 0.2 ms | 1.5 ms | 1.6 ms |
+| 500   | 188 KB | 16 KB  | 2.7 ms | 0.8 ms | 5.1 ms | 6.0 ms |
+| 1,000 | 362 KB | 31 KB  | 5.5 ms | 1.6 ms | 9.1 ms | 9.7 ms |
+| 2,500 | 888 KB | 74 KB  | 13.1 ms| 3.7 ms | 20.1 ms| 21.7 ms|
+| 5,000 | 1.8 MB | 142 KB | 25.5 ms| 7.7 ms | 39.5 ms| 41.2 ms|
+| 10,000| 3.5 MB | 285 KB | 51.2 ms| 14.7 ms| 77.1 ms| 81.2 ms|
+
+Takeaways: payloads stay small (10k songs ≈ 285 KB compressed; libraries
+up to roughly 9k songs fit the 256 KB `inlineSnapshotThresholdBytes` and
+go over interactive `sendMessageData`, larger ones use `transferFile`),
+codec cost is tens of
+milliseconds even at 10k, and LZFSE saves ~92% versus JSON. On Watch SE
+the decode path will be several times slower than these macOS numbers but
+remains sub-second; the sub-5s bootstrap budget is therefore dominated by
+WCSession scheduling, not serialization. These are codec benchmarks, not
+device bootstrap measurements — real-device timings must come from the
+Diagnostics screen on hardware.
+
 ## Testing & limitations
 
 Verified: `ListenifyWatch` scheme builds for watchOS Simulator;
