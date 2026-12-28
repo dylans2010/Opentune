@@ -119,3 +119,31 @@ account-scoped grant, and the watch re-validates it at launch and asks for a new
 one when it expires. Nothing in the existing authorization rules was weakened,
 no new public endpoint was added, and no watch credential is long-lived. A proper
 token exchange for watches is the next backend step.
+
+## Code pairing without the installation flag (2026-12-27)
+
+Pairing no longer waits for `WCSession.isWatchAppInstalled`. That flag can stay
+false for hours after a watch app is installed, and it made setup look broken.
+
+The flow is now local and code based:
+
+1. The iPhone makes a six-digit code (`LCWSecurity.confirmationCode()`) when the
+   setup sheet opens. The code lives only in memory for 120 seconds.
+2. The iPhone sends `pairingRequest` with `LCWPairingRequest` (shared shape).
+3. The watch shows the same code. The person taps **Accept**.
+4. The watch answers with `pairingResponse` and `LCWPairingConfirmation`.
+5. The iPhone compares the code with a constant-time check, then sends
+   `pairingApproved` with `LCWPairingApproval` — the shared secret — plus the
+   account grant. The watch stores the secret in its Keychain and becomes paired.
+
+The watch can also start: it sends `pairingRequest` with an empty session id,
+the iPhone answers with `pairingChallenge` and its code, and the steps above run
+in the same order.
+
+Both payload shapes live in `WatchIntegration/LCWModels.swift`, so the two apps
+cannot drift apart. Earlier builds wrote an `LCWPairingSession` where the watch
+read a different struct, and the watch read the authorization grant as if it
+were an approval; both bugs stopped pairing after the code screen.
+
+`isWatchAppInstalled` is still shown in diagnostics and guidance, but it never
+blocks setup.

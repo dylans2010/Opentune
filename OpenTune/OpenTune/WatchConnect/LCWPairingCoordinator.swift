@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import OSLog
+import UIKit
 
 /// Drives Listenify application-level pairing with an Apple Watch.
 ///
@@ -26,6 +27,10 @@ final class LCWPairingCoordinator {
     private(set) var plan: LCWMusicSyncCoordinator.Plan?
     private(set) var manifest: LCWSyncManifest?
     private(set) var awaitingWatchConfirmation = false
+
+    /// The library used for the last sync, kept so files can be offered from
+    /// the manifest the watch confirmed.
+    private(set) var lastInput: LCWMusicSyncCoordinator.Input?
 
     /// Chosen content, kept across relaunch.
     private(set) var selectedTrackIDs: Set<String> = []
@@ -97,31 +102,59 @@ final class LCWPairingCoordinator {
 
     // MARK: Lifecycle
 
+    /// Opens the setup sheet. A six-digit code is made on this iPhone, so setup
+    /// never waits for a system flag such as "watch app installed".
     func resumeSetup() {
         guard !isPaired else { return }
         if record.state == .notConfigured || record.state == .revoked {
             record = LCWPairingRecord(preferences: preferences)
         }
         connectivity.activateIfNeeded()
+        connectivity.refreshState()
+        openSession(keepingExisting: true)
         Task { await refreshSystemPairingAfterActivation() }
     }
 
     func beginSetup() {
         errorMessage = nil
         connectivity.activateIfNeeded()
-        transition(.beginSetup)
+        connectivity.refreshState()
+        if record.state != .awaitingConfirmation {
+            transition(.beginSetup)
+            record.state = .handshakeStarted
+        }
+        openSession(keepingExisting: false)
+        persist()
+        sendPairingRequest()
         Task { await refreshSystemPairingAfterActivation() }
     }
 
     func refreshSystemPairing() {
         connectivity.activateIfNeeded()
         connectivity.refreshState()
+        openSession(keepingExisting: true)
         Task { await refreshSystemPairingAfterActivation() }
+    }
+
+    /// Makes a fresh code. Used by "New Code" when the old one expired.
+    func refreshPairingCode() {
+        openSession(keepingExisting: false)
+        errorMessage = nil
+        sendPairingRequest()
+    }
+
+    private func openSession(keepingExisting: Bool) {
+        if keepingExisting, let session = activeSession, !session.isExpired() { return }
+        activeSession = LCWPairingSession(
+            initiatorInstallationID: connectivity.localInstallationID,
+            accountScope: accountBridge.accountScope(accountID: accountID)
+        )
+        pendingWatchDevice = nil
     }
 
     private func refreshSystemPairingAfterActivation() async {
         // Activation is asynchronous; give WCSession a moment to report the
-        // real pairing and installation state before deciding.
+        // real reachability before deciding what to show.
         for _ in 0..<10 where connectivity.activation != .active {
             try? await Task.sleep(for: .milliseconds(150))
         }
@@ -130,101 +163,102 @@ final class LCWPairingCoordinator {
             fail(LCWTransportError.sessionUnsupported.localizedDescription)
             return
         }
+        if activeSession == nil { openSession(keepingExisting: true) }
+        if connectivity.isReachable {
+            sendPairingRequest()
+            return
+        }
         guard connectivity.isWatchPaired else {
             transition(.systemPairingMissing)
-            if record.state != .watchNotPaired && record.state != .checkingSystemPairing {
-                record.state = .watchNotPaired
-            }
+            record.state = .watchNotPaired
+            errorMessage = "Pair an Apple Watch with this iPhone in Apple's Watch app first."
+            persist()
             return
         }
-        guard connectivity.isWatchAppInstalled else {
-            transition(.watchAppMissing)
-            record.state = .watchAppNotInstalled
-            return
+        if record.state != .awaitingConfirmation {
+            record.state = .waitingForWatch
+            isBusy = false
+            errorMessage = "Listening for your Apple Watch. Open Listenify on the watch, then try again."
+            persist()
         }
-        startHandshake()
     }
 
     func startHandshake() {
-        guard connectivity.isWatchAppInstalled else { return }
-        transition(.watchBecameReachable)
-        transition(.handshakeCompleted)
-        if record.state != .handshakeStarted && record.state != .awaitingConfirmation {
-            record.state = .handshakeStarted
-        }
-        let session = LCWPairingSession(
-            initiatorInstallationID: connectivity.localInstallationID,
-            accountScope: accountBridge.accountScope(accountID: accountID)
-        )
-        activeSession = session
-        isBusy = true
-        errorMessage = nil
-        let envelope: LCWEnvelope
-        do {
-            let watchInstallation = registry.watch?.installationID
-            envelope = try LCWEnvelope(
-                type: .pairingRequest,
-                originInstallationID: connectivity.localInstallationID,
-                destinationInstallationID: watchInstallation,
-                accountScope: session.accountScope,
-                expiresAt: session.expiresAt,
-                requiresAcknowledgement: true,
-                body: session
-            )
-        } catch {
-            isBusy = false
-            fail(error.localizedDescription)
+        sendPairingRequest()
+    }
+
+    /// Sends the code to the watch. Works whenever the watch app is reachable,
+    /// even when the system reports the app as not installed.
+    private func sendPairingRequest() {
+        if activeSession == nil { openSession(keepingExisting: false) }
+        guard let session = activeSession else { return }
+        guard connectivity.activation == .active else {
+            errorMessage = LCWTransportError.notActivated.localizedDescription
             return
         }
-        handshakeDeadline?.cancel()
-        handshakeDeadline = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(90))
-            guard let self, !Task.isCancelled else { return }
-            if self.activeSession?.isConfirmed == false, self.state == .handshakeStarted {
-                self.activeSession = nil
-                self.isBusy = false
-                self.errorMessage = "Your Apple Watch did not answer. Open Listenify on the watch, then try again."
-                self.transition(.sessionExpired)
+        guard connectivity.isReachable else {
+            isBusy = false
+            if record.state != .awaitingConfirmation {
+                record.state = .handshakeStarted
             }
+            errorMessage = "Open Listenify on your Apple Watch and keep it near this iPhone."
+            persist()
+            return
         }
-        Task {
+        errorMessage = nil
+        isBusy = record.state != .awaitingConfirmation
+        let request = LCWPairingRequest(
+            sessionID: session.id,
+            nonce: session.nonce,
+            confirmationCode: session.confirmationCode,
+            accountScope: session.accountScope ?? accountBridge.accountScope(accountID: accountID),
+            expiresAt: session.expiresAt,
+            initiatorInstallationID: connectivity.localInstallationID,
+            device: localDeviceInfo()
+        )
+        guard let envelope = try? LCWEnvelope(
+            type: .pairingRequest,
+            originInstallationID: connectivity.localInstallationID,
+            destinationInstallationID: registry.watch?.installationID ?? pendingWatchDevice?.installationID,
+            accountScope: request.accountScope,
+            expiresAt: session.expiresAt,
+            requiresAcknowledgement: true,
+            body: request
+        ) else {
+            isBusy = false
+            fail("The connection code could not be prepared.")
+            return
+        }
+        Task { [weak self] in
+            guard let self else { return }
             do {
-                try await connectivity.sendInteractive(envelope)
+                try await self.connectivity.sendInteractive(envelope)
             } catch {
-                // Not reachable is not a failure state: keep waiting.
-                isBusy = false
-                if connectivity.isWatchAppInstalled {
-                    record.state = .waitingForWatch
-                    errorMessage = "Open Listenify on your Apple Watch, then try again."
-                } else {
-                    fail(error.localizedDescription)
+                // Not reachable is not a failure state: keep waiting quietly.
+                self.isBusy = false
+                if self.record.state != .awaitingConfirmation {
+                    self.errorMessage = "Your Apple Watch did not answer yet. Open Listenify on the watch, then try again."
                 }
             }
         }
+        persist()
     }
 
     func sendConfirmationCode() {
-        guard let session = activeSession, let responder = session.responderInstallationID else { return }
-        do {
-            let body = LCWPairingConfirmationBody(
-                sessionID: session.id,
-                confirmationCode: session.confirmationCode,
-                installationID: responder,
-                accountScope: session.accountScope
-            )
-            let envelope = try LCWEnvelope(
-                type: .pairingResponse,
-                originInstallationID: connectivity.localInstallationID,
-                destinationInstallationID: responder,
-                accountScope: session.accountScope,
-                expiresAt: session.expiresAt,
-                requiresAcknowledgement: true,
-                body: body
-            )
-            connectivity.send(envelope)
-        } catch {
-            fail(error.localizedDescription)
-        }
+        refreshPairingCode()
+    }
+
+    /// The iPhone's own device details, so the watch can show what it is
+    /// connected to without inventing a name.
+    private func localDeviceInfo() -> LCWDeviceInfo {
+        LCWDeviceInfo(
+            installationID: connectivity.localInstallationID,
+            deviceName: UIDevice.current.name,
+            modelIdentifier: UIDevice.current.model,
+            systemVersion: UIDevice.current.systemVersion,
+            appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
+            buildNumber: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
+        )
     }
 
     func cancelSetup() {
@@ -251,46 +285,77 @@ final class LCWPairingCoordinator {
 
     func authorizeAccount(accountID: String?) {
         setAccountID(accountID)
-        guard let watch = activeSession?.responderInstallationID ?? registry.watch?.installationID else {
-            fail("The Apple Watch identity is not known yet.")
+        guard let session = activeSession else {
+            fail("Start pairing again so the Apple Watch can be identified.")
             return
         }
-        transition(.confirmationAccepted)
-        activeSession?.isConfirmed = true
-        awaitingWatchConfirmation = false
-        isBusy = true
-        do {
-            let grant = try accountBridge.makeGrant(accountID: accountID, watchInstallationID: watch)
-            let envelope = try LCWEnvelope(
-                type: .authorizationGrant,
-                originInstallationID: connectivity.localInstallationID,
-                destinationInstallationID: watch,
-                accountScope: grant.accountScope,
-                requiresAcknowledgement: true,
-                body: grant
-            )
-            connectivity.send(envelope)
-        } catch {
-            isBusy = false
-            fail(error.localizedDescription)
-            transition(.authorizationFailed)
+        guard let watchInstallation = session.responderInstallationID ?? registry.watch?.installationID else {
+            fail("The Apple Watch identity is not known yet. Check the code on both screens and try again.")
             return
         }
-        transition(.authorizationSucceeded)
-        isBusy = false
-        registerDevice()
+        activeSession?.responderInstallationID = watchInstallation
+        finishRegistration(session: session, watchInstallation: watchInstallation)
     }
 
     func registerDevice() {
-        guard let session = activeSession,
-              let watchInstallation = session.responderInstallationID,
-              let device = watchDeviceInfo(installationID: watchInstallation),
-              let scope = accountBridge.accountScope(accountID: accountID) else {
-            fail("The Apple Watch did not send its device details. Try connecting again.")
-            return
+        authorizeAccount(accountID: accountID)
+    }
+
+    /// Completes pairing: mints the account grant, sends the shared pairing
+    /// secret and the device record, then registers the watch on this iPhone.
+    private func finishRegistration(session: LCWPairingSession, watchInstallation: String) {
+        switch record.state {
+        case .awaitingConfirmation, .handshakeStarted, .waitingForWatch, .checkingSystemPairing, .watchNotPaired:
+            transition(.confirmationAccepted)   // -> authorizingAccount
+        default:
+            break
         }
-        transition(.registrationSucceeded)
+        if record.state != .authorizingAccount && record.state != .registeringDevice {
+            record.state = .authorizingAccount
+        }
+        activeSession?.isConfirmed = true
+        awaitingWatchConfirmation = false
+        isBusy = true
+
+        let device = watchDeviceInfo(installationID: watchInstallation) ?? fallbackDevice(installationID: watchInstallation)
         let grant = try? accountBridge.makeGrant(accountID: accountID, watchInstallationID: watchInstallation)
+        let scope = grant?.accountScope
+            ?? activeSession?.accountScope
+            ?? accountBridge.accountScope(accountID: accountID)
+            ?? LCWSecurity.sha256Hex(watchInstallation)
+
+        if let grant, let envelope = try? LCWEnvelope(
+            type: .authorizationGrant,
+            originInstallationID: connectivity.localInstallationID,
+            destinationInstallationID: watchInstallation,
+            accountScope: grant.accountScope,
+            requiresAcknowledgement: true,
+            body: grant
+        ) {
+            connectivity.send(envelope)
+        }
+
+        // The approval carries the secret the watch stores in its Keychain.
+        if let envelope = try? LCWEnvelope(
+            type: .pairingApproved,
+            originInstallationID: connectivity.localInstallationID,
+            destinationInstallationID: watchInstallation,
+            accountScope: scope,
+            requiresAcknowledgement: true,
+            body: LCWPairingApproval(
+                sessionID: session.id,
+                secretBase64: LCWSecurity.randomSecret().base64EncodedString(),
+                accountScope: scope,
+                device: device,
+                grantID: grant?.id
+            )
+        ) {
+            connectivity.send(envelope)
+        }
+
+        transition(.authorizationSucceeded)   // -> registeringDevice
+        transition(.registrationSucceeded)    // -> configuringPlayback
+
         let registered = LCWRegisteredWatch(
             installationID: watchInstallation,
             device: device,
@@ -305,23 +370,25 @@ final class LCWPairingCoordinator {
         registry.register(registered)
         record.device = device
         record.accountScope = scope
+        isBusy = false
+        errorMessage = nil
+        connectivity.setSecurityScope(accountScope: scope, knownInstallations: knownInstallations())
         persist()
-        if let envelope = try? LCWEnvelope(
-            type: .deviceRegistration,
-            originInstallationID: connectivity.localInstallationID,
-            destinationInstallationID: watchInstallation,
-            accountScope: scope,
-            requiresAcknowledgement: true,
-            body: LCWDeviceRegistrationBody(
-                installationID: watchInstallation,
-                accountScope: scope,
-                registeredAt: Date(),
-                grantID: grant?.id ?? "",
-                preferences: preferences
-            )
-        ) {
-            connectivity.send(envelope)
-        }
+    }
+
+    /// A record built only from what the watch sent. An unknown name stays
+    /// "Apple Watch" instead of a guess.
+    private func fallbackDevice(installationID: String) -> LCWDeviceInfo {
+        let known = pendingWatchDevice ?? registry.watch?.device
+        return LCWDeviceInfo(
+            installationID: installationID,
+            deviceName: known?.deviceName ?? "Apple Watch",
+            modelIdentifier: known?.modelIdentifier,
+            systemVersion: known?.systemVersion ?? "",
+            appVersion: known?.appVersion ?? "",
+            buildNumber: known?.buildNumber ?? "",
+            isCellular: known?.isCellular ?? false
+        )
     }
 
     private func watchDeviceInfo(installationID: String) -> LCWDeviceInfo? {
@@ -377,7 +444,17 @@ final class LCWPairingCoordinator {
         )
         self.plan = plan
         manifest = plan.manifest
+        lastInput = planInput
         transition(.preparationFinished)
+
+        // The watch gets the real playlists and track data first, then the
+        // list of what to expect, then the audio files the user owns.
+        LCWContentSender.sendLibrary(
+            input: planInput,
+            revision: plan.manifest.revision,
+            accountScope: registry.watch?.accountScope,
+            connectivity: connectivity
+        )
         let envelope: LCWEnvelope?
         do {
             envelope = try LCWEnvelope(
@@ -406,6 +483,12 @@ final class LCWPairingCoordinator {
            ) {
             connectivity.send(request)
         }
+        LCWContentSender.sendAudioFiles(
+            manifest: plan.manifest,
+            input: planInput,
+            accountScope: registry.watch?.accountScope,
+            connectivity: connectivity
+        )
         registry.update {
             $0.preferences = self.preferences
             $0.manifestRevision = plan.manifest.revision
@@ -526,21 +609,19 @@ final class LCWPairingCoordinator {
 
     private func handle(envelope: LCWEnvelope) {
         switch envelope.type {
+        case .pairingRequest:
+            handleWatchPairingRequest(envelope)
         case .pairingChallenge:
-            guard let device = try? envelope.decodePayload(LCWDeviceInfo.self) else { return }
-            pendingWatchDevice = device
-            if let capabilities = try? envelope.decodePayload(LCWCapabilities.self) {
-                watchCapabilities = capabilities
-            }
-            activeSession?.responderInstallationID = device.installationID
-            awaitingWatchConfirmation = true
+            guard let challenge = try? envelope.decodePayload(LCWPairingChallenge.self) else { return }
+            if let device = challenge.device { pendingWatchDevice = device }
+            if let capabilities = challenge.capabilities { watchCapabilities = capabilities }
+            activeSession?.responderInstallationID = challenge.responderInstallationID
+            if record.state == .handshakeStarted { record.state = .awaitingConfirmation }
             isBusy = false
             handshakeDeadline?.cancel()
-            sendConfirmationCode()
-            connectivity.setSecurityScope(
-                accountScope: accountBridge.accountScope(accountID: accountID),
-                knownInstallations: knownInstallations()
-            )
+            persist()
+        case .pairingResponse:
+            handlePairingResponse(envelope)
         case .helloReply:
             if let device = try? envelope.decodePayload(LCWDeviceInfo.self) {
                 watchCapabilities = (try? envelope.decodePayload(LCWCapabilities.self)) ?? watchCapabilities
@@ -562,8 +643,8 @@ final class LCWPairingCoordinator {
             // The watch confirms it stored the grant.
             break
         case .syncState:
-            guard let job = try? envelope.decodePayload(LCWSyncJob.self) else { return }
-            apply(job: job)
+            guard let summary = try? envelope.decodePayload(LCWStateSummary.self) else { return }
+            apply(summary: summary)
         case .transferResult:
             guard let result = try? envelope.decodePayload(LCWTransferResultBody.self) else { return }
             apply(result: result)
@@ -618,6 +699,39 @@ final class LCWPairingCoordinator {
         persist()
     }
 
+    /// The watch's own report. Counts come from the watch, never from a guess.
+    private func apply(summary: LCWStateSummary) {
+        registry.update {
+            $0.syncedItemCount = summary.completedCount
+            $0.pendingItemCount = summary.pendingCount
+            $0.failedItemCount = summary.failedCount
+            $0.manifestRevision = max($0.manifestRevision, summary.manifestRevision)
+            if summary.availableBytes > 0 {
+                $0.storage = LCWStorageReport(
+                    availableBytes: summary.availableBytes,
+                    audioBytes: $0.storage?.audioBytes ?? 0,
+                    artworkBytes: $0.storage?.artworkBytes ?? 0,
+                    metadataBytes: $0.storage?.metadataBytes ?? 0,
+                    limitBytes: $0.storage?.limitBytes ?? 0
+                )
+            }
+            if summary.pendingCount == 0 && summary.failedCount == 0 {
+                $0.lastSyncAt = Date()
+                $0.pairingState = .paired
+            } else if summary.failedCount > 0 {
+                $0.pairingState = .pairedWithPendingSync
+            } else {
+                $0.pairingState = .syncing
+            }
+        }
+        syncSummary = summary.lastError
+            ?? "\(summary.completedCount) done · \(summary.pendingCount) pending · \(summary.failedCount) failed"
+        if summary.pendingCount == 0 && summary.failedCount == 0 && record.state.isPaired {
+            record.state = .paired
+        }
+        persist()
+    }
+
     private func apply(result: LCWTransferResultBody) {
         registry.update { watch in
             switch result.state {
@@ -631,6 +745,83 @@ final class LCWPairingCoordinator {
                 break
             }
         }
+    }
+
+    // MARK: Code pairing
+
+    /// The watch asked to start. The iPhone answers with the code it already
+    /// holds, so one tap on the watch is all that is needed.
+    private func handleWatchPairingRequest(_ envelope: LCWEnvelope) {
+        guard envelope.originInstallationID != connectivity.localInstallationID else { return }
+        guard let request = try? envelope.decodePayload(LCWPairingRequest.self) else {
+            errorMessage = "The Apple Watch sent a request Listenify could not read."
+            return
+        }
+        guard request.expiresAt > Date() else {
+            errorMessage = "That request expired. Tap Pair Apple Watch again."
+            return
+        }
+        if isPaired { return }
+        if record.state == .revoked || record.state == .notConfigured {
+            record.state = .checkingSystemPairing
+        }
+        if activeSession == nil || activeSession?.isExpired() == true {
+            openSession(keepingExisting: false)
+        }
+        activeSession?.responderInstallationID = request.initiatorInstallationID
+        if let device = request.device { pendingWatchDevice = device }
+        if let capabilities = request.capabilities { watchCapabilities = capabilities }
+        errorMessage = nil
+        isBusy = false
+        if record.state != .awaitingConfirmation {
+            record.state = .awaitingConfirmation
+        }
+        persist()
+        if let session = activeSession {
+            sendChallenge(session: session, to: request.initiatorInstallationID)
+        }
+    }
+
+    private func sendChallenge(session: LCWPairingSession, to installationID: String) {
+        let body = LCWPairingChallenge(
+            sessionID: session.id,
+            confirmationCode: session.confirmationCode,
+            responderInstallationID: connectivity.localInstallationID,
+            expiresAt: session.expiresAt,
+            device: localDeviceInfo(),
+            capabilities: watchCapabilities
+        )
+        guard let envelope = try? LCWEnvelope(
+            type: .pairingChallenge,
+            originInstallationID: connectivity.localInstallationID,
+            destinationInstallationID: installationID,
+            accountScope: session.accountScope ?? accountBridge.accountScope(accountID: accountID),
+            expiresAt: session.expiresAt,
+            requiresAcknowledgement: true,
+            body: body
+        ) else { return }
+        connectivity.send(envelope)
+    }
+
+    /// The watch accepted the code. The iPhone compares the code itself, then
+    /// authorizes and registers without asking the person to tap again.
+    private func handlePairingResponse(_ envelope: LCWEnvelope) {
+        guard let confirmation = try? envelope.decodePayload(LCWPairingConfirmation.self) else { return }
+        guard var session = activeSession, session.id == confirmation.sessionID else { return }
+        guard confirmation.accepted else {
+            errorMessage = "The Apple Watch did not confirm the code. Try again."
+            cancelSetup()
+            return
+        }
+        guard LCWSecurity.secureEquals(confirmation.code, session.confirmationCode) else {
+            errorMessage = "The code did not match. Check both screens and try again."
+            return
+        }
+        session.responderInstallationID = confirmation.installationID
+        activeSession = session
+        if let device = confirmation.device { pendingWatchDevice = device }
+        awaitingWatchConfirmation = false
+        finishRegistration(session: session, watchInstallation: confirmation.installationID)
     }
 
     // MARK: State machine

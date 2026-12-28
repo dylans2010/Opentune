@@ -56,31 +56,6 @@ enum LWKeychain {
     }
 }
 
-/// Payload the iPhone sends to open a pairing session.
-struct LWPairingRequestPayload: Codable, Sendable, Equatable {
-    var sessionID: String
-    var nonce: String
-    var confirmationCode: String
-    var accountScope: String?
-    var expiresAt: Date
-}
-
-/// The watch's answer to a pairing request.
-struct LWConfirmationPayload: Codable, Sendable, Equatable {
-    var sessionID: String
-    var code: String
-    var installationID: String
-    var accepted: Bool
-    var decidedAt: Date
-}
-
-/// The iPhone's approval, carrying the shared pairing secret.
-struct LWPairingApprovalPayload: Codable, Sendable, Equatable {
-    var sessionID: String
-    var secretBase64: String
-    var accountScope: String?
-    var device: LCWDeviceInfo?
-}
 
 /// Application-level pairing on the watch. It never touches Apple's hardware
 /// pairing, and it never treats a reachability loss as an unpair.
@@ -162,6 +137,8 @@ final class LWPairingManager: ObservableObject {
         switch envelope.type {
         case .pairingRequest:
             await handlePairingRequest(envelope)
+        case .pairingChallenge:
+            handleChallenge(envelope)
         case .pairingApproved:
             handleApproval(envelope)
         case .pairingRejected, .pairingCancelled:
@@ -189,7 +166,9 @@ final class LWPairingManager: ObservableObject {
     }
 
     private func handlePairingRequest(_ envelope: LCWEnvelope) async {
-        guard let payload = try? envelope.decodePayload(LWPairingRequestPayload.self) else {
+        // Our own request echoed back by the iPhone: nothing to confirm here.
+        guard envelope.originInstallationID != installationID else { return }
+        guard let payload = try? envelope.decodePayload(LCWPairingRequest.self) else {
             lastError = "The pairing request could not be read."
             return
         }
@@ -220,8 +199,35 @@ final class LWPairingManager: ObservableObject {
         lastError = nil
     }
 
+    /// The iPhone's answer to our own request: show its code and wait for the
+    /// person to compare both screens.
+    private func handleChallenge(_ envelope: LCWEnvelope) {
+        guard let payload = try? envelope.decodePayload(LCWPairingChallenge.self) else {
+            lastError = "The connection code could not be read."
+            return
+        }
+        guard state.isPaired == false, state != .authorizationExpired else { return }
+        guard payload.expiresAt > Date() else {
+            lastError = "The connection code expired. Start again on the iPhone."
+            return
+        }
+        if let existing = pendingSession, existing.id == payload.sessionID { return }
+        let session = LCWPairingSession(
+            id: payload.sessionID,
+            confirmationCode: payload.confirmationCode,
+            initiatorInstallationID: payload.responderInstallationID,
+            responderInstallationID: installationID,
+            accountScope: accountScope,
+            expiresAt: payload.expiresAt
+        )
+        pendingSession = session
+        state = .awaitingConfirmation
+        persist(state: .awaitingConfirmation)
+        lastError = nil
+    }
+
     private func handleApproval(_ envelope: LCWEnvelope) {
-        guard let payload = try? envelope.decodePayload(LWPairingApprovalPayload.self) else {
+        guard let payload = try? envelope.decodePayload(LCWPairingApproval.self) else {
             lastError = "The approval message could not be read."
             return
         }
@@ -251,11 +257,28 @@ final class LWPairingManager: ObservableObject {
         state = .checkingSystemPairing
         persist(state: .checkingSystemPairing)
         lastError = nil
-        let envelope = LCWEnvelope(
+        let expiresAt = Date().addingTimeInterval(120)
+        let request = LCWPairingRequest(
+            sessionID: "",
+            nonce: "",
+            confirmationCode: "",
+            accountScope: accountScope,
+            expiresAt: expiresAt,
+            initiatorInstallationID: installationID,
+            device: LWAppCoordinator.shared.deviceInfo,
+            capabilities: LWCapabilitiesDetector.report()
+        )
+        guard let envelope = try? LCWEnvelope(
             type: .pairingRequest,
             originInstallationID: installationID,
-            requiresAcknowledgement: true
-        )
+            accountScope: accountScope,
+            expiresAt: expiresAt,
+            requiresAcknowledgement: true,
+            body: request
+        ) else {
+            lastError = "The request could not be prepared."
+            return
+        }
         Task { [weak self] in
             guard let self, let sender = self.sender else { return }
             await sender(envelope)
@@ -286,12 +309,12 @@ final class LWPairingManager: ObservableObject {
         apply(.confirmationAccepted)
         persist(state: state)
 
-        let payload = LWConfirmationPayload(
+        let payload = LCWPairingConfirmation(
             sessionID: session.id,
             code: session.confirmationCode,
             installationID: installationID,
             accepted: true,
-            decidedAt: Date()
+            device: LWAppCoordinator.shared.deviceInfo
         )
         if let envelope = try? LCWEnvelope(
             type: .pairingResponse,
@@ -311,12 +334,11 @@ final class LWPairingManager: ObservableObject {
     func rejectConfirmation() {
         guard let session = pendingSession else { return }
         pendingSession = nil
-        let payload = LWConfirmationPayload(
+        let payload = LCWPairingConfirmation(
             sessionID: session.id,
             code: "",
             installationID: installationID,
-            accepted: false,
-            decidedAt: Date()
+            accepted: false
         )
         if let envelope = try? LCWEnvelope(
             type: .pairingResponse,

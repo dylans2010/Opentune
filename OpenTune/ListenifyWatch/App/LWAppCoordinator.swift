@@ -368,7 +368,6 @@ final class LWAppCoordinator: ObservableObject {
             self.send(.helloReply, body: self.makeDeviceInfo())
             Task { @MainActor in await self.pairing.handle(envelope) }
         }
-
         router.register([.helloReply, .capabilityReport]) { [weak self] envelope in
             guard let self else { return }
             if let info = try? envelope.decodePayload(LCWDeviceInfo.self), info.installationID != self.installationID {
@@ -377,12 +376,15 @@ final class LWAppCoordinator: ObservableObject {
         }
 
         let pairingTypes: [LCWMessageType] = [
-            .pairingRequest, .pairingResponse, .pairingApproved, .pairingRejected,
+            .pairingRequest, .pairingChallenge, .pairingResponse, .pairingApproved, .pairingRejected,
             .pairingCancelled, .authorizationGrant, .authorizationStatus, .deviceRegistration,
             .deviceRevocation, .deviceRemoval,
         ]
         router.register(pairingTypes) { [weak self] envelope in
             guard let self else { return }
+            if let peer = try? envelope.decodePayload(LCWPairingChallenge.self) {
+                self.router.knownInstallations.insert(peer.responderInstallationID)
+            }
             Task { @MainActor in
                 await self.pairing.handle(envelope)
                 self.mirrorPairing()

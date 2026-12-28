@@ -160,3 +160,24 @@ switching, accessibility, and each display size.
 4. A provider path that can serve watch-playable audio (only then can independent
    playback become real).
 5. Run the full physical test matrix on an Apple Watch SE (2nd generation).
+
+## Crash investigation (2026-12-27)
+
+Crash logs were copied from both devices with `xcrun devicectl device copy from
+--domain-type systemCrashLogs`. The iPhone held no OpenTune `.ips` at all for the
+session (only resource and stackshot reports), the watch held one
+`JetsamEvent` that does not name Listenify, and the app's own
+`CrashReports/records.json` could not be read because the iPhone went
+unreachable during the copy. So no crash stack was found, and the crash was not
+reproduced on a device.
+
+What was changed instead:
+
+- Setup no longer depends on `WCSession.isWatchAppInstalled`, the flag that made
+  the pairing screen look broken.
+- The two payload mismatches that stopped pairing after the code screen are
+  fixed (see `ListenifyWatchPairing.md`).
+- The sync report mismatch is fixed (see `ListenifyWatchSync.md`).
+
+Still open: install the new build on the iPhone and the watch and complete one
+pairing by hand. The crash is unconfirmed until that run happens.

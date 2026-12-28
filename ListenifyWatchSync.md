@@ -98,3 +98,23 @@ scheduled start.
 
 Downloading on the iPhone does not make audio transferable. Only files Listenify
 already owns on disk (imported files and its own downloads) move to the watch.
+
+## Library and audio delivery (2026-12-27)
+
+`LCWContentSender` (iOS) sends what the watch needs after pairing:
+
+- `librarySnapshot` — real playlists, track titles, artists, durations,
+  favorites and playlist membership, so the watch shows names, not ids.
+- `transferManifest` — one entry per item with its eligibility.
+- `transferOffer` and `transferFile` for each audio entry whose eligibility is
+  `.offline` (files Listenify owns on disk). The file carries `entryID`,
+  `contentID` and `kind` in its metadata so the watch verifies and stores it
+  under the right entry.
+
+Artwork and lyrics entries are `metadataOnly`: they carry identifiers and no
+file, so the watch marks them complete once stored. Nothing pretends a provider
+stream was copied.
+
+The watch reports back with `syncState` and the shared `LCWStateSummary`. An
+earlier build sent a different struct here, so the iPhone dropped every report
+and showed no real counts.

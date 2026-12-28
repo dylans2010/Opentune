@@ -25,9 +25,7 @@ struct LCWPairingSetupView: View {
                 case .handshakeStarted:
                     LCWPairingConnectingView(onCancel: { dismiss() })
                 case .awaitingConfirmation:
-                    LCWDeviceConfirmationView(accountID: accountID, onApprove: {
-                        coordinator.authorizeAccount(accountID: accountID)
-                    }, onCancel: {
+                    LCWDeviceConfirmationView(onCancel: {
                         coordinator.cancelSetup()
                         dismiss()
                     })
@@ -155,9 +153,7 @@ struct LCWDeviceDiscoveryView: View {
     @State private var connectivity = LCWConnectivityManager.shared
 
     private var isReady: Bool {
-        connectivity.activation == .active
-            && connectivity.isWatchPaired
-            && connectivity.isWatchAppInstalled
+        connectivity.activation == .active && connectivity.isWatchPaired
     }
 
     var body: some View {
@@ -166,7 +162,7 @@ struct LCWDeviceDiscoveryView: View {
             title: isReady ? "Watch found" : "Find your Apple Watch",
             subtitle: isReady
                 ? "Listenify and the watch are ready to connect."
-                : "Pair your watch in Apple's Watch app, then install Listenify on it."
+                : "Pair your watch in Apple's Watch app first."
         ) {
             statusCard
 
@@ -174,7 +170,7 @@ struct LCWDeviceDiscoveryView: View {
                 LCWInstallationView()
             }
 
-            Text("Listenify cannot install the watch app for you. iOS decides when a watch app is installed.")
+            Text("Setup works by a code, not by an installation flag. When Listenify is open on the watch, it receives the code even if iOS still reports the app as not installed.")
                 .font(.caption2)
                 .foregroundStyle(AppTheme.subtle)
                 .fixedSize(horizontal: false, vertical: true)
@@ -207,7 +203,7 @@ struct LCWDeviceDiscoveryView: View {
 
             HStack(spacing: AppSpacing.sm) {
                 checkRow("Paired in Watch app", isOn: connectivity.isWatchPaired)
-                checkRow("Listenify installed", isOn: connectivity.isWatchAppInstalled)
+                checkRow("Listenify reachable", isOn: connectivity.isReachable)
             }
         }
         .lcwCard()
@@ -253,8 +249,8 @@ struct LCWDeviceDiscoveryView: View {
             if !connectivity.isWatchPaired {
                 return "Open the Apple Watch app on this iPhone and pair your watch first."
             }
-            if !connectivity.isWatchAppInstalled {
-                return "Install Listenify on the Apple Watch from the Watch app."
+            if !connectivity.isReachable {
+                return "Open Listenify on the watch, then tap Check Again."
             }
             return "Starting a secure Listenify session with the watch."
         }
@@ -298,6 +294,36 @@ struct LCWInstallationView: View {
 
 // MARK: - Connecting + confirmation
 
+/// The six-digit code, shown the same way on both setup screens.
+private struct LCWCodeCard: View {
+    let code: String?
+    let caption: String
+
+    var body: some View {
+        VStack(spacing: AppSpacing.xs) {
+            Text("Pairing code")
+                .font(.caption.weight(.semibold))
+                .textCase(.uppercase)
+                .foregroundStyle(AppTheme.subtle)
+
+            Text(code ?? "------")
+                .font(.system(size: 40, weight: .semibold, design: .monospaced))
+                .tracking(8)
+                .foregroundStyle(AppTheme.primaryText)
+                .minimumScaleFactor(0.7)
+                .lineLimit(1)
+                .accessibilityLabel("Pairing code \((code ?? "").map(String.init).joined(separator: " "))")
+
+            Label(caption, systemImage: "applewatch")
+                .font(.caption2)
+                .foregroundStyle(AppTheme.subtle)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .lcwCard()
+    }
+}
+
 struct LCWPairingConnectingView: View {
     let onCancel: () -> Void
     @State private var coordinator = LCWPairingCoordinator.shared
@@ -305,14 +331,17 @@ struct LCWPairingConnectingView: View {
     var body: some View {
         LCWSetupPage(
             stage: .connect,
-            title: "Connecting",
+            title: "Pair with a code",
             subtitle: "Open Listenify on your Apple Watch and keep both apps open."
         ) {
-            LCWGlowSymbol(symbol: "dot.radiowaves.left.and.right", size: 84)
+            LCWCodeCard(
+                code: coordinator.confirmationCode,
+                caption: "This code is sent to your watch. Confirm it there."
+            )
 
             VStack(spacing: AppSpacing.sm) {
                 ProgressView()
-                Text("Waiting for the Apple Watch to answer.")
+                Text("Looking for your Apple Watch…")
                     .font(.caption)
                     .foregroundStyle(AppTheme.subtle)
                     .multilineTextAlignment(.center)
@@ -322,13 +351,21 @@ struct LCWPairingConnectingView: View {
                         .font(.caption)
                         .foregroundStyle(.orange)
                         .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity)
             .lcwCard()
+
+            Text("This pairing works locally between the two apps. It does not change Apple's own watch pairing.")
+                .font(.caption2)
+                .foregroundStyle(AppTheme.subtle)
+                .fixedSize(horizontal: false, vertical: true)
         } footer: {
             Button("Try Again") { coordinator.startHandshake() }
                 .buttonStyle(LCWProminentButtonStyle())
+            Button("New Code") { coordinator.refreshPairingCode() }
+                .buttonStyle(LCWQuietButtonStyle())
             Button("Cancel", action: onCancel)
                 .buttonStyle(LCWQuietButtonStyle())
         }
@@ -336,8 +373,6 @@ struct LCWPairingConnectingView: View {
 }
 
 struct LCWDeviceConfirmationView: View {
-    let accountID: String?
-    let onApprove: () -> Void
     let onCancel: () -> Void
 
     @State private var coordinator = LCWPairingCoordinator.shared
@@ -345,69 +380,46 @@ struct LCWDeviceConfirmationView: View {
     var body: some View {
         LCWSetupPage(
             stage: .confirm,
-            title: "Confirm your watch",
-            subtitle: "Check that the code on the watch matches this code."
+            title: "Confirm on your watch",
+            subtitle: "Tap Accept on the Apple Watch when this code shows there."
         ) {
-            codeCard
+            LCWCodeCard(
+                code: coordinator.confirmationCode,
+                caption: "The same code is on the watch screen."
+            )
 
             if let device = coordinator.discoveredDevice {
                 VStack(spacing: AppSpacing.xs) {
                     LCWInfoRow(title: "Device", value: device.deviceName)
-                    LCWInfoRow(title: "Software", value: "watchOS \(device.systemVersion)")
-                    LCWInfoRow(title: "Listenify", value: device.appVersion.isEmpty ? "Unknown" : device.appVersion)
+                    LCWInfoRow(title: "Software", value: device.systemVersion.isEmpty ? "Not reported" : "watchOS \(device.systemVersion)")
+                    LCWInfoRow(title: "Listenify", value: device.appVersion.isEmpty ? "Not reported" : device.appVersion)
                     LCWInfoRow(title: "Compatibility", value: coordinator.watchCapabilities == nil ? "Checking" : "Compatible")
                 }
                 .lcwCard()
-            } else {
-                HStack(spacing: AppSpacing.xs) {
-                    ProgressView()
-                    Text("Reading Apple Watch…")
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.subtle)
-                }
-                .frame(maxWidth: .infinity)
-                .lcwCard()
             }
+
+            HStack(spacing: AppSpacing.xs) {
+                ProgressView()
+                Text("Waiting for the watch to accept…")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.subtle)
+            }
+            .frame(maxWidth: .infinity)
+            .lcwCard()
 
             if let message = coordinator.errorMessage {
                 Text(message)
                     .font(.caption)
                     .foregroundStyle(.orange)
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         } footer: {
-            Button(action: onApprove) {
-                Label("Connect Apple Watch", systemImage: "checkmark.circle.fill")
-            }
-            .buttonStyle(LCWProminentButtonStyle())
-
-            Button("Resend Code") { coordinator.sendConfirmationCode() }
+            Button("New Code") { coordinator.refreshPairingCode() }
                 .buttonStyle(LCWQuietButtonStyle())
             Button("Cancel", action: onCancel)
                 .buttonStyle(LCWQuietButtonStyle())
         }
-    }
-
-    private var codeCard: some View {
-        VStack(spacing: AppSpacing.xs) {
-            Text("Confirmation code")
-                .font(.caption.weight(.semibold))
-                .textCase(.uppercase)
-                .foregroundStyle(AppTheme.subtle)
-
-            Text(coordinator.confirmationCode ?? "------")
-                .font(.system(size: 36, weight: .semibold, design: .monospaced))
-                .tracking(8)
-                .foregroundStyle(AppTheme.primaryText)
-                .minimumScaleFactor(0.7)
-                .lineLimit(1)
-
-            Label("The same code is shown on the watch", systemImage: "applewatch")
-                .font(.caption2)
-                .foregroundStyle(AppTheme.subtle)
-        }
-        .frame(maxWidth: .infinity)
-        .lcwCard()
     }
 }
 

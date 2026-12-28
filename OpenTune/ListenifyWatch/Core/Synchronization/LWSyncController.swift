@@ -2,21 +2,6 @@ import Combine
 import Foundation
 import os
 
-/// Payload the watch reports back after a manifest arrives, so the iPhone can
-/// see exactly what the watch holds before it sends anything.
-struct LWStateReport: Codable, Sendable, Equatable {
-    var phase: String
-    var manifestRevision: Int64
-    var existing: [LCWManifestEntry]
-    var completedCount: Int
-    var pendingCount: Int
-    var failedCount: Int
-    var verifiedBytes: Int64
-    var expectedBytes: Int64
-    var availableBytes: Int64
-    var lastError: String?
-}
-
 /// The iPhone's offer for one asset.
 struct LWTransferOffer: Codable, Sendable, Equatable {
     var entryID: String
@@ -190,8 +175,11 @@ final class LWSyncController: ObservableObject {
         }
         store.saveManifest(entries, scope: accountScope)
 
-        // Metadata entries carry no files: they count as complete once stored.
-        for entry in plan.diff.transferQueue where entry.kind == .metadata || entry.kind == .playlist {
+        // Entries marked metadata-only carry no file: artwork and lyrics stay
+        // as identifiers, so they count as complete once stored.
+        for entry in plan.diff.transferQueue where entry.kind == .metadata
+            || entry.kind == .playlist
+            || entry.eligibility == .metadataOnly {
             store.updateEntry(marked(entry, as: .complete), scope: accountScope)
         }
 
@@ -498,17 +486,17 @@ final class LWSyncController: ObservableObject {
     }
 
     private func sendStateAsync() async {
-        let report = LWStateReport(
+        let report = LCWStateSummary(
             phase: phase.rawValue,
             manifestRevision: desiredManifest?.revision ?? 0,
-            existing: store.loadManifest(scope: accountScope),
             completedCount: completedCount,
             pendingCount: pendingCount,
             failedCount: failedCount,
             verifiedBytes: transferredBytes,
             expectedBytes: expectedBytes,
             availableBytes: engine.availableStorageBytes(scope: accountScope),
-            lastError: lastError
+            lastError: lastError,
+            existing: store.loadManifest(scope: accountScope)
         )
         guard let envelope = try? LCWEnvelope(
             type: .syncState,

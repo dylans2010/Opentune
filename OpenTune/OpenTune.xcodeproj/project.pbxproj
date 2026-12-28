@@ -20,6 +20,7 @@
 		02E7F6E2386E4EEE3E3309AF /* SKUSnippetWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = D535564AE789290670D9294D /* SKUSnippetWindow.swift */; };
 		030DEECDDF93B8117ED7C3BC /* MacSocialCollaborativePlaylistsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8DDE8CE523D8398612F3BE1 /* MacSocialCollaborativePlaylistsView.swift */; };
 		033883CF695B892622D9659F /* SearchCacheKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84F355AB240F67B8BEE9D37E /* SearchCacheKey.swift */; };
+		0342B3F1B4E2B4290C8C3B7E /* LCWContentSender.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F19CE15BCFD13DE7396F937 /* LCWContentSender.swift */; };
 		03A32530C9703DF76D4C9219 /* SearchPhoneticIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70ACA71B4732AA4BAB4A2C9E /* SearchPhoneticIndex.swift */; };
 		03B73FF1EEAF45B0D55FD223 /* SKStyleInheritanceEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26582510161CFAE15021620C /* SKStyleInheritanceEngine.swift */; };
 		041688D0D1D7CC07D6A432BC /* SearchCategoryBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5A800292ECDC30E2F949017 /* SearchCategoryBar.swift */; };
@@ -1531,6 +1532,7 @@
 		3E53EBD6001B36D2CDB718FF /* SCSystemControlsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SCSystemControlsView.swift; sourceTree = "<group>"; };
 		3E6224119D0A68528D60BB74 /* SearchLearnedContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchLearnedContext.swift; sourceTree = "<group>"; };
 		3E6FEF4828A682647ED96B41 /* SearchNegativeResultCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchNegativeResultCache.swift; sourceTree = "<group>"; };
+		3F19CE15BCFD13DE7396F937 /* LCWContentSender.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LCWContentSender.swift; sourceTree = "<group>"; };
 		3FE44C44BECA8D4E91E0CC42 /* SearchFuzzyMatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchFuzzyMatcher.swift; sourceTree = "<group>"; };
 		4010AD9946ADFC06AC1CE2F1 /* BrowseViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowseViews.swift; sourceTree = "<group>"; };
 		40264B2392C41D8B3E20A111 /* LWSetupViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LWSetupViews.swift; sourceTree = "<group>"; };
@@ -4537,6 +4539,7 @@
 				DE7F6A45D4220D562FC3DEE2 /* LCWComponents.swift */,
 				61A4FFB32EEF8D68173DCCF2 /* LCWConfigurationViews.swift */,
 				EA1D1E5038B2A7EEB2EFA146 /* LCWConnectivity.swift */,
+				3F19CE15BCFD13DE7396F937 /* LCWContentSender.swift */,
 				7EBA79848682E29C41E568C0 /* LCWDeviceManagementView.swift */,
 				A2136A3C99E1E17B59DBAB78 /* LCWDeviceRegistry.swift */,
 				5B4B161CD5FD314EC7E9749F /* LCWDiagnosticsView.swift */,
@@ -5775,6 +5778,7 @@
 				0D07FEE582AF41AB9ADF7D44 /* LCWComponents.swift in Sources */,
 				F66CEA909FD7CF8565A0CBFC /* LCWConfigurationViews.swift in Sources */,
 				B6DFC50F45DDBA183DE29780 /* LCWConnectivity.swift in Sources */,
+				0342B3F1B4E2B4290C8C3B7E /* LCWContentSender.swift in Sources */,
 				9CD46CC5D4C0223312600457 /* LCWDeviceManagementView.swift in Sources */,
 				F9BFE4452FB61145BB856499 /* LCWDeviceRegistry.swift in Sources */,
 				F8687906E62672578D30414B /* LCWDiagnosticsView.swift in Sources */,

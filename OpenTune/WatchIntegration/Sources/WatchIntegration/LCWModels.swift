@@ -561,6 +561,159 @@ public struct LCWSyncManifest: Codable, Sendable, Equatable {
     }
 }
 
+// MARK: - Application-level pairing payloads
+
+//
+// Both apps send these exact shapes. They are kept in the shared module so the
+// iPhone and the watch cannot drift apart: a field that one side writes is a
+// field the other side reads.
+
+/// The iPhone starts a session, or the watch asks the iPhone for one.
+public struct LCWPairingRequest: Codable, Sendable, Equatable {
+    public var sessionID: String
+    public var nonce: String
+    public var confirmationCode: String
+    public var accountScope: String?
+    public var expiresAt: Date
+    public var initiatorInstallationID: String
+    public var device: LCWDeviceInfo?
+    public var capabilities: LCWCapabilities?
+
+    public init(
+        sessionID: String,
+        nonce: String,
+        confirmationCode: String,
+        accountScope: String? = nil,
+        expiresAt: Date,
+        initiatorInstallationID: String,
+        device: LCWDeviceInfo? = nil,
+        capabilities: LCWCapabilities? = nil
+    ) {
+        self.sessionID = sessionID
+        self.nonce = nonce
+        self.confirmationCode = confirmationCode
+        self.accountScope = accountScope
+        self.expiresAt = expiresAt
+        self.initiatorInstallationID = initiatorInstallationID
+        self.device = device
+        self.capabilities = capabilities
+    }
+}
+
+/// The iPhone's answer: the code to show, plus the iPhone's identity.
+public struct LCWPairingChallenge: Codable, Sendable, Equatable {
+    public var sessionID: String
+    public var confirmationCode: String
+    public var responderInstallationID: String
+    public var expiresAt: Date
+    public var device: LCWDeviceInfo?
+    public var capabilities: LCWCapabilities?
+
+    public init(
+        sessionID: String,
+        confirmationCode: String,
+        responderInstallationID: String,
+        expiresAt: Date,
+        device: LCWDeviceInfo? = nil,
+        capabilities: LCWCapabilities? = nil
+    ) {
+        self.sessionID = sessionID
+        self.confirmationCode = confirmationCode
+        self.responderInstallationID = responderInstallationID
+        self.expiresAt = expiresAt
+        self.device = device
+        self.capabilities = capabilities
+    }
+}
+
+/// The watch's answer after the user checks the code.
+public struct LCWPairingConfirmation: Codable, Sendable, Equatable {
+    public var sessionID: String
+    public var code: String
+    public var installationID: String
+    public var accepted: Bool
+    public var device: LCWDeviceInfo?
+    public var decidedAt: Date
+
+    public init(
+        sessionID: String,
+        code: String,
+        installationID: String,
+        accepted: Bool,
+        device: LCWDeviceInfo? = nil,
+        decidedAt: Date = Date()
+    ) {
+        self.sessionID = sessionID
+        self.code = code
+        self.installationID = installationID
+        self.accepted = accepted
+        self.device = device
+        self.decidedAt = decidedAt
+    }
+}
+
+/// The iPhone's approval, carrying the shared pairing secret.
+public struct LCWPairingApproval: Codable, Sendable, Equatable {
+    public var sessionID: String
+    public var secretBase64: String
+    public var accountScope: String?
+    public var device: LCWDeviceInfo?
+    public var grantID: String?
+
+    public init(
+        sessionID: String,
+        secretBase64: String,
+        accountScope: String? = nil,
+        device: LCWDeviceInfo? = nil,
+        grantID: String? = nil
+    ) {
+        self.sessionID = sessionID
+        self.secretBase64 = secretBase64
+        self.accountScope = accountScope
+        self.device = device
+        self.grantID = grantID
+    }
+}
+
+/// What the watch reports about its own sync state. The iPhone reads this to
+/// show real counts instead of an assumed progress.
+public struct LCWStateSummary: Codable, Sendable, Equatable {
+    public var phase: String
+    public var manifestRevision: Int64
+    public var completedCount: Int
+    public var pendingCount: Int
+    public var failedCount: Int
+    public var verifiedBytes: Int64
+    public var expectedBytes: Int64
+    public var availableBytes: Int64
+    public var lastError: String?
+    public var existing: [LCWManifestEntry]
+
+    public init(
+        phase: String,
+        manifestRevision: Int64,
+        completedCount: Int,
+        pendingCount: Int,
+        failedCount: Int,
+        verifiedBytes: Int64,
+        expectedBytes: Int64,
+        availableBytes: Int64,
+        lastError: String? = nil,
+        existing: [LCWManifestEntry] = []
+    ) {
+        self.phase = phase
+        self.manifestRevision = manifestRevision
+        self.completedCount = completedCount
+        self.pendingCount = pendingCount
+        self.failedCount = failedCount
+        self.verifiedBytes = verifiedBytes
+        self.expectedBytes = expectedBytes
+        self.availableBytes = availableBytes
+        self.lastError = lastError
+        self.existing = existing
+    }
+}
+
 // MARK: - Preferences
 
 public struct LCWAutoSyncPreferences: Codable, Sendable, Equatable {
