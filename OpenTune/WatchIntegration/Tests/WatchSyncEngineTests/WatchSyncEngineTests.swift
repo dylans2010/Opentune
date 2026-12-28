@@ -406,6 +406,38 @@ final class WatchSyncEngineTests: XCTestCase {
         XCTAssertEqual(run(order: [watch, phone]).playlists.first(where: { $0.id == "p1" })?.name, "Watch")
     }
 
+    func testHistoryUpdatedMutationIsAcceptedAndEmitsDelta() {
+        let base = sampleLibrary(revision: 3)
+        var context = WSEMutationContext(accountScope: "scope-1", authoritativeDeviceID: "iphone", nextRevision: 3)
+        var applied = WSEAppliedMutations()
+        var tombstones: [String: WSETombstone] = [:]
+        let playedAt = Date(timeIntervalSince1970: 1_700_000_000)
+        let record = WSEPlayHistoryRecord(songID: "s1", playedAt: playedAt)
+        let mutation = WSEChangeRecord(
+            mutationID: "h1",
+            entityID: "s1",
+            entityType: .history,
+            kind: .historyUpdated,
+            sourceDeviceID: "watch",
+            accountScope: "scope-1",
+            baseRevision: 3,
+            logicalClock: 1,
+            payload: WSEChangePayload(history: [record])
+        )
+        let outcome = WSEDeltaEngine.apply(
+            mutations: WSEMutationBatch(baseRevision: 3, mutations: [mutation]),
+            to: base,
+            context: &context,
+            applied: &applied,
+            tombstones: &tombstones
+        )
+        XCTAssertEqual(outcome.accepted.map(\.mutationID), ["h1"])
+        XCTAssertTrue(outcome.rejected.isEmpty)
+        XCTAssertEqual(outcome.snapshot.recentlyPlayed, [record])
+        XCTAssertEqual(outcome.delta?.changes.count, 1)
+        XCTAssertEqual(outcome.delta?.changes.first?.kind, .historyUpdated)
+    }
+
     // MARK: - Journal
 
     func testChangeJournalServesRangeAndDetectsGaps() {
