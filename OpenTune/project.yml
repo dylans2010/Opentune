@@ -95,6 +95,7 @@ targets:
           - SystemControls/Localizable.xcstrings
       - path: CloudShared
       - path: WatchIntegration/Sources/WatchIntegration
+      - path: WatchIntegration/Sources/WatchSyncEngine
     dependencies:
       - target: ListenifyWatch
         embed: true
@@ -315,6 +316,7 @@ targets:
           - Info.plist
           - ListenifyWatch.entitlements
       - path: WatchIntegration/Sources/WatchIntegration
+      - path: WatchIntegration/Sources/WatchSyncEngine
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.opentune.ios.watch
@@ -334,8 +336,6 @@ targets:
         WKRunsIndependentlyOfCompanionApp: true
         NSAppleMusicUsageDescription: "Listenify plays the music in your Listenify library on this Apple Watch."
         UIBackgroundModes: []
-        WKBackgroundModes:
-          - self-care
   OpenTuneWidgets:
     type: app-extension
     platform: iOS

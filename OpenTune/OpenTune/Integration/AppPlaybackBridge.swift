@@ -34,6 +34,7 @@ final class AppPlaybackBridge: PlaybackControlling {
     func register(player: Player, library: Library) {
         self.player = player
         self.library = library
+        WSEEngineCoordinator.shared.attachPlayback(player: player, library: library)
         PlaybackControlRegistry.controller = self
         ListenifyWidgetActionRegistry.handler = self
 

@@ -25,7 +25,7 @@ struct LWDevicesView: View {
             }
 
             Section {
-                statusRow(title: "Listenify pairing", value: app.pairingState.title, isGood: app.pairingState.isPaired)
+                statusRow(title: "Listenify pairing", value: app.pairingState.title, isGood: app.engine.isPaired)
                 statusRow(title: "iPhone", value: app.isReachable ? "Reachable" : "Not reachable", isGood: app.isReachable)
                 HStack {
                     Text("Playback")
@@ -37,7 +37,7 @@ struct LWDevicesView: View {
                 }
                 .accessibilityElement(children: .combine)
 
-                if let last = app.sync.lastSyncAt {
+                if let last = app.engine.state.lastSyncAt {
                     HStack {
                         Text("Last sync")
                             .font(.system(.caption, design: .rounded))

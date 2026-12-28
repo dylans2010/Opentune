@@ -1,21 +1,23 @@
 import SwiftUI
 
+/// Offline music on the watch. Lists the real audio files Listenify received
+/// from the iPhone, audio offers in flight, and the measured storage usage.
 struct LWDownloadsView: View {
     @EnvironmentObject private var app: LWAppCoordinator
-
-    @State private var pendingRemoval: LWDownloadItem?
-    @State private var showRemovalConfirmation = false
+    @State private var pendingRemoval: WSEWatchAudioDownload?
 
     var body: some View {
-        let report = app.sync.storageReport()
+        let report = app.syncStorageReport
+        let downloads = app.engine.audioDownloads()
+        let offers = app.engine.state.pendingAudioOffers
         List {
             Section {
                 HStack(spacing: 9) {
-                    LWProgressRing(progress: app.sync.progress, size: 46)
+                    LWProgressRing(progress: app.progressFraction ?? 0, size: 46)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(phaseTitle)
+                        Text(app.phaseTitle)
                             .font(.system(.footnote, design: .rounded).weight(.semibold))
-                        Text(summaryLine)
+                        Text(app.phaseDetail)
                             .font(.system(.caption2, design: .rounded))
                             .foregroundStyle(LWPalette.secondaryText)
                             .lineLimit(2)
@@ -24,146 +26,121 @@ struct LWDownloadsView: View {
                 }
                 .listRowBackground(Color.clear)
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel("\(phaseTitle). \(summaryLine)")
+            }
 
-                if let current = app.sync.currentItemTitle {
+            Section {
+                LWPrimaryButton(title: "Sync Now", systemImage: "arrow.triangle.2.circlepath") {
+                    app.requestSync()
+                }
+                .listRowBackground(Color.clear)
+
+                Button {
+                    app.requestRebuild()
+                } label: {
                     HStack(spacing: 5) {
-                        Image(systemName: "arrow.down.circle")
+                        Image(systemName: "square.and.arrow.down")
                             .font(.caption2)
                             .foregroundStyle(LWPalette.accent)
-                        Text(current)
-                            .font(.system(.caption2, design: .rounded))
-                            .lineLimit(1)
+                        Text("Send New Snapshot")
+                            .font(.system(.caption, design: .rounded))
                         Spacer(minLength: 0)
                     }
-                    .listRowBackground(Color.clear)
                 }
+                .buttonStyle(.plain)
+                .listRowBackground(Color.clear)
+            } footer: {
+                Text("Sync uses queued WatchConnectivity transfers. watchOS decides when they run; timing is not guaranteed.")
+                    .font(.system(.caption2, design: .rounded))
+                    .foregroundStyle(LWPalette.secondaryText)
             }
 
-            Section {
-                switch app.sync.phase {
-                case .transferring, .preparing, .verifying:
-                    LWPrimaryButton(title: "Pause", systemImage: "pause.fill") { app.sync.pause() }
-                        .listRowBackground(Color.clear)
-                case .paused:
-                    LWPrimaryButton(title: "Resume", systemImage: "play.fill") { app.sync.resume() }
-                        .listRowBackground(Color.clear)
-                case .failed:
-                    LWPrimaryButton(title: "Retry Failed", systemImage: "arrow.clockwise") { app.sync.retryFailed() }
-                        .listRowBackground(Color.clear)
-                default:
-                    LWPrimaryButton(title: "Sync Now", systemImage: "arrow.triangle.2.circlepath") { app.requestSync() }
-                        .listRowBackground(Color.clear)
-                }
-
-                if app.sync.failedCount > 0 {
-                    Button {
-                        app.sync.retryFailed()
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "exclamationmark.triangle")
-                                .font(.caption2)
-                                .foregroundStyle(LWPalette.warning)
-                            Text("Retry \(app.sync.failedCount) failed")
-                                .font(.system(.caption, design: .rounded))
+            if !offers.isEmpty {
+                Section("Incoming") {
+                    ForEach(offers) { offer in
+                        HStack(spacing: 6) {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(offer.title ?? offer.itemID)
+                                    .font(.system(.footnote, design: .rounded).weight(.medium))
+                                    .lineLimit(1)
+                                Text(offer.artist ?? "")
+                                    .font(.system(.caption2, design: .rounded))
+                                    .foregroundStyle(LWPalette.secondaryText)
+                                    .lineLimit(1)
+                            }
                             Spacer(minLength: 0)
+                            Text(LWFormat.bytes(offer.byteSize))
+                                .font(.system(size: 9, design: .rounded))
+                                .foregroundStyle(LWPalette.secondaryText)
                         }
+                        .accessibilityElement(children: .combine)
                     }
-                    .buttonStyle(.plain)
-                    .listRowBackground(Color.clear)
-                    .accessibilityLabel("Retry \(app.sync.failedCount) failed transfers")
-                }
-
-                if app.sync.pendingCount > 0 {
-                    Button(role: .destructive) {
-                        app.sync.cancelPending()
-                    } label: {
-                        Text("Cancel \(app.sync.pendingCount) Pending")
-                            .font(.system(.caption, design: .rounded))
-                            .frame(maxWidth: .infinity)
-                    }
-                    .listRowBackground(Color.clear)
                 }
             }
 
             Section {
-                if app.sync.pendingDownloads.isEmpty {
-                    Text("Nothing is waiting to transfer.")
+                if downloads.isEmpty {
+                    Text("No music is stored on this watch for offline use. Listenify only sends files it owns on your iPhone.")
                         .font(.system(.caption2, design: .rounded))
                         .foregroundStyle(LWPalette.secondaryText)
                 } else {
-                    ForEach(app.sync.pendingDownloads) { item in
+                    ForEach(downloads) { download in
                         Button {
-                            pendingRemoval = item
-                            showRemovalConfirmation = true
+                            pendingRemoval = download
                         } label: {
                             HStack(spacing: 6) {
                                 VStack(alignment: .leading, spacing: 0) {
-                                    Text(item.title)
+                                    Text(download.title ?? download.itemID)
                                         .font(.system(.footnote, design: .rounded).weight(.medium))
                                         .lineLimit(1)
-                                    Text(item.artist)
+                                    Text(download.artist ?? "")
                                         .font(.system(.caption2, design: .rounded))
                                         .foregroundStyle(LWPalette.secondaryText)
                                         .lineLimit(1)
                                 }
                                 Spacer(minLength: 0)
-                                VStack(alignment: .trailing, spacing: 2) {
-                                    LWTransferStatePill(state: item.state)
-                                    Text(LWFormat.bytes(item.byteSize))
-                                        .font(.system(size: 9, design: .rounded))
-                                        .foregroundStyle(LWPalette.secondaryText)
-                                }
+                                Text(LWFormat.bytes(download.byteSize))
+                                    .font(.system(size: 9, design: .rounded))
+                                    .foregroundStyle(LWPalette.secondaryText)
                             }
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("\(item.title), \(item.artist), \(item.state.rawValue)")
+                        .accessibilityLabel("\(download.title ?? download.itemID), \(LWFormat.bytes(download.byteSize)). Remove from watch.")
                     }
                 }
             } header: {
-                Text("Transfers")
+                Text("On This Watch")
+            } footer: {
+                Text("Removing a song removes Listenify's copy from the watch. It never removes the song from your library on the iPhone.")
+                    .font(.system(.caption2, design: .rounded))
+                    .foregroundStyle(LWPalette.secondaryText)
             }
 
             Section {
                 storageRow("Downloaded music", value: LWFormat.bytes(report.audioBytes))
                 storageRow("Artwork", value: LWFormat.bytes(report.artworkBytes))
                 storageRow("Metadata", value: LWFormat.bytes(report.metadataBytes))
-                storageRow("Space available", value: LWFormat.bytes(report.availableBytes))
-                storageRow("Storage limit", value: report.limitBytes > 0 ? LWFormat.bytes(report.limitBytes) : "No limit set")
+                storageRow("Available", value: LWFormat.bytes(report.availableBytes))
             } header: {
                 Text("Storage")
-            } footer: {
-                Text("Sizes are measured by this Apple Watch. Available space is what the system reports, not total capacity.")
-                    .font(.system(.caption2, design: .rounded))
-                    .foregroundStyle(LWPalette.secondaryText)
-            }
-
-            if let last = app.sync.lastSyncAt {
-                Section {
-                    Text("Last synced \(LWFormat.relative(last))")
-                        .font(.system(.caption2, design: .rounded))
-                        .foregroundStyle(LWPalette.secondaryText)
-                }
             }
         }
         .listStyle(.carousel)
         .navigationTitle("Downloads")
         .confirmationDialog(
-            "Remove this download from your Apple Watch?",
-            isPresented: $showRemovalConfirmation,
+            "Remove from Apple Watch?",
+            isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }),
             titleVisibility: .visible
         ) {
-            Button("Remove Download", role: .destructive) {
-                if let pendingRemoval {
-                    app.sync.removeDownload(id: pendingRemoval.id)
-                    LWHaptics.success()
+            Button("Remove", role: .destructive) {
+                if let download = pendingRemoval {
+                    app.engine.removeAudio(itemID: download.itemID)
                 }
                 pendingRemoval = nil
             }
-            Button("Keep", role: .cancel) { pendingRemoval = nil }
+            Button("Cancel", role: .cancel) { pendingRemoval = nil }
         } message: {
-            Text("The song stays in your Listenify library and on your iPhone.")
+            Text("Only the copy on this watch is removed.")
         }
     }
 
@@ -177,25 +154,5 @@ struct LWDownloadsView: View {
                 .foregroundStyle(LWPalette.secondaryText)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title): \(value)")
-    }
-
-    private var phaseTitle: String {
-        switch app.sync.phase {
-        case .idle: return "Not Syncing"
-        case .preparing: return "Preparing"
-        case .transferring: return "Syncing Music"
-        case .verifying: return "Verifying Files"
-        case .finished: return "Up to Date"
-        case .paused: return "Paused"
-        case .failed: return "Sync Needs Attention"
-        }
-    }
-
-    private var summaryLine: String {
-        if app.sync.expectedBytes > 0 {
-            return "\(app.sync.completedCount) done · \(app.sync.pendingCount) left · \(LWFormat.bytes(app.sync.transferredBytes)) of \(LWFormat.bytes(app.sync.expectedBytes))"
-        }
-        return "\(app.sync.completedCount) done · \(app.sync.pendingCount) waiting"
     }
 }

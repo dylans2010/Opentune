@@ -1,0 +1,676 @@
+import Foundation
+import Observation
+import os
+import WatchConnectivity
+@preconcurrency import WatchKit
+
+enum WSEWatchActivationState: String, Equatable, Sendable {
+    case unknown
+    case unsupported
+    case notActivated
+    case inactive
+    case activated
+}
+
+struct WSEWatchConnectionFacts: Sendable, Equatable {
+    var activation: WSEWatchActivationState
+    var isReachable: Bool
+    var isCompanionInstalled: Bool
+}
+
+enum WSEWatchSessionError: LocalizedError, Equatable {
+    case unsupported
+    case notActivated
+    case unreachable
+    case timeout
+    case sendFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .unsupported: return "WatchConnectivity is not available on this device."
+        case .notActivated: return "The connection to your iPhone is not active yet."
+        case .unreachable: return "Your iPhone is not reachable right now."
+        case .timeout: return "Your iPhone did not answer in time."
+        case .sendFailed(let message): return message
+        }
+    }
+}
+
+private final class WSEWatchReplyBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Error>?
+
+    init(_ continuation: CheckedContinuation<Void, Error>) {
+        self.continuation = continuation
+    }
+
+    func finish(throwing error: Error? = nil) {
+        lock.lock()
+        let pending = continuation
+        continuation = nil
+        lock.unlock()
+        guard let pending else { return }
+        if let error {
+            pending.resume(throwing: error)
+        } else {
+            pending.resume()
+        }
+    }
+}
+
+/// Fixed directory used from the nonisolated file callback. The incoming file
+/// MUST be moved before the delegate returns; the system removes it after.
+private final class WSEWatchIncomingBox: @unchecked Sendable {
+    static let shared = WSEWatchIncomingBox()
+    private let lock = NSLock()
+    private var directory: URL?
+    private let logger = Logger(subsystem: "com.opentune.ios.watch", category: "wse.incoming")
+
+    func setDirectory(_ url: URL) {
+        lock.lock()
+        directory = url
+        lock.unlock()
+    }
+
+    private func currentDirectory() -> URL {
+        lock.lock()
+        let value = directory
+        lock.unlock()
+        if let value { return value }
+        let fallback = WSEWatchStore.defaultDirectory().appendingPathComponent("incoming", isDirectory: true)
+        try? FileManager.default.createDirectory(at: fallback, withIntermediateDirectories: true)
+        return fallback
+    }
+
+    /// Moves the file and writes a sidecar record. Runs synchronously on the
+    /// WCSession callback queue.
+    func accept(_ file: WCSessionFile) -> WSEIncomingFileRecord? {
+        let directory = currentDirectory()
+        let manager = FileManager.default
+        do {
+            try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        } catch {
+            logger.error("cannot create incoming directory")
+            return nil
+        }
+        let metadata = file.metadata ?? [:]
+        let rawTransferID = metadata[WSEConstants.transferIDKey] as? String
+        let safeID = (rawTransferID ?? UUID().uuidString).filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
+        let base = (safeID.isEmpty ? UUID().uuidString : safeID) + "-" + String(UUID().uuidString.prefix(8))
+        let ext = file.fileURL.pathExtension.isEmpty ? "bin" : file.fileURL.pathExtension
+        let target = directory.appendingPathComponent(base + "." + ext)
+        do {
+            try? manager.removeItem(at: target)
+            do {
+                try manager.moveItem(at: file.fileURL, to: target)
+            } catch {
+                try manager.copyItem(at: file.fileURL, to: target)
+            }
+        } catch {
+            logger.error("could not move incoming file: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+        let size = Int64((try? target.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        let manifestData: Data? = {
+            if let data = metadata["wse.manifest"] as? Data { return data }
+            if let data = metadata["wse.manifest"] as? NSData { return data as Data }
+            return nil
+        }()
+        let record = WSEIncomingFileRecord(
+            filePath: target.path,
+            kind: metadata[WSEConstants.fileKindKey] as? String,
+            transferID: rawTransferID,
+            snapshotID: metadata[WSEConstants.snapshotIDKey] as? String,
+            segmentIndex: Self.intValue(metadata[WSEConstants.segmentIndexKey]),
+            segmentCount: Self.intValue(metadata[WSEConstants.segmentCountKey]),
+            checksum: metadata["wse.checksum"] as? String,
+            manifestData: manifestData,
+            itemID: metadata["wse.itemID"] as? String,
+            sizeBytes: Self.int64Value(metadata["wse.size"]) ?? size
+        )
+        if let data = try? WSECodec.encode(record) {
+            try? data.write(to: directory.appendingPathComponent(base + "." + ext + ".meta.json"), options: .atomic)
+        }
+        return record
+    }
+
+    /// Reads sidecar files left behind by an earlier run so interrupted work
+    /// can continue.
+    func pendingRecords() -> [WSEIncomingFileRecord] {
+        let directory = currentDirectory()
+        guard let contents = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return [] }
+        var records: [WSEIncomingFileRecord] = []
+        for url in contents where url.lastPathComponent.hasSuffix(".meta.json") {
+            guard let data = try? Data(contentsOf: url),
+                  let record = try? WSECodec.decode(WSEIncomingFileRecord.self, from: data) else { continue }
+            if FileManager.default.fileExists(atPath: record.filePath) {
+                records.append(record)
+            } else {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+        return records.sorted { $0.receivedAt < $1.receivedAt }
+    }
+
+    func remove(record: WSEIncomingFileRecord) {
+        let manager = FileManager.default
+        try? manager.removeItem(atPath: record.filePath)
+        try? manager.removeItem(atPath: record.filePath + ".meta.json")
+    }
+
+    private static func intValue(_ value: Any?) -> Int? {
+        if let value = value as? Int { return value }
+        if let value = value as? NSNumber { return value.intValue }
+        if let value = value as? String { return Int(value) }
+        return nil
+    }
+
+    private static func int64Value(_ value: Any?) -> Int64? {
+        if let value = value as? Int64 { return value }
+        if let value = value as? Int { return Int64(value) }
+        if let value = value as? NSNumber { return value.int64Value }
+        if let value = value as? String { return Int64(value) }
+        return nil
+    }
+}
+
+/// The ONE WCSession delegate on the Apple Watch. Every WSE envelope, legacy
+/// LCW envelope (playback, authorization, artwork) and incoming file passes
+/// through here. Work is handed to the main actor; ordering of queued messages
+/// is preserved by the main queue.
+final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Sendable {
+    static let shared = WSEWatchSessionManager()
+    private static let logger = Logger(subsystem: "com.opentune.ios.watch", category: "wse.session")
+
+    private let lock = NSLock()
+    private var session: WCSession?
+    private var storedActivation: WSEWatchActivationState = .unknown
+    private var storedReachable = false
+    private var storedCompanionInstalled = true
+    private var outbox: [WSEEnvelope] = []
+
+    var onWSEEnvelope: (@Sendable (WSEEnvelope) -> Void)?
+    var onLCWEnvelope: (@Sendable (LCWEnvelope) -> Void)?
+    var onFile: (@Sendable (WSEIncomingFileRecord) -> Void)?
+    var onConnectionChange: (@Sendable (WSEWatchConnectionFacts) -> Void)?
+
+    func configure(incomingDirectory: URL) {
+        WSEWatchIncomingBox.shared.setDirectory(incomingDirectory)
+    }
+
+    /// Files moved to disk by an earlier run that have not been processed.
+    func pendingIncomingRecords() -> [WSEIncomingFileRecord] {
+        WSEWatchIncomingBox.shared.pendingRecords()
+    }
+
+    func discardIncoming(_ record: WSEIncomingFileRecord) {
+        WSEWatchIncomingBox.shared.remove(record: record)
+    }
+
+    func activate() {
+        lock.lock()
+        let already = session
+        lock.unlock()
+        if let already {
+            if already.activationState != .activated {
+                already.activate()
+            }
+            return
+        }
+        guard WCSession.isSupported() else {
+            updateActivation(.unsupported, reachable: false, companionInstalled: true)
+            return
+        }
+        let newSession = WCSession.default
+        newSession.delegate = self
+        lock.lock()
+        session = newSession
+        lock.unlock()
+        newSession.activate()
+    }
+
+    var activation: WSEWatchActivationState {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedActivation
+    }
+
+    var isReachable: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedReachable
+    }
+
+    var isCompanionInstalled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedCompanionInstalled
+    }
+
+    var hasContentPending: Bool {
+        lock.lock()
+        let current = session
+        lock.unlock()
+        return current?.hasContentPending ?? false
+    }
+
+    var pendingTransferCount: Int {
+        lock.lock()
+        let current = session
+        lock.unlock()
+        guard let current else { return 0 }
+        return current.outstandingUserInfoTransfers.count + current.outstandingFileTransfers.count
+    }
+
+    var facts: WSEWatchConnectionFacts {
+        lock.lock()
+        defer { lock.unlock() }
+        return WSEWatchConnectionFacts(
+            activation: storedActivation,
+            isReachable: storedReachable,
+            isCompanionInstalled: storedCompanionInstalled
+        )
+    }
+
+    // MARK: Sending
+
+    /// Queues a WSE envelope. WatchConnectivity collects it even when the
+    /// iPhone app is in the background or the watch screen turns off.
+    @discardableResult
+    func sendDurable(_ envelope: WSEEnvelope) -> Bool {
+        guard let dictionary = try? WSECodec.dictionary(for: envelope) else { return false }
+        return sendRawUserInfo(dictionary, fallbackEnvelope: envelope)
+    }
+
+    /// Latest replaceable state. Never used as an event journal.
+    @discardableResult
+    func sendContext(_ envelope: LCWEnvelope) -> Bool {
+        guard let dictionary = try? LCWCodec.dictionary(for: envelope) else { return false }
+        lock.lock()
+        let current = session
+        let state = storedActivation
+        lock.unlock()
+        guard let current, state == .activated || state == .inactive else {
+            return sendRawUserInfo(dictionary)
+        }
+        do {
+            try current.updateApplicationContext(dictionary)
+            return true
+        } catch {
+            return sendRawUserInfo(dictionary)
+        }
+    }
+
+    @discardableResult
+    func sendContext(_ envelope: WSEEnvelope) -> Bool {
+        guard let dictionary = try? WSECodec.dictionary(for: envelope) else { return false }
+        lock.lock()
+        let current = session
+        let state = storedActivation
+        lock.unlock()
+        guard let current, state == .activated || state == .inactive else {
+            return sendDurable(envelope)
+        }
+        do {
+            try current.updateApplicationContext(dictionary)
+            return true
+        } catch {
+            Self.logger.error("updateApplicationContext failed: \(error.localizedDescription, privacy: .public)")
+            return sendDurable(envelope)
+        }
+    }
+
+    @discardableResult
+    func sendRawUserInfo(_ dictionary: [String: Any], fallbackEnvelope: WSEEnvelope? = nil) -> Bool {
+        lock.lock()
+        let current = session
+        let state = storedActivation
+        if let fallbackEnvelope, current == nil || (state != .activated && state != .inactive) {
+            outbox.append(fallbackEnvelope)
+            lock.unlock()
+            return true
+        }
+        lock.unlock()
+        guard let current, state == .activated || state == .inactive else {
+            Self.logger.error("sendUserInfo skipped: session not active")
+            return false
+        }
+        current.transferUserInfo(dictionary)
+        return true
+    }
+
+    /// Sends a legacy LCW payload now when the iPhone is reachable.
+    @discardableResult
+    func sendRawInteractive(_ dictionary: [String: Any]) -> Bool {
+        lock.lock()
+        let current = session
+        let state = storedActivation
+        let reachable = storedReachable
+        lock.unlock()
+        guard let current, state == .activated, reachable else { return false }
+        current.sendMessage(dictionary, replyHandler: nil, errorHandler: nil)
+        return true
+    }
+
+    /// Re-reads WCSession facts for the interface.
+    func refreshStateForUI() {
+        lock.lock()
+        let current = session
+        lock.unlock()
+        guard let current else { return }
+        let reachable = current.isReachable
+        let installed = current.isCompanionAppInstalled
+        lock.lock()
+        storedReachable = reachable
+        storedCompanionInstalled = installed
+        let facts = WSEWatchConnectionFacts(activation: storedActivation, isReachable: reachable, isCompanionInstalled: installed)
+        lock.unlock()
+        onConnectionChange?(facts)
+    }
+
+    /// Immediate message when the iPhone is reachable. Falls back to nothing:
+    /// callers that need delivery use `sendDurable`.
+    private func interactiveContext() -> (WCSession?, WSEWatchActivationState, Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (session, storedActivation, storedReachable)
+    }
+
+    private func notifyBackgroundCoordinator() {
+        Task { @MainActor in
+            WSEWatchBackgroundCoordinator.shared.sessionContentStateChanged()
+        }
+    }
+
+    func sendInteractive(_ envelope: WSEEnvelope) async throws {
+        let payload = try WSECodec.dictionary(for: envelope)
+        let (current, state, reachable) = interactiveContext()
+        guard let current else { throw WSEWatchSessionError.notActivated }
+        guard state == .activated || state == .inactive else { throw WSEWatchSessionError.notActivated }
+        guard reachable else { throw WSEWatchSessionError.unreachable }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            let box = WSEWatchReplyBox(continuation)
+            current.sendMessage(
+                payload,
+                replyHandler: { _ in box.finish() },
+                errorHandler: { error in box.finish(throwing: WSEWatchSessionError.sendFailed(error.localizedDescription)) }
+            )
+            DispatchQueue.global().asyncAfter(deadline: .now() + LCWProtocol.interactiveCommandLifetime) {
+                box.finish(throwing: WSEWatchSessionError.timeout)
+            }
+        }
+    }
+
+    // MARK: Receiving
+
+    private func deliver(_ dictionary: [String: Any]) {
+        if dictionary[WSEConstants.envelopeKey] != nil {
+            guard let envelope = try? WSECodec.envelope(from: dictionary) else {
+                Self.logger.error("unreadable WSE envelope")
+                LWDiagnostics.shared.increment("malformedWSE")
+                return
+            }
+            let handler = onWSEEnvelope
+            DispatchQueue.main.async {
+                handler?(envelope)
+            }
+            return
+        }
+        if dictionary[LCWProtocol.envelopeKey] != nil {
+            guard let envelope = try? LCWCodec.envelope(from: dictionary) else {
+                LWDiagnostics.shared.increment("malformedLCW")
+                return
+            }
+            let handler = onLCWEnvelope
+            DispatchQueue.main.async {
+                handler?(envelope)
+            }
+        }
+    }
+
+    private func updateActivation(_ state: WSEWatchActivationState, reachable: Bool, companionInstalled: Bool) {
+        lock.lock()
+        storedActivation = state
+        storedReachable = reachable
+        storedCompanionInstalled = companionInstalled
+        let pending = outbox
+        outbox.removeAll()
+        let current = session
+        lock.unlock()
+        if state == .activated || state == .inactive, let current {
+            for envelope in pending {
+                if let dictionary = try? WSECodec.dictionary(for: envelope) {
+                    current.transferUserInfo(dictionary)
+                }
+            }
+        }
+        let facts = WSEWatchConnectionFacts(activation: state, isReachable: reachable, isCompanionInstalled: companionInstalled)
+        onConnectionChange?(facts)
+    }
+
+    private func updateReachability(_ reachable: Bool) {
+        lock.lock()
+        storedReachable = reachable
+        let facts = WSEWatchConnectionFacts(activation: storedActivation, isReachable: reachable, isCompanionInstalled: storedCompanionInstalled)
+        lock.unlock()
+        onConnectionChange?(facts)
+        notifyBackgroundCoordinator()
+    }
+
+    // MARK: WCSessionDelegate
+
+    func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        let state: WSEWatchActivationState
+        switch activationState {
+        case .activated: state = .activated
+        case .inactive: state = .inactive
+        case .notActivated: state = .notActivated
+        @unknown default: state = .notActivated
+        }
+        let reachable = activationState == .activated ? session.isReachable : false
+        let installed = activationState == .activated ? session.isCompanionAppInstalled : true
+        if let error {
+            Self.logger.error("activation failed: \(error.localizedDescription, privacy: .public)")
+            LWDiagnostics.shared.set("activationError", to: 1)
+            updateActivation(state, reachable: reachable, companionInstalled: installed)
+        } else {
+            updateActivation(state, reachable: reachable, companionInstalled: installed)
+        }
+    }
+
+    func sessionReachabilityDidChange(_ session: WCSession) {
+        updateReachability(session.isReachable)
+    }
+
+    func sessionCompanionAppInstalledDidChange(_ session: WCSession) {
+        lock.lock()
+        storedCompanionInstalled = session.isCompanionAppInstalled
+        let facts = WSEWatchConnectionFacts(activation: storedActivation, isReachable: storedReachable, isCompanionInstalled: storedCompanionInstalled)
+        lock.unlock()
+        onConnectionChange?(facts)
+    }
+
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        deliver(message)
+    }
+
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+        deliver(message)
+        replyHandler([:])
+    }
+
+    func session(_ session: WCSession, didReceiveMessageData messageData: Data) {
+        LWDiagnostics.shared.increment("messageData")
+    }
+
+    func session(_ session: WCSession, didReceiveMessageData messageData: Data, replyHandler: @escaping (Data) -> Void) {
+        LWDiagnostics.shared.increment("messageData")
+        replyHandler(Data())
+    }
+
+    func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        deliver(applicationContext)
+    }
+
+    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        deliver(userInfo)
+        notifyBackgroundCoordinator()
+    }
+
+    func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        guard let record = WSEWatchIncomingBox.shared.accept(file) else {
+            LWDiagnostics.shared.increment("receiveFileFailures")
+            notifyBackgroundCoordinator()
+            return
+        }
+        let handler = onFile
+        DispatchQueue.main.async {
+            handler?(record)
+        }
+    }
+
+    func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
+        if let error {
+            Self.logger.error("outgoing file transfer failed: \(error.localizedDescription, privacy: .public)")
+        }
+        notifyBackgroundCoordinator()
+    }
+
+    func session(_ session: WCSession, didFinish userInfoTransfer: WCSessionUserInfoTransfer, error: Error?) {
+        if let error {
+            Self.logger.error("user info transfer finished with error: \(error.localizedDescription, privacy: .public)")
+        }
+        notifyBackgroundCoordinator()
+    }
+}
+
+// MARK: - Background tasks
+
+/// Coordinates watchOS background execution opportunities. Ordinary library
+/// synchronization does not qualify for any public `WKExtendedRuntimeSession`
+/// category, so the watch never starts one, never fakes a workout, never plays
+/// silent audio and never pings the display. WatchConnectivity's system
+/// transfer queue plus persisted, resumable processing is the mechanism.
+@MainActor
+final class WSEWatchBackgroundCoordinator {
+    static let shared = WSEWatchBackgroundCoordinator()
+
+    private var watchConnectivityTasks: [WKWatchConnectivityRefreshBackgroundTask] = []
+    private var watchdogs: [ObjectIdentifier: Task<Void, Never>] = [:]
+    private let maximumHold: TimeInterval = 22
+
+    /// Set by the engine. True while an incoming file or message is being
+    /// processed or persisted.
+    var isEngineBusy: @MainActor () -> Bool = { false }
+
+    func handle(_ tasks: Set<WKRefreshBackgroundTask>) {
+        var sawOther = false
+        for task in tasks {
+            if let refresh = task as? WKWatchConnectivityRefreshBackgroundTask {
+                activateSessionForBackground()
+                watchConnectivityTasks.append(refresh)
+                startWatchdog(for: refresh)
+                LWDiagnostics.shared.increment("wcBackgroundTasks")
+            } else {
+                // No snapshot, URL session or app refresh work is scheduled by
+                // this app; complete unsupported tasks immediately instead of
+                // holding them.
+                task.setTaskCompletedWithSnapshot(false)
+                sawOther = true
+            }
+        }
+        if sawOther || !watchConnectivityTasks.isEmpty {
+            sessionContentStateChanged()
+        }
+    }
+
+    private func activateSessionForBackground() {
+        WSEWatchSessionManager.shared.configure(incomingDirectory: WSEWatchStore().incomingURL)
+        WSEWatchSessionManager.shared.activate()
+    }
+
+    private func startWatchdog(for task: WKWatchConnectivityRefreshBackgroundTask) {
+        let key = ObjectIdentifier(task)
+        watchdogs[key]?.cancel()
+        watchdogs[key] = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64((self?.maximumHold ?? 22) * 1_000_000_000))
+            guard let self, !Task.isCancelled else { return }
+            await MainActor.run {
+                self.complete(task)
+            }
+        }
+    }
+
+    /// Called after each message/file and when WCSession content state changes.
+    func sessionContentStateChanged() {
+        Task { @MainActor in
+            self.completeReadyTasks()
+        }
+    }
+
+    func engineBusyStateChanged() {
+        completeReadyTasks()
+    }
+
+    private func completeReadyTasks() {
+        guard !watchConnectivityTasks.isEmpty else { return }
+        // Never complete before the delegate has drained all incoming content
+        // and the engine has saved its checkpoint.
+        guard !WSEWatchSessionManager.shared.hasContentPending, !isEngineBusy() else { return }
+        for task in watchConnectivityTasks {
+            complete(task)
+        }
+    }
+
+    private func complete(_ task: WKWatchConnectivityRefreshBackgroundTask) {
+        guard watchConnectivityTasks.contains(where: { $0 === task }) else { return }
+        watchConnectivityTasks.removeAll { $0 === task }
+        let key = ObjectIdentifier(task)
+        watchdogs[key]?.cancel()
+        watchdogs.removeValue(forKey: key)
+        task.setTaskCompletedWithSnapshot(false)
+        LWDiagnostics.shared.increment("wcBackgroundCompleted")
+    }
+}
+
+/// App delegate for WatchConnectivity refresh tasks. The SwiftUI app installs
+/// it with `@WKApplicationDelegateAdaptor`.
+final class WatchAppDelegate: NSObject, WKApplicationDelegate {
+    func handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>) {
+        let tasks = backgroundTasks
+        Task { @MainActor in
+            // Ensure the engine is wired before WatchConnectivity delivers the
+            // pending content for this background task.
+            LWAppCoordinator.shared.start()
+            WSEWatchBackgroundCoordinator.shared.handle(tasks)
+        }
+    }
+}
+
+// MARK: - Power and thermal awareness
+
+struct WSEWatchResourceState: Sendable, Equatable {
+    var isLowPowerMode = false
+    var thermalState: String = "nominal"
+    var availableStorageBytes: Int64 = 0
+
+    var allowsOptionalArtwork: Bool {
+        !isLowPowerMode && thermalState != "serious" && thermalState != "critical"
+    }
+}
+
+enum WSEWatchResourceMonitor {
+    static func read() -> WSEWatchResourceState {
+        var state = WSEWatchResourceState()
+        state.isLowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal: state.thermalState = "nominal"
+        case .fair: state.thermalState = "fair"
+        case .serious: state.thermalState = "serious"
+        case .critical: state.thermalState = "critical"
+        @unknown default: state.thermalState = "unknown"
+        }
+        state.availableStorageBytes = LWCapabilitiesDetector.availableStorage()
+        return state
+    }
+}

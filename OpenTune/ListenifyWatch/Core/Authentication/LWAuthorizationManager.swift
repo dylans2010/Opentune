@@ -77,7 +77,6 @@ final class LWAuthorizationManager: ObservableObject {
         accountScope = grant.accountScope
         lastError = nil
         defaults.set(grant.accountScope, forKey: LCWIdentity.accountScopeDefaultsKey)
-        LWPairingManager.shared.markSyncPending()
     }
 
     /// Called on launch and when the app returns to the foreground.

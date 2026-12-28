@@ -142,12 +142,12 @@ struct LWHomeView: View {
 
     @ViewBuilder
     private var downloadsShortcut: some View {
-        let report = app.sync.storageReport()
+        let report = app.syncStorageReport
         LWSectionHeader(title: "Offline Music")
         HStack(spacing: 8) {
-            LWProgressRing(progress: app.sync.progress, size: 34)
+            LWProgressRing(progress: app.progressFraction ?? (app.engine.syncState == .synchronized ? 1 : 0), size: 34)
             VStack(alignment: .leading, spacing: 1) {
-                Text(app.sync.phase == .idle ? "Ready to sync" : phaseTitle)
+                Text(app.phaseTitle)
                     .font(.system(.footnote, design: .rounded).weight(.medium))
                 Text("\(LWFormat.bytes(report.audioBytes)) on this watch")
                     .font(.system(.caption2, design: .rounded))
@@ -178,18 +178,6 @@ struct LWHomeView: View {
             .sorted { ($0.lastPlayedAt ?? .distantPast) > ($1.lastPlayedAt ?? .distantPast) }
             .prefix(5)
             .map { $0 }
-    }
-
-    private var phaseTitle: String {
-        switch app.sync.phase {
-        case .preparing: return "Preparing"
-        case .transferring: return "Syncing"
-        case .verifying: return "Verifying"
-        case .finished: return "Up to date"
-        case .paused: return "Paused"
-        case .failed: return "Sync failed"
-        case .idle: return "Ready to sync"
-        }
     }
 
     private func refreshIfNeeded() async {

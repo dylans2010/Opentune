@@ -203,6 +203,7 @@ struct OpenTuneApp: App {
                         haptics: haptics,
                         openShareStorage: openShare.configuration.storage
                     )
+                    LCWIntegrationCenter.shared.start(library: library)
                     await openShare.launch()
                     let social = socialCenter
                     authManager.onFirebaseTokenExchange = { @MainActor idToken in

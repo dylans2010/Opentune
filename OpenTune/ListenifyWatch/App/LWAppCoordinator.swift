@@ -2,9 +2,15 @@ import Combine
 import Foundation
 import os
 
-/// The watch app's one coordinator. It wires WatchConnectivity to the shared
-/// pairing manager, playback, library and sync, owns the persisted document and
-/// exposes the single API the screens read.
+enum LWTransportMode {
+    case interactive
+    case durable
+    case context
+}
+
+/// The watch app's one coordinator. It wires WatchSyncEngine to companion
+/// playback, the library store, the legacy LCW playback channel and the
+/// screens. All persisted synchronization state lives in `WSEWatchEngine`.
 @MainActor
 final class LWAppCoordinator: ObservableObject {
     static let shared = LWAppCoordinator()
@@ -19,87 +25,83 @@ final class LWAppCoordinator: ObservableObject {
     @Published private(set) var capabilities: LWDeviceCapabilities = .unknown
     @Published private(set) var isReachable = false
     @Published private(set) var lastError: String?
-    @Published private(set) var pendingConfirmationCode: String?
     @Published private(set) var preferences = LCWSyncPreferences()
     @Published private(set) var lyrics: LCWLyricsSnapshot?
-    @Published private(set) var receivedFiles: [LWReceivedFileTransfer] = []
     @Published private(set) var isPaired = false
 
     // MARK: Collaborators
 
-    let connectivity: LWConnectivityManager
+    let engine: WSEWatchEngine
     let playback: LWPlaybackManager
     let library: LWLibraryStore
-    let sync: LWSyncController
-    let pairing: LWPairingManager
     let connection = LWConnectionStateStore()
     let router = LWMessageRouter()
     let artwork = LWArtworkCache.shared
+    let session = WSEWatchSessionManager.shared
 
     // MARK: Private state
 
-    private let storage = LWStorage()
-    private var document = LWWatchDocument()
     private var installationID = ""
     private var started = false
     private var outgoingRevision: Int64 = 0
-    private var helloTask: Task<Void, Never>?
     private var cancellables: Set<AnyCancellable> = []
-    /// Library parts that arrived, kept until the last part of the same
-    /// revision is here.
-    private var libraryParts: [Int: LCWLibraryChunk] = [:]
-    private var libraryPartsRevision: Int64 = 0
+    private var legacyDeviceInfo: LCWDeviceInfo?
 
     private init(
-        connectivity: LWConnectivityManager = LWConnectivityManager(),
+        engine: WSEWatchEngine = WSEWatchEngine(),
         playback: LWPlaybackManager = LWPlaybackManager(),
-        library: LWLibraryStore = LWLibraryStore(),
-        sync: LWSyncController = .shared,
-        pairing: LWPairingManager = .shared
+        library: LWLibraryStore = LWLibraryStore()
     ) {
-        self.connectivity = connectivity
+        self.engine = engine
         self.playback = playback
         self.library = library
-        self.sync = sync
-        self.pairing = pairing
     }
+
+    // MARK: Derived helpers for the screens
+
+    var phaseTitle: String { engine.phaseTitle }
+    var phaseDetail: String { engine.phaseDetail }
+    var progressFraction: Double? { engine.progressFraction }
+    var syncStateTitle: String { engine.syncState.title }
+    var syncStorageReport: LCWStorageReport { engine.storageReport() }
+    var watchRevision: Int64 { engine.localRevision }
+    var pendingMutationCount: Int { engine.pendingMutationCount }
+    var importedSongCount: Int { engine.importedSongCount }
+    var importedPlaylistCount: Int { engine.importedPlaylistCount }
+    var accountScope: String? { engine.isPaired ? engine.accountScope : nil }
 
     // MARK: Lifecycle
 
     func start() {
         guard !started else { return }
         started = true
-
-        storage.prepare()
-        connectivity.configure(incomingDirectory: storage.importsURL)
-        installationID = LWInstallationIdentity.currentID()
+        installationID = WSEWatchIdentity.installationID()
         capabilities = LWCapabilitiesDetector.detect()
-        deviceInfo = makeDeviceInfo()
         router.localInstallationID = installationID
+        loadLegacyDeviceInfo()
 
-        loadPersistedState()
-        wireConnectivity()
-        attachManagers()
-        registerHandlers()
-        observeManagers()
-        artwork.onRequest = { [weak self] artworkID in
-            Task { @MainActor in self?.requestArtwork(artworkID) }
-        }
-        playback.onCommand = { [weak self] command in
-            Task { @MainActor in self?.send(command: command) }
-        }
-        playback.onRequestSnapshot = { [weak self] in
-            Task { @MainActor in self?.requestPlaybackSnapshot() }
-        }
+        engine.onChange = { [weak self] in self?.syncPublishedState() }
+        engine.onLibraryChanged = { [weak self] snapshot in self?.applyLibrary(snapshot) }
+        engine.onAudioChanged = { [weak self] in self?.refreshLibraryOfflineFlags() }
+        engine.onPlaybackUnavailable = { [weak self] unavailable in self?.playback.markCompanionUnavailable(unavailable) }
 
+        wireSession()
+        registerLegacyHandlers()
+        wirePlayback()
         mirrorPairing()
-        connectivity.activate()
-        if isPaired {
-            scheduleHello()
-            requestPlaybackSnapshot()
-        } else {
-            appState = .needsSetup
+
+        session.configure(incomingDirectory: engine.store.incomingURL)
+        session.activate()
+        engine.start()
+        applyLibrary(engine.librarySnapshot)
+
+        WSEWatchBackgroundCoordinator.shared.isEngineBusy = { [weak self] in
+            self?.engine.isBusy ?? false
         }
+        if isPaired {
+            requestPlaybackSnapshot()
+        }
+        refreshConnection()
     }
 
     // MARK: Device
@@ -107,84 +109,90 @@ final class LWAppCoordinator: ObservableObject {
     func makeDeviceInfo() -> LCWDeviceInfo {
         let version = LWCapabilitiesDetector.appVersion()
         return LCWDeviceInfo(
-            installationID: installationID.isEmpty ? LWInstallationIdentity.currentID() : installationID,
+            installationID: installationID.isEmpty ? WSEWatchIdentity.installationID() : installationID,
             deviceName: LWCapabilitiesDetector.deviceName(),
             modelIdentifier: capabilities.modelIdentifier,
             systemVersion: capabilities.systemVersion,
             appVersion: version.version,
             buildNumber: version.build,
             isCellular: capabilities.isCellular,
-            pairedAt: pairing.state.isPaired ? Date() : nil,
+            pairedAt: isPaired ? Date() : nil,
             lastSeenAt: nil,
-            lastSyncAt: document.lastSyncAt
+            lastSyncAt: engine.state.lastSyncAt
         )
     }
 
-    // MARK: Setup actions
+    // MARK: Pairing and sync actions
 
-    func acceptPairing() {
-        pairing.acceptConfirmation()
-        mirrorPairing()
-        appState = .needsSetup
+    func submitPairingCode(_ digits: String) {
+        engine.submitPairingCode(digits)
     }
 
-    func rejectPairing() {
-        pairing.rejectConfirmation()
-        mirrorPairing()
-        appState = .needsSetup
+    func cancelPairingVerification() {
+        engine.cancelVerification()
+    }
+
+    func dismissSyncScreen() {
+        engine.dismissSyncScreen()
     }
 
     func refreshConnection() {
-        isReachable = connectivity.isReachable
-        connection.apply(.reachability(isReachable))
+        session.refreshStateForUI()
+        let facts = session.facts
+        isReachable = facts.activation == .activated && facts.isReachable
+        connection.update(facts: facts)
         playback.markCompanionUnavailable(!isReachable && isPaired)
         if isReachable {
-            if isPaired, pairing.state == .disconnected {
-                pairing.markReconnected()
-                mirrorPairing()
+            engine.handleConnection(facts)
+            if isPaired {
+                requestPlaybackSnapshot()
             }
-            scheduleHello()
-            requestPlaybackSnapshot()
+        } else {
+            engine.handleConnection(facts)
         }
+        refreshHealthIfNeeded()
     }
 
-    func retrySetup() {
-        lastError = nil
-        pairing.beginSetup()
-        mirrorPairing()
-        appState = .needsSetup
-        scheduleHello()
+    func requestSync() {
+        engine.requestSync()
+        engine.sendHello()
+        engine.sendStateReport()
+        requestPlaybackSnapshot()
     }
 
-    func completeSetup() {
-        if isPaired {
-            pairing.markSyncFinished()
-        }
-        mirrorPairing()
-        appState = isPaired ? .ready : .needsSetup
+    func requestRebuild() {
+        engine.requestRebuild()
+    }
+
+    func requestPlaybackSnapshot() {
+        guard isPaired else { return }
+        sendLCW(LCWEnvelope(
+            type: .playbackRequest,
+            originInstallationID: installationID,
+            accountScope: accountScope,
+            revision: nextRevision()
+        ), mode: .durable)
     }
 
     /// Removes the Listenify relationship with this iPhone. Apple's own Apple
     /// Watch pairing is untouched.
     func resetPairing() {
-        pairing.reset()
+        engine.unpairFromWatch()
         playback.markCompanionUnavailable(true)
         mirrorPairing()
-        appState = .needsSetup
     }
 
-    func requestSync() {
-        sync.requestSync()
-        send(.syncRequest, body: LWSyncRequestMessage(reason: "manual", requestedAt: Date()))
-        if isPaired, pairing.state == .paired {
-            pairing.markSyncing()
-            mirrorPairing()
-        }
+    func toggleFavorite(songID: String) {
+        engine.toggleFavorite(songID: songID)
     }
 
-    func requestPlaybackSnapshot() {
-        guard isPaired else { return }
-        send(.playbackRequest)
+    func isFavorite(songID: String) -> Bool {
+        engine.librarySnapshot?.favoriteSongIDs.contains(songID) == true
+    }
+
+    func handleAppForeground() {
+        engine.handleAppForeground()
+        refreshConnection()
     }
 
     // MARK: Commands
@@ -203,52 +211,15 @@ final class LWAppCoordinator: ObservableObject {
                 revision: nextRevision(),
                 body: body
             )
-            connectivity.sendSafely(envelope, mode: .interactive)
+            // Commands still travel only within their 20 s lifetime: the
+            // iPhone refuses stale queued commands.
+            if case .setLiked(let liked) = command, let trackID = playback.currentTrack?.id {
+                engine.setFavorite(songID: trackID, liked: liked)
+            }
+            sendLCW(envelope, mode: .interactive)
         } catch {
             lastError = "That command could not be sent."
             Self.logger.error("Playback command encoding failed")
-        }
-    }
-
-    /// Envelope without a payload.
-    private func send(_ type: LCWMessageType, mode: LWTransportMode = .interactive, lifetime: TimeInterval? = nil) {
-        let revision = nextRevision()
-        let envelope = LCWEnvelope(
-            type: type,
-            originInstallationID: installationID,
-            accountScope: accountScope,
-            expiresAt: lifetime.map { Date().addingTimeInterval($0) },
-            revision: revision
-        )
-        connectivity.sendSafely(envelope, mode: mode)
-    }
-
-    private func send<T: Encodable>(_ type: LCWMessageType, body: T?, mode: LWTransportMode = .interactive, lifetime: TimeInterval? = nil) {
-        do {
-            let revision = nextRevision()
-            let envelope: LCWEnvelope
-            if let body {
-                envelope = try LCWEnvelope(
-                    type: type,
-                    originInstallationID: installationID,
-                    accountScope: accountScope,
-                    expiresAt: lifetime.map { Date().addingTimeInterval($0) },
-                    revision: revision,
-                    body: body
-                )
-            } else {
-                envelope = LCWEnvelope(
-                    type: type,
-                    originInstallationID: installationID,
-                    accountScope: accountScope,
-                    expiresAt: lifetime.map { Date().addingTimeInterval($0) },
-                    revision: revision
-                )
-            }
-            connectivity.sendSafely(envelope, mode: mode)
-        } catch {
-            Self.logger.error("Envelope for \(type.rawValue, privacy: .public) could not be built")
-            lastError = "The message could not be built."
         }
     }
 
@@ -257,196 +228,128 @@ final class LWAppCoordinator: ObservableObject {
         return outgoingRevision
     }
 
-    private var accountScope: String? {
-        UserDefaults.standard.string(forKey: LCWIdentity.accountScopeDefaultsKey)
+    private func sendLCW(_ envelope: LCWEnvelope, mode: LWTransportMode = .interactive) {
+        guard let dictionary = try? LCWCodec.dictionary(for: envelope) else {
+            lastError = "The message could not be built."
+            return
+        }
+        LWDiagnostics.shared.record(.outbound, type: envelope.type, bytes: envelope.payload.count)
+        switch mode {
+        case .interactive:
+            if !session.sendRawInteractive(dictionary) {
+                _ = session.sendRawUserInfo(dictionary)
+            }
+        case .durable:
+            _ = session.sendRawUserInfo(dictionary)
+        case .context:
+            Task { [weak self] in
+                guard let self else { return }
+                _ = self.session.sendContext(envelope)
+            }
+        }
     }
 
     // MARK: Wiring
 
-    private func wireConnectivity() {
-        connectivity.onEvent = { [weak self] event in
+    private func wireSession() {
+        session.onWSEEnvelope = { [weak self] envelope in
             Task { @MainActor in
-                self?.handleConnectivity(event)
+                self?.engine.handleWSE(envelope)
             }
         }
-        connectivity.onEnvelope = { [weak self] envelope in
+        session.onLCWEnvelope = { [weak self] envelope in
             Task { @MainActor in
                 self?.router.route(envelope)
             }
         }
-    }
-
-    private func attachManagers() {
-        let sender: @Sendable (LCWEnvelope) async -> Void = { [weak self] envelope in
-            await self?.sendEnvelope(envelope)
-        }
-        pairing.attach(sender: sender)
-        sync.attach(sender: sender, storageAccountScope: accountScope)
-        if let stored = document.preferences as LCWSyncPreferences? {
-            sync.apply(preferences: stored)
-        }
-    }
-
-    @MainActor
-    private func sendEnvelope(_ envelope: LCWEnvelope) {
-        let mode: LWTransportMode
-        switch envelope.type {
-        case .syncState:
-            mode = .context
-        case .pairingRequest, .pairingChallenge, .pairingResponse:
-            // The typed code must reach the iPhone even when its app is in the
-            // background, so it is queued instead of sent interactively.
-            mode = .durable
-        default:
-            mode = .interactive
-        }
-        connectivity.sendSafely(envelope, mode: mode)
-    }
-
-    private func observeManagers() {
-        pairing.objectWillChange
-            .sink { [weak self] _ in
-                Task { @MainActor in self?.mirrorPairing() }
-            }
-            .store(in: &cancellables)
-
-        sync.$phase
-            .sink { [weak self] phase in
-                Task { @MainActor in self?.handleSyncPhase(phase) }
-            }
-            .store(in: &cancellables)
-    }
-
-    private func handleConnectivity(_ event: LWConnectivityEvent) {
-        connection.apply(event)
-        switch event {
-        case .activation(let state, let isSystemPaired, let isCompanionInstalled, _):
-            isReachable = connectivity.isReachable
-            if state == .activated {
-                if !isSystemPaired || !isCompanionInstalled {
-                    lastError = isCompanionInstalled
-                        ? "Pair an Apple Watch with this iPhone, then open Listenify on your iPhone."
-                        : "Install Listenify on your iPhone to connect your Apple Watch."
-                }
-                scheduleHello()
-            }
-        case .activationFailed(let message):
-            lastError = message
-            appState = .recovery
-        case .reachability(let reachable):
-            isReachable = reachable
-            playback.markCompanionUnavailable(!reachable && isPaired)
-            if reachable {
-                scheduleHello()
-                if isPaired {
-                    requestPlaybackSnapshot()
-                    if pairing.state == .disconnected {
-                        pairing.markReconnected()
-                        mirrorPairing()
-                    }
-                }
-            } else if isPaired, pairing.state == .paired || pairing.state == .pairedWithPendingSync {
-                pairing.markDisconnected()
-                mirrorPairing()
-            }
-        case .companionInstalled(let installed):
-            if !installed {
-                lastError = "Listenify is not installed on your iPhone."
-            }
-        case .receivedFile(let transfer):
-            receivedFiles.append(transfer)
-            if receivedFiles.count > 8 {
-                receivedFiles.removeFirst(receivedFiles.count - 8)
-            }
-            if let entryID = transfer.entryID {
-                let url = transfer.url
-                Task { [weak self] in
-                    do {
-                        try await self?.sync.noteReceivedFile(entryID: entryID, temporaryURL: url)
-                    } catch {
-                        self?.lastError = "A music file could not be saved."
-                    }
-                }
-            }
-        case .acknowledged, .sendFailed:
-            break
-        }
-    }
-
-    private func registerHandlers() {
-        router.register([.hello]) { [weak self] envelope in
-            guard let self else { return }
-            if let peer = try? envelope.decodePayload(LCWDeviceInfo.self) {
-                self.router.knownInstallations.insert(peer.installationID)
-            }
-            self.send(.helloReply, body: self.makeDeviceInfo())
-            Task { @MainActor in await self.pairing.handle(envelope) }
-        }
-        router.register([.helloReply, .capabilityReport]) { [weak self] envelope in
-            guard let self else { return }
-            if let info = try? envelope.decodePayload(LCWDeviceInfo.self), info.installationID != self.installationID {
-                self.router.knownInstallations.insert(info.installationID)
-            }
-        }
-
-        let pairingTypes: [LCWMessageType] = [
-            .pairingRequest, .pairingChallenge, .pairingResponse, .pairingApproved, .pairingRejected,
-            .pairingCancelled, .authorizationGrant, .authorizationStatus, .deviceRegistration,
-            .deviceRevocation, .deviceRemoval,
-        ]
-        router.register(pairingTypes) { [weak self] envelope in
-            guard let self else { return }
-            if let peer = try? envelope.decodePayload(LCWPairingChallenge.self) {
-                self.router.knownInstallations.insert(peer.responderInstallationID)
-            }
+        session.onFile = { [weak self] record in
             Task { @MainActor in
-                await self.pairing.handle(envelope)
-                self.mirrorPairing()
+                self?.engine.handleIncomingFile(record)
             }
         }
-
-        router.register([.settingsUpdate]) { [weak self] envelope in
-            self?.handleSettingsUpdate(envelope)
+        session.onConnectionChange = { [weak self] facts in
+            Task { @MainActor in
+                self?.handleConnectionFacts(facts)
+            }
         }
+    }
 
+    private func handleConnectionFacts(_ facts: WSEWatchConnectionFacts) {
+        let reachable = facts.activation == .activated && facts.isReachable
+        isReachable = reachable
+        connection.update(facts: facts)
+        playback.markCompanionUnavailable(!reachable && isPaired)
+        engine.handleConnection(facts)
+        if reachable, isPaired {
+            requestPlaybackSnapshot()
+        }
+        objectWillChange.send()
+    }
+
+    private func wirePlayback() {
+        artwork.onRequest = { [weak self] artworkID in
+            Task { @MainActor in self?.requestArtwork(artworkID) }
+        }
+        playback.onCommand = { [weak self] command in
+            Task { @MainActor in self?.send(command: command) }
+        }
+        playback.onRequestSnapshot = { [weak self] in
+            Task { @MainActor in self?.requestPlaybackSnapshot() }
+        }
+    }
+
+    private func requestArtwork(_ artworkID: String) {
+        let request = LWArtworkTransfer(artworkID: artworkID, data: Data(), pixelSize: 200)
+        guard let envelope = try? LCWEnvelope(
+            type: .artworkRequest,
+            originInstallationID: installationID,
+            accountScope: accountScope,
+            revision: nextRevision(),
+            body: request
+        ) else { return }
+        sendLCW(envelope, mode: .interactive)
+    }
+
+    // MARK: Legacy LCW channel (playback, authorization, artwork)
+
+    /// Body shape the iPhone sends in the legacy LCW authorization grant.
+    private struct LegacyAuthorizationGrantBody: Codable, Sendable {
+        var id: String
+        var watchInstallationID: String
+        var accountScope: String
+        var scopes: [String]
+        var issuedAt: Date
+        var expiresAt: Date
+    }
+
+    private func registerLegacyHandlers() {
         router.register([.playbackSnapshot]) { [weak self] envelope in
             guard let self, let snapshot = try? envelope.decodePayload(LCWPlaybackSnapshot.self) else { return }
             self.playback.apply(snapshot)
             self.isReachable = true
-            if self.pairingState == .disconnected {
-                self.pairing.markReconnected()
-                self.mirrorPairing()
-            }
-            if self.isPaired, self.pairingState != .syncing, self.pairingState != .verifying {
-                self.appState = .ready
-            }
+            self.objectWillChange.send()
         }
-
         router.register([.playbackRequest]) { [weak self] _ in
-            guard let self, let snapshot = self.playback.snapshot else { return }
-            self.send(.playbackSnapshot, body: snapshot, mode: .context)
+            guard let self, let snapshot = self.playback.snapshot,
+                  let envelope = try? LCWEnvelope(
+                      type: .playbackSnapshot,
+                      originInstallationID: self.installationID,
+                      accountScope: self.accountScope,
+                      body: snapshot
+                  ) else { return }
+            self.sendLCW(envelope, mode: .context)
         }
-
         router.register([.queueSnapshot]) { [weak self] envelope in
             guard let self, let queue = try? envelope.decodePayload(LCWQueueSnapshot.self) else { return }
             self.playback.apply(queue)
         }
-
-        router.register([.librarySnapshot]) { [weak self] envelope in
-            self?.handleLibrarySnapshot(envelope)
-        }
-
-        router.register([.libraryChunk]) { [weak self] envelope in
-            self?.handleLibraryChunk(envelope)
-        }
-
         router.register([.lyricsSnapshot]) { [weak self] envelope in
             guard let self, let snapshot = try? envelope.decodePayload(LCWLyricsSnapshot.self) else { return }
             if snapshot.trackID == self.playback.currentTrack?.id {
                 self.lyrics = snapshot
+                self.objectWillChange.send()
             }
         }
-
         router.register([.artworkResponse]) { [weak self] envelope in
             guard let self else { return }
             guard let transfer = try? envelope.decodePayload(LWArtworkTransfer.self) else {
@@ -455,217 +358,190 @@ final class LWAppCoordinator: ObservableObject {
             }
             self.artwork.store(transfer)
         }
-
         router.register([.artworkRequest]) { [weak self] envelope in
             guard let self,
                   let request = try? envelope.decodePayload(LWArtworkTransfer.self),
                   let cached = self.artwork.data(for: request.artworkID) else { return }
             let transfer = LWArtworkTransfer(artworkID: request.artworkID, data: cached, pixelSize: 200)
-            self.send(.artworkResponse, body: transfer, mode: .durable)
+            guard let reply = try? LCWEnvelope(
+                type: .artworkResponse,
+                originInstallationID: self.installationID,
+                accountScope: self.accountScope,
+                body: transfer
+            ) else { return }
+            self.sendLCW(reply, mode: .durable)
         }
-
-        router.register([.transferManifest]) { [weak self] envelope in
-            guard let self, let manifest = try? envelope.decodePayload(LCWSyncManifest.self) else { return }
-            if self.pairing.state == .paired {
-                self.pairing.markSyncing()
-                self.mirrorPairing()
-            }
-            self.sync.apply(manifest: manifest)
-        }
-
-        router.register([.transferOffer]) { [weak self] envelope in
-            guard let self, let offer = try? envelope.decodePayload(LWTransferOffer.self) else { return }
-            self.sync.noteTransferOffer(offer)
-        }
-
-        router.register([.transferResult]) { [weak self] envelope in
-            guard let self, let report = try? envelope.decodePayload(LWTransferResultReport.self) else { return }
-            if !report.succeeded {
-                self.sync.noteFailure(entryID: report.entryID, reason: report.reason ?? "The iPhone could not send this item.")
+        router.register([.authorizationGrant]) { envelope in
+            if let body = try? envelope.decodePayload(LegacyAuthorizationGrantBody.self) {
+                let grant = LCWAuthorizationGrant(
+                    watchInstallationID: body.watchInstallationID,
+                    accountScope: body.accountScope,
+                    grantID: body.id,
+                    issuedAt: body.issuedAt,
+                    expiresAt: body.expiresAt,
+                    scopes: body.scopes
+                )
+                LWAuthorizationManager.shared.accept(grant)
             }
         }
-
-        router.register([.syncState, .transferAcknowledgement, .transferVerification]) { envelope in
-            LWDiagnostics.shared.record(.inbound, type: envelope.type, bytes: envelope.payload.count)
+        router.register([.deviceRemoval, .deviceRevocation]) { [weak self] _ in
+            self?.engine.handleRemoteRemoval()
         }
-
-        router.register([.ping]) { [weak self] _ in
-            self?.send(.pong)
+        router.register([.ping]) { [weak self] envelope in
+            guard let self else { return }
+            let reply = LCWEnvelope(
+                type: .pong,
+                originInstallationID: self.installationID,
+                destinationInstallationID: envelope.originInstallationID,
+                correlationID: envelope.messageID
+            )
+            self.sendLCW(reply, mode: .durable)
         }
-
-        router.register([.pong]) { _ in }
+        router.register([.pong, .authorizationStatus, .hello, .helloReply, .capabilityReport, .settingsUpdate]) { _ in }
     }
 
-    // MARK: Inbound content
+    // MARK: Library bridge
 
-    private func handleSettingsUpdate(_ envelope: LCWEnvelope) {
-        guard let update = try? envelope.decodePayload(LWSettingsUpdateMessage.self) else { return }
-        preferences = update.preferences
-        document.preferences = update.preferences
-        persist()
-        sync.apply(preferences: update.preferences)
-        if pairing.state == .paired || pairing.state == .pairedWithPendingSync {
-            pairing.markSyncing()
-            mirrorPairing()
+    private func applyLibrary(_ snapshot: WSESongLibrarySnapshot?) {
+        guard let snapshot else {
+            library.restore(tracks: [], playlists: [], updatedAt: nil)
+            objectWillChange.send()
+            return
         }
-        appState = .needsSetup
-        requestPlaybackSnapshot()
-        sync.requestSync()
-    }
-
-    /// Collects the library parts. The library is applied only when the last
-    /// part of the newest revision is in, so the watch never shows half a
-    /// library.
-    private func handleLibraryChunk(_ envelope: LCWEnvelope) {
-        guard let part = try? envelope.decodePayload(LCWLibraryChunk.self),
-              part.count > 0,
-              part.index >= 0,
-              part.index < part.count else { return }
-        if libraryPartsRevision != part.revision {
-            libraryPartsRevision = part.revision
-            libraryParts.removeAll()
+        let offlineIDs = Set(engine.audioDownloads().map(\.itemID))
+        let favorites = Set(snapshot.favoriteSongIDs)
+        var membership: [String: [String]] = [:]
+        for playlist in snapshot.playlists {
+            for songID in playlist.songIDs where !(membership[songID]?.contains(playlist.id) ?? false) {
+                membership[songID, default: []].append(playlist.id)
+            }
         }
-        libraryParts[part.index] = part
-        guard libraryParts.count == part.count else { return }
-        let ordered = (0..<part.count).compactMap { libraryParts[$0] }
-        guard ordered.count == part.count else { return }
-        let snapshot = LCWLibrarySnapshot(
-            revision: part.revision,
-            generatedAt: ordered.first?.generatedAt ?? Date(),
-            tracks: ordered.flatMap(\.tracks),
-            playlists: ordered.flatMap(\.playlists)
+        let tracks: [LCWLibraryTrack] = snapshot.songs.map { song in
+            let track = LCWTrackSnapshot(
+                id: song.id,
+                title: song.title,
+                artist: song.artist,
+                album: song.album,
+                duration: Double(song.durationMs) / 1000,
+                artworkID: song.artworkID,
+                providerID: song.providerID,
+                isExplicit: song.isExplicit,
+                isLocal: song.isLocal,
+                isAvailableOffline: song.isAvailableOffline || offlineIDs.contains(song.id)
+            )
+            return LCWLibraryTrack(
+                track: track,
+                playlists: membership[song.id] ?? [],
+                favorite: favorites.contains(song.id),
+                addedAt: song.addedAt,
+                playCount: song.playCount,
+                lastPlayedAt: song.lastPlayedAt
+            )
+        }
+        let playlists: [LCWPlaylistSummary] = snapshot.playlists.map { playlist in
+            LCWPlaylistSummary(
+                id: playlist.id,
+                name: playlist.name,
+                trackCount: playlist.songIDs.count,
+                artworkID: playlist.artworkPath,
+                updatedAt: playlist.updatedAt
+            )
+        }
+        let librarySnapshot = LCWLibrarySnapshot(
+            revision: snapshot.revision,
+            generatedAt: snapshot.generatedAt,
+            tracks: tracks,
+            playlists: playlists
         )
-        libraryParts.removeAll()
-        applyLibrary(snapshot)
+        library.apply(librarySnapshot)
+        objectWillChange.send()
     }
 
-    private func handleLibrarySnapshot(_ envelope: LCWEnvelope) {
-        guard let snapshot = try? envelope.decodePayload(LCWLibrarySnapshot.self) else { return }
-        applyLibrary(snapshot)
-    }
-
-    private func applyLibrary(_ snapshot: LCWLibrarySnapshot) {
-        library.apply(snapshot)
-        sync.noteLibraryTitles(
-            Dictionary(uniqueKeysWithValues: snapshot.tracks.map { ($0.id, $0.track.title) }),
-            artists: Dictionary(uniqueKeysWithValues: snapshot.tracks.map { ($0.id, $0.track.artist) })
-        )
-        document.libraryTracks = snapshot.tracks
-        document.libraryPlaylists = snapshot.playlists
-        document.libraryUpdatedAt = snapshot.generatedAt
-        persist()
-        if isPaired, appState != .recovery {
-            appState = .ready
+    private func refreshLibraryOfflineFlags() {
+        if let snapshot = engine.librarySnapshot {
+            applyLibrary(snapshot)
         }
     }
 
-    private func requestArtwork(_ artworkID: String) {
-        let request = LWArtworkTransfer(artworkID: artworkID, data: Data(), pixelSize: 200)
-        send(.artworkRequest, body: request, mode: .interactive)
-    }
-
-    // MARK: State
+    // MARK: State mirroring
 
     private func mirrorPairing() {
-        pairingState = pairing.state
-        if let info = pairing.deviceInfo {
-            deviceInfo = info
+        let paired = engine.isPaired
+        isPaired = paired
+        pairingState = resolvedPairingState()
+        preferences = engine.state.preferences
+        lastError = engine.state.lastError ?? engine.state.pairingError
+        deviceInfo = resolvedDeviceInfo()
+        capabilities = LWCapabilitiesDetector.detect()
+        syncPublishedState()
+    }
+
+    private func resolvedPairingState() -> LCWPairingState {
+        if engine.isPaired {
+            if engine.syncState == .failed { return .recoverableFailure }
+            if engine.shouldShowSyncScreen { return .syncing }
+            return .paired
         }
-        if let error = pairing.lastError {
-            lastError = error
+        if engine.syncState == .verifyingPairing { return .handshakeStarted }
+        if engine.state.pairingError != nil && engine.state.migratedFromLegacy { return .recoverableFailure }
+        return .notConfigured
+    }
+
+    private func resolvedDeviceInfo() -> LCWDeviceInfo? {
+        if let peer = engine.state.peerDevice {
+            return LCWDeviceInfo(
+                installationID: peer.installationID,
+                deviceName: peer.deviceName.isEmpty ? "iPhone" : peer.deviceName,
+                modelIdentifier: peer.modelIdentifier,
+                systemVersion: peer.systemVersion,
+                appVersion: peer.appVersion,
+                buildNumber: peer.buildNumber,
+                isCellular: false,
+                pairedAt: engine.state.credential?.pairedAt,
+                lastSeenAt: nil,
+                lastSyncAt: engine.state.lastSyncAt
+            )
         }
-        pendingConfirmationCode = pairing.pendingSession?.confirmationCode
-        let paired = pairing.state.isPaired
-        if isPaired != paired {
-            isPaired = paired
-            router.setPaired(paired, accountScope: accountScope, knownInstallations: router.knownInstallations)
-            if paired {
-                scheduleHello()
-                // Ask for the library and music now; the iPhone answers with
-                // everything it holds.
-                requestSync()
-            }
-        }
-        appState = resolvedAppState()
+        return legacyDeviceInfo
+    }
+
+    private func syncPublishedState() {
+        let paired = engine.isPaired
+        isPaired = paired
+        pairingState = resolvedPairingState()
+        preferences = engine.state.preferences
+        lastError = engine.state.lastError ?? engine.state.pairingError
+        deviceInfo = resolvedDeviceInfo()
+        let facts = session.facts
+        let reachable = facts.activation == .activated && facts.isReachable
+        if isReachable != reachable { isReachable = reachable }
+        connection.update(facts: facts)
+        router.setPaired(
+            paired,
+            accountScope: paired ? engine.accountScope : nil,
+            knownInstallations: paired ? engine.knownDeviceIDs : []
+        )
+        let next = resolvedAppState()
+        if appState != next { appState = next }
+        objectWillChange.send()
     }
 
     private func resolvedAppState() -> LWAppState {
         if !started { return .launching }
-        switch pairingState {
-        case .authorizationExpired, .recoverableFailure:
-            return .recovery
-        case .paired, .pairedWithPendingSync, .disconnected:
-            return .ready
-        default:
-            return .needsSetup
-        }
+        if !engine.isPaired { return .needsSetup }
+        if engine.shouldShowSyncScreen { return .waitingForDevice }
+        return .ready
     }
 
-    private func handleSyncPhase(_ phase: LWSyncPhase) {
-        switch phase {
-        case .finished:
-            document.lastSyncAt = Date()
-            persist()
-            if isPaired {
-                pairing.markSyncFinished()
-                mirrorPairing()
-            }
-        case .failed:
-            if isPaired {
-                pairing.markSyncPending()
-                mirrorPairing()
-            }
-            if let error = sync.lastError {
-                lastError = error
-            }
-        default:
-            break
-        }
+    private func refreshHealthIfNeeded() {
+        objectWillChange.send()
     }
 
-    // MARK: Persistence
+    // MARK: Persistence of legacy display info
 
-    private func loadPersistedState() {
-        document = storage.loadDocument()
-        preferences = document.preferences
-        library.restore(
-            tracks: document.libraryTracks,
-            playlists: document.libraryPlaylists,
-            updatedAt: document.libraryUpdatedAt
-        )
-        if let snapshot = document.lastSnapshot {
-            playback.apply(snapshot)
-        }
-        if let queue = document.lastQueue {
-            playback.apply(queue)
-        }
-        pairingState = pairing.state
-        deviceInfo = pairing.deviceInfo ?? deviceInfo
-        lastError = pairing.lastError
-        pendingConfirmationCode = pairing.pendingSession?.confirmationCode
-        isPaired = pairing.state.isPaired
-        router.setPaired(isPaired, accountScope: accountScope, knownInstallations: router.knownInstallations)
-    }
-
-    private func persist() {
-        document.preferences = preferences
-        document.lastSnapshot = playback.snapshot
-        document.lastQueue = playback.queue
-        storage.saveDocument(document)
-    }
-
-    // MARK: Hello
-
-    private func scheduleHello() {
-        helloTask?.cancel()
-        helloTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 400_000_000)
-            guard let self, !Task.isCancelled else { return }
-            await MainActor.run {
-                guard self.connectivity.isReachable else { return }
-                self.send(.hello, body: self.makeDeviceInfo())
-                self.send(.capabilityReport, body: LWCapabilitiesDetector.report(), mode: .durable)
-            }
-        }
+    private func loadLegacyDeviceInfo() {
+        guard let data = UserDefaults.standard.data(forKey: "lcw.watch.device"),
+              let device = try? LCWCodec.decode(LCWDeviceInfo.self, from: data) else { return }
+        legacyDeviceInfo = device
     }
 }

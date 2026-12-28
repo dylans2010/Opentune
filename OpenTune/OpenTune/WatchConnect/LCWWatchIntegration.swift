@@ -2,48 +2,45 @@ import Foundation
 import Observation
 import OSLog
 
-/// One place that starts WatchConnectivity and hands the coordinator and the
-/// registry to the Listenify Connect screens.
+/// Entry point for the Listenify Connect Apple Watch section. The actual work
+/// lives in `WSEEngineCoordinator` (WatchSyncEngine). Kept under the existing
+/// name so the rest of the app does not need to change.
 @MainActor
 @Observable
 final class LCWIntegrationCenter {
     static let shared = LCWIntegrationCenter()
 
-    let coordinator = LCWPairingCoordinator.shared
-    let registry = LCWDeviceRegistry.shared
-    let connectivity = LCWConnectivityManager.shared
+    let engine = WSEEngineCoordinator.shared
 
-    @ObservationIgnored private var started = false
-    @ObservationIgnored private let logger = Logger(subsystem: "com.opentune.ios", category: "watch.integration")
+    @ObservationIgnored private var logger = Logger(subsystem: "com.opentune.ios", category: "watch.integration")
 
     var isWatchFeatureEnabled: Bool {
         FeatureFlags.isEnabled(FeatureFlags.deviceSync)
     }
 
-    func start() {
-        guard !started else { return }
-        started = true
-        guard isWatchFeatureEnabled else { return }
-        connectivity.activateIfNeeded()
-        connectivity.refreshState()
-        logger.info("watch integration started")
-    }
-
     var wantsSetup: Bool {
-        guard let watch = registry.watch else { return true }
-        return !watch.pairingState.isPaired
+        !engine.isPaired
     }
 
     var summaryLine: String {
-        guard let watch = registry.watch else { return "Not Set Up" }
-        if !coordinator.isReachable && watch.pairingState != .disconnected {
-            return "Paired · Not Reachable"
+        guard engine.isPaired else { return "Not Set Up" }
+        if !engine.session.isReachable {
+            switch engine.syncState {
+            case .synchronized, .paired: return "Paired · Not Reachable"
+            default: break
+            }
         }
-        switch watch.pairingState {
-        case .syncing, .verifying: return "Syncing"
-        case .disconnected: return "Disconnected"
-        case .revoked: return "Removed"
-        default: return "Connected"
+        return engine.syncState.title
+    }
+
+    /// Starts WatchSyncEngine using the real library. Cheap and idempotent.
+    func start(library: Library? = nil) {
+        guard isWatchFeatureEnabled else { return }
+        if let library {
+            engine.start(library: library)
+        } else if let current = AppPlaybackBridge.shared.library {
+            engine.start(library: current)
         }
+        logger.info("watch integration started")
     }
 }

@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// Chooses between launch, setup, sync, the main app and recovery. Every branch
-/// is driven by the coordinator's persisted state machine, never by a screen
-/// chain that only lives in memory.
+/// Chooses between launch, pairing, the synchronization progress screen and the
+/// main app. Every branch is driven by the persisted WatchSyncEngine state.
 struct LWRootView: View {
     @EnvironmentObject private var app: LWAppCoordinator
 
@@ -12,9 +11,9 @@ struct LWRootView: View {
             case .launching:
                 LWLaunchView()
             case .needsSetup:
-                setupFlow
+                LWEnterCodeView()
             case .waitingForDevice:
-                LWWaitingForiPhoneView()
+                LWSyncProgressView()
             case .ready:
                 LWMainView()
             case .recovery:
@@ -22,29 +21,6 @@ struct LWRootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: app.appState)
-    }
-
-    @ViewBuilder
-    private var setupFlow: some View {
-        switch app.pairingState {
-        case .notConfigured, .waitingForWatch, .watchNotPaired, .watchAppNotInstalled, .revoked:
-            LWEnterCodeView()
-        case .handshakeStarted:
-            LWWaitingForiPhoneView()
-        case .awaitingConfirmation:
-            LWPairingConfirmationView()
-        case .authorizingAccount, .registeringDevice, .configuringPlayback,
-             .selectingMusic, .configuringAutomaticSync, .configuringStorage, .preparingSync:
-            LWAccountSetupView()
-        case .syncing, .verifying:
-            LWSyncProgressView()
-        case .paired, .pairedWithPendingSync:
-            LWSetupFinishedView()
-        case .authorizationExpired, .recoverableFailure:
-            LWSetupRecoveryView()
-        default:
-            LWSetupWelcomeView()
-        }
     }
 }
 

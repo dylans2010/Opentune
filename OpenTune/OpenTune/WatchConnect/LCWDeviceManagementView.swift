@@ -1,36 +1,36 @@
 import SwiftUI
 
-/// Apple Watch management inside Listenify Connect.
+/// Apple Watch management inside Listenify Connect. Shows real WatchSyncEngine
+/// values and actions for synchronization, media, artwork and diagnostics.
 struct LCWDeviceManagementView: View {
     let accountID: String?
 
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var library: Library
-    @State private var integration = LCWIntegrationCenter.shared
-    @State private var showSetup = false
-    @State private var confirmRemoval = false
-    @State private var isWorking = false
-
-    private var watch: LCWRegisteredWatch? { integration.registry.watch }
+    @State private var engine = WSEEngineCoordinator.shared
+    @State private var showPairing = false
+    @State private var showDownloads = false
+    @State private var showArtwork = false
+    @State private var showDiagnostics = false
+    @State private var confirmRebuild = false
+    @State private var confirmUnpair = false
 
     var body: some View {
         List {
-            if let watch {
-                deviceSection(watch)
-                musicSection(watch)
-                playbackSection(watch)
-                automaticSyncSection(watch)
-                storageSection(watch)
-                connectionSection(watch)
-                watchAccessSection
+            if engine.isPaired {
+                deviceSection
+                syncSection
+                actionsSection
+                storageSection
+                unpairSection
             } else {
-                ContentUnavailableView(
-                    "No Apple Watch Set Up",
-                    systemImage: "applewatch",
-                    description: Text("Pair an Apple Watch from Listenify Connect to manage it here.")
-                )
                 Section {
-                    Button("Pair Apple Watch") { showSetup = true }
+                    ContentUnavailableView(
+                        "No Apple Watch Set Up",
+                        systemImage: "applewatch",
+                        description: Text("Pair an Apple Watch from Listenify Connect to manage it here.")
+                    )
+                    Button("Pair Apple Watch") { showPairing = true }
                         .buttonStyle(.borderedProminent)
                 }
             }
@@ -43,20 +43,33 @@ struct LCWDeviceManagementView: View {
             }
         }
         .task {
-            integration.coordinator.setAccountID(accountID)
-            integration.coordinator.refreshConnection()
+            engine.setAccountID(accountID)
+            engine.start(library: library)
+            engine.refreshHealthReport()
         }
-        .fullScreenCover(isPresented: $showSetup) {
+        .fullScreenCover(isPresented: $showPairing) {
             LCWPairingSetupView(accountID: accountID)
                 .environmentObject(library)
         }
-        .confirmationDialog(
-            "Revoke Watch Access?",
-            isPresented: $confirmRemoval,
-            titleVisibility: .visible
-        ) {
-            Button("Revoke Watch Access", role: .destructive) {
-                integration.coordinator.revokeWatchAccess()
+        .sheet(isPresented: $showDownloads) {
+            NavigationStack { WSEDownloadedMusicView() }
+                .environmentObject(library)
+        }
+        .sheet(isPresented: $showArtwork) {
+            NavigationStack { WSEArtworkCacheView() }
+        }
+        .sheet(isPresented: $showDiagnostics) {
+            NavigationStack { WSEWatchDiagnosticsView() }
+        }
+        .confirmationDialog("Rebuild Watch Library?", isPresented: $confirmRebuild, titleVisibility: .visible) {
+            Button("Rebuild Watch Library") { engine.rebuildWatchLibrary() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Listenify builds a fresh compressed snapshot of your library and sends it to the watch. The watch keeps its current library until the new one is imported and checked.")
+        }
+        .confirmationDialog("Unpair Apple Watch?", isPresented: $confirmUnpair, titleVisibility: .visible) {
+            Button("Unpair Apple Watch", role: .destructive) {
+                engine.unpair()
                 dismiss()
             }
             Button("Cancel", role: .cancel) {}
@@ -65,172 +78,221 @@ struct LCWDeviceManagementView: View {
         }
     }
 
-    private var watchAccessSection: some View {
-        Section {
-            Button("Revoke Watch Access", role: .destructive) {
-                confirmRemoval = true
-            }
-        } header: {
-            Text("Watch Access")
-        } footer: {
-            Text("Revoking ends the Listenify connection. The watch must type a new pairing code to connect again.")
-        }
-    }
-
-    // MARK: Sections
-
-    private func deviceSection(_ watch: LCWRegisteredWatch) -> some View {
+    private var deviceSection: some View {
         Section("Device Information") {
-            LCWInfoRow(title: "Name", value: watch.device.deviceName)
-            if let model = watch.device.modelIdentifier, !model.isEmpty {
+            LCWInfoRow(title: "Name", value: engine.pairedWatch?.deviceName ?? "Apple Watch")
+            if let model = engine.pairedWatch?.modelIdentifier, !model.isEmpty {
                 LCWInfoRow(title: "Model", value: model)
             }
-            LCWInfoRow(title: "Software", value: "watchOS \(watch.device.systemVersion)")
-            LCWInfoRow(title: "Listenify", value: watch.device.appVersion.isEmpty ? "Unknown" : watch.device.appVersion)
-            LCWInfoRow(title: "Connection", value: integration.connectivity.isReachable ? "Reachable" : "Not Reachable")
-            LCWInfoRow(title: "Last Sync", value: LCWFormatters.relative(watch.lastSyncAt))
-            LCWInfoRow(title: "Registration", value: watch.pairingState.title)
+            LCWInfoRow(title: "Software", value: "watchOS \(engine.pairedWatch?.systemVersion ?? "—")")
+            LCWInfoRow(title: "Listenify", value: (engine.pairedWatch?.appVersion ?? "").isEmpty ? "Unknown" : engine.pairedWatch?.appVersion ?? "")
+            LCWInfoRow(title: "Connection", value: engine.session.connectionSummary)
+            LCWInfoRow(title: "Pairing", value: engine.isPaired ? "Paired" : "Not paired")
+            LCWInfoRow(title: "Protocol", value: "v\(WSEConstants.protocolVersion) · schema \(WSEConstants.schemaVersion)")
+            LCWInfoRow(title: "Last successful sync", value: LCWFormatters.relative(engine.lastSyncAt))
         }
     }
 
-    private func musicSection(_ watch: LCWRegisteredWatch) -> some View {
-        Section("Music") {
-            LCWInfoRow(title: "Synced Playlists", value: "\(watch.preferences.syncedPlaylistIDs.count)")
-            LCWInfoRow(title: "Synced Songs", value: "\(watch.preferences.syncedTrackIDs.count)")
-            LCWInfoRow(title: "Verified Items", value: "\(watch.syncedItemCount)")
-            LCWInfoRow(title: "Pending Transfers", value: "\(watch.pendingItemCount)")
-            LCWInfoRow(title: "Failed Transfers", value: "\(watch.failedItemCount)")
+    private var syncSection: some View {
+        Section("Synchronization") {
+            LCWInfoRow(title: "Current phase", value: engine.syncState.title)
+            if let fraction = engine.transferFraction {
+                VStack(alignment: .leading, spacing: 6) {
+                    ProgressView(value: fraction)
+                        .tint(AppTheme.accent)
+                    Text("\(LCWFormatters.bytes(engine.transferProgress.bytesTransferred)) of \(LCWFormatters.bytes(engine.transferProgress.bytesExpected))")
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.subtle)
+                }
+            } else if engine.syncState.isWorking {
+                HStack(spacing: AppSpacing.xs) {
+                    ProgressView()
+                    Text("Waiting for the Apple Watch to confirm.")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                }
+            }
+            LCWInfoRow(title: "Imported songs", value: "\(engine.importedSongCount)")
+            LCWInfoRow(title: "Imported playlists", value: "\(engine.importedPlaylistCount)")
+            LCWInfoRow(title: "Pending changes", value: "\(engine.pendingChangeCount)")
+            LCWInfoRow(title: "Pending transfers", value: "\(engine.transferProgress.total - engine.transferProgress.completed - engine.transferProgress.failed)")
+            LCWInfoRow(title: "Watch library revision", value: "\(engine.watchRevision)")
+            LCWInfoRow(title: "iPhone library revision", value: "\(engine.libraryRevision)")
+            if let error = engine.lastError ?? engine.state.syncStatus.lastError {
+                LCWInfoRow(title: "Last error", value: error)
+            }
+        }
+    }
 
+    private var actionsSection: some View {
+        Section("Actions") {
             Button {
-                runSync()
+                engine.syncNow()
             } label: {
-                HStack {
-                    Text("Sync Now")
-                    if isWorking { Spacer(); ProgressView() }
-                }
+                Label("Sync Now", systemImage: "arrow.triangle.2.circlepath")
             }
-            .disabled(isWorking)
-
-            Button("Retry Failed Transfers") {
-                integration.coordinator.retrySync()
+            Button {
+                engine.rebuildWatchLibrary()
+            } label: {
+                Label("Rebuild Watch Library", systemImage: "arrow.clockwise")
             }
-            .disabled(watch.failedItemCount == 0)
-
-            Button("Add Music…") { showSetup = true }
-            Button("Remove Music from Watch", role: .destructive) {
-                integration.coordinator.commitMusicSelection(trackIDs: [], playlistIDs: [])
-                integration.coordinator.syncNow()
+            Button {
+                showDownloads = true
+            } label: {
+                Label("Manage Downloaded Music", systemImage: "arrow.down.circle")
             }
-        }
-    }
-
-    private func playbackSection(_ watch: LCWRegisteredWatch) -> some View {
-        Section("Playback") {
-            LCWInfoRow(title: "Mode", value: watch.playbackMode.title)
-            if let capabilities = watch.capabilities {
-                LCWInfoRow(title: "Companion Playback", value: capabilities.supportsCompanionPlayback ? "Supported" : "Unavailable")
-                LCWInfoRow(title: "Independent Playback", value: capabilities.supportsIndependentPlayback ? "Supported" : "Not Available")
-                LCWInfoRow(title: "Streaming", value: capabilities.supportsStreaming ? "Supported" : "Not Available")
-                LCWInfoRow(title: "Offline Playback", value: capabilities.supportsOfflinePlayback ? "Supported" : "Unavailable")
-                if !capabilities.audioRouteKinds.isEmpty {
-                    LCWInfoRow(title: "Audio Routes", value: capabilities.audioRouteKinds.joined(separator: ", "))
-                }
-            } else {
-                Text("The watch has not reported its playback capabilities yet.")
-                    .font(.caption)
-                    .foregroundStyle(AppTheme.subtle)
+            Button {
+                showArtwork = true
+            } label: {
+                Label("Manage Artwork Cache", systemImage: "photo.stack")
             }
-            Picker("Playback Mode", selection: Binding(
-                get: { watch.playbackMode },
-                set: { newMode in
-                    integration.coordinator.choosePlaybackMode(newMode)
-                    integration.registry.update { $0.playbackMode = newMode }
-                }
-            )) {
-                ForEach(LCWPlaybackMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
-                }
+            Button {
+                showDiagnostics = true
+            } label: {
+                Label("Synchronization Diagnostics", systemImage: "waveform.path.ecg")
             }
         }
     }
 
-    private func automaticSyncSection(_ watch: LCWRegisteredWatch) -> some View {
-        let automatic = watch.preferences.automatic
-        return Section("Automatic Synchronization") {
-            LCWInfoRow(title: "Automatic Sync", value: automatic.automaticEnabled ? "On" : "Off")
-            LCWInfoRow(title: "Selected Collections", value: collectionSummary(automatic))
-            LCWInfoRow(title: "Eligible Downloads", value: automatic.downloadNewEligibleMusic ? "On" : "Off")
-            LCWInfoRow(title: "Artwork", value: automatic.syncArtwork ? "On" : "Off")
-            LCWInfoRow(title: "Metadata", value: automatic.refreshMetadata ? "On" : "Off")
-            LCWInfoRow(title: "Network", value: networkSummary(automatic))
-            LCWInfoRow(title: "Charging", value: automatic.preferCharging ? "Preferred" : "Not Required")
-        }
-    }
-
-    private func storageSection(_ watch: LCWRegisteredWatch) -> some View {
+    private var storageSection: some View {
         Section("Storage") {
-            if let report = watch.storage {
-                LCWInfoRow(title: "Downloaded Audio", value: LCWFormatters.bytes(report.audioBytes))
-                LCWInfoRow(title: "Artwork Cache", value: LCWFormatters.bytes(report.artworkBytes))
-                LCWInfoRow(title: "Metadata", value: LCWFormatters.bytes(report.metadataBytes))
-                LCWInfoRow(title: "Available On Watch", value: LCWFormatters.bytes(report.availableBytes))
-                LCWInfoRow(title: "Reported", value: LCWFormatters.relative(report.reportedAt))
+            if let watch = engine.watchState {
+                LCWInfoRow(title: "Available on watch", value: watch.availableStorageBytes > 0 ? LCWFormatters.bytes(watch.availableStorageBytes) : "Not reported yet")
+                if let lastSync = watch.lastSyncAt {
+                    LCWInfoRow(title: "Watch last sync", value: LCWFormatters.relative(lastSync))
+                }
             } else {
                 Text("The watch has not reported its storage yet. Nothing is estimated here.")
                     .font(.caption)
                     .foregroundStyle(AppTheme.subtle)
             }
-            LCWInfoRow(title: "Audio Limit", value: LCWFormatters.bytes(watch.preferences.storage.audioLimitBytes))
-            LCWInfoRow(title: "Artwork Limit", value: LCWFormatters.bytes(watch.preferences.storage.artworkLimitBytes))
-            Button("Request Watch State") {
-                integration.coordinator.requestWatchState()
-            }
+            LCWInfoRow(title: "Pending audio transfers", value: "\(engine.downloadedAudioTasks.filter { $0.state != .complete && $0.state != .cancelled }.count)")
+            LCWInfoRow(title: "Artwork cache", value: LCWFormatters.bytes(engine.artworkCacheBytes))
         }
     }
 
-    private func connectionSection(_ watch: LCWRegisteredWatch) -> some View {
-        Section("Connection") {
-            Button("Refresh Connection") {
-                integration.coordinator.refreshConnection()
-            }
-            Button("Repair Connection") {
-                integration.coordinator.retrySync()
-                integration.coordinator.refreshConnection()
-            }
-            Button("Request Watch State") {
-                integration.coordinator.requestWatchState()
-            }
-            Button("Set Up Again") {
-                integration.coordinator.setUpAgain()
-                showSetup = true
-            }
-            Button("Remove Apple Watch", role: .destructive) {
-                confirmRemoval = true
+    private var unpairSection: some View {
+        Section("Watch Access") {
+            Button("Unpair Apple Watch", role: .destructive) {
+                confirmUnpair = true
             }
         }
     }
+}
 
-    private func runSync() {
-        guard !isWorking else { return }
-        isWorking = true
-        Task {
-            let input = await LCWAppleWatchInputBuilder.make(library: library, coordinator: integration.coordinator)
-            integration.coordinator.syncNow(input: input)
-            isWorking = false
+// MARK: - Downloaded music
+
+struct WSEDownloadedMusicView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var engine = WSEEngineCoordinator.shared
+    @State private var confirmRemove: String?
+
+    var body: some View {
+        List {
+            Section {
+                if engine.downloadedAudioTasks.isEmpty {
+                    Text("No eligible offline audio has been queued. Listenify only sends files it owns on this iPhone (imported files and downloaded copies).")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                } else {
+                    ForEach(engine.downloadedAudioTasks) { task in
+                        HStack(spacing: AppSpacing.sm) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(task.metadata["title"] ?? task.itemID ?? "Song")
+                                    .font(.subheadline)
+                                    .lineLimit(1)
+                                Text("\(task.metadata["artist"] ?? "") · \(LCWFormatters.bytes(task.sizeBytes))")
+                                    .font(.caption2)
+                                    .foregroundStyle(AppTheme.subtle)
+                                    .lineLimit(1)
+                                Text(stateLabel(task.state))
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(task.state == .failed ? .orange : AppTheme.textAccent)
+                            }
+                            Spacer(minLength: 0)
+                            Button(role: .destructive) {
+                                confirmRemove = task.itemID
+                            } label: {
+                                Image(systemName: "trash")
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Remove from watch")
+                        }
+                    }
+                }
+            } header: {
+                Text("Watch Offline Audio")
+            } footer: {
+                Text("Removing an item removes Listenify's copy from the watch. It never removes the song from your library on this iPhone.")
+            }
+        }
+        .navigationTitle("Downloaded Music")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { dismiss() }
+            }
+        }
+        .confirmationDialog("Remove from Apple Watch?", isPresented: Binding(get: { confirmRemove != nil }, set: { if !$0 { confirmRemove = nil } }), titleVisibility: .visible) {
+            Button("Remove", role: .destructive) {
+                if let id = confirmRemove {
+                    engine.removeAudioDownload(itemID: id)
+                }
+                confirmRemove = nil
+            }
+            Button("Cancel", role: .cancel) { confirmRemove = nil }
         }
     }
 
-    private func collectionSummary(_ automatic: LCWAutoSyncPreferences) -> String {
-        var items: [String] = []
-        if automatic.syncFavorites { items.append("Favorites") }
-        if automatic.syncSelectedPlaylists { items.append("Playlists") }
-        if automatic.syncRecentlyPlayed { items.append("Recent") }
-        if automatic.syncFrequentlyPlayed { items.append("Frequent") }
-        return items.isEmpty ? "None" : items.joined(separator: ", ")
+    private func stateLabel(_ state: WSETransferState) -> String {
+        switch state {
+        case .pending: return "Waiting"
+        case .queued: return "Queued"
+        case .transferring: return "Transferring"
+        case .awaitingAck: return "Waiting for watch confirmation"
+        case .complete: return "On watch"
+        case .failed: return "Failed — retried automatically"
+        case .cancelled: return "Removed"
+        }
     }
+}
 
-    private func networkSummary(_ automatic: LCWAutoSyncPreferences) -> String {
-        if automatic.preferWiFi { return automatic.allowCellular ? "Wi-Fi first, cellular allowed" : "Wi-Fi Only" }
-        return automatic.allowCellular ? "Wi-Fi Or Cellular" : "Any Network"
+// MARK: - Artwork cache
+
+struct WSEArtworkCacheView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var engine = WSEEngineCoordinator.shared
+    @State private var confirmClear = false
+
+    var body: some View {
+        List {
+            Section("Watch Artwork Cache") {
+                LCWInfoRow(title: "Size", value: LCWFormatters.bytes(engine.artwork.totalBytes))
+                LCWInfoRow(title: "Images", value: "\(engine.artwork.itemCount)")
+                Button("Clear Artwork Cache", role: .destructive) {
+                    confirmClear = true
+                }
+                .disabled(engine.artwork.itemCount == 0)
+            }
+            Section {
+                Text("Watch artwork is downloaded on request at watch size, de-duplicated by content, and evicted oldest first when the cache reaches its limit.")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.subtle)
+            }
+        }
+        .navigationTitle("Artwork Cache")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { dismiss() }
+            }
+        }
+        .onAppear { engine.artwork.refreshUsage() }
+        .confirmationDialog("Clear Artwork Cache?", isPresented: $confirmClear, titleVisibility: .visible) {
+            Button("Clear Cache", role: .destructive) { engine.clearArtworkCache() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The watch asks for artwork again the next time it needs it.")
+        }
     }
 }

@@ -51,7 +51,7 @@ struct LWSettingsView: View {
                     Text("Pending")
                         .font(.system(.footnote, design: .rounded))
                     Spacer(minLength: 0)
-                    Text("\(app.sync.pendingCount)")
+                    Text("\(app.pendingMutationCount)")
                         .font(.system(.caption, design: .rounded).monospacedDigit())
                         .foregroundStyle(LWPalette.secondaryText)
                 }
@@ -66,6 +66,17 @@ struct LWSettingsView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .listRowBackground(Color.clear)
+
+                Button {
+                    LWHaptics.tap()
+                    app.requestRebuild()
+                } label: {
+                    Text("Send New Snapshot")
+                        .font(.system(.footnote, design: .rounded))
+                        .frame(maxWidth: .infinity)
+                }
+                .listRowBackground(Color.clear)
+                .disabled(!app.isReachable)
 
                 Toggle(isOn: $preferWiFi) {
                     Text("Prefer Wi-Fi")
@@ -111,7 +122,7 @@ struct LWSettingsView: View {
             }
 
             Section {
-                let report = app.sync.storageReport()
+                let report = app.syncStorageReport
                 HStack {
                     Text("Music")
                         .font(.system(.footnote, design: .rounded))
@@ -175,6 +186,38 @@ struct LWSettingsView: View {
                 }
                 .accessibilityElement(children: .combine)
 
+                HStack {
+                    Text("Watch revision")
+                        .font(.system(.footnote, design: .rounded))
+                    Spacer(minLength: 0)
+                    Text("\(app.watchRevision)")
+                        .font(.system(.caption, design: .rounded).monospacedDigit())
+                        .foregroundStyle(LWPalette.secondaryText)
+                }
+                .accessibilityElement(children: .combine)
+
+                HStack {
+                    Text("Imported")
+                        .font(.system(.footnote, design: .rounded))
+                    Spacer(minLength: 0)
+                    Text("\(app.importedSongCount) songs · \(app.importedPlaylistCount) playlists")
+                        .font(.system(.caption, design: .rounded).monospacedDigit())
+                        .foregroundStyle(LWPalette.secondaryText)
+                }
+                .accessibilityElement(children: .combine)
+
+                if app.engine.isPaired {
+                    Button(role: .destructive) {
+                        LWHaptics.tap()
+                        app.resetPairing()
+                    } label: {
+                        Text("Unpair Apple Watch")
+                            .font(.system(.footnote, design: .rounded))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .listRowBackground(Color.clear)
+                }
+
                 Button {
                     LWHaptics.tap()
                     app.refreshConnection()
@@ -194,7 +237,7 @@ struct LWSettingsView: View {
 
             Section {
                 infoRow("Listenify", value: appVersion)
-                infoRow("Protocol", value: "\(LCWProtocol.currentVersion)")
+                infoRow("Protocol", value: "WSE v\(WSEConstants.protocolVersion)")
                 infoRow("watchOS", value: app.deviceInfo?.systemVersion ?? "Unknown")
                 infoRow("Crown volume", value: app.capabilities.supportsCrownVolume ? "Available" : "Not available")
                 infoRow("Independent playback", value: app.capabilities.supportsIndependentPlayback ? "Available" : "Not available")
@@ -241,15 +284,7 @@ struct LWSettingsView: View {
     }
 
     private var syncPhaseTitle: String {
-        switch app.sync.phase {
-        case .idle: return "Idle"
-        case .preparing: return "Preparing"
-        case .transferring: return "Transferring"
-        case .verifying: return "Verifying"
-        case .finished: return "Up to date"
-        case .paused: return "Paused"
-        case .failed: return "Failed"
-        }
+        app.phaseTitle
     }
 
     private var artworkAvailable: Bool {

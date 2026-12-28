@@ -1,0 +1,1687 @@
+import Combine
+import Foundation
+import Observation
+import OpenTuneCore
+import OSLog
+import UIKit
+
+/// The iPhone-side WatchSyncEngine coordinator. One authoritative snapshot
+/// with revisions, a persistent change journal, a persistent transfer queue,
+/// six-digit pairing, compressed snapshot bootstrap, incremental deltas,
+/// bidirectional mutations, recovery and diagnostics.
+@MainActor
+@Observable
+final class WSEEngineCoordinator {
+    static let shared = WSEEngineCoordinator()
+
+    // MARK: Published state
+
+    let pairing: WSEPairingManager
+    private(set) var state: WSEPersistedState
+    private(set) var authoritativeSnapshot: WSESongLibrarySnapshot?
+    private(set) var lastError: String?
+    private(set) var healthReport = WSEHealthReport()
+    private(set) var faults = WSEFaultInjection()
+    private(set) var lastBackgroundAt: Date?
+
+    @ObservationIgnored let session = WSESessionManager.shared
+    @ObservationIgnored let execution = WSEExecutionCoordinator.shared
+    @ObservationIgnored let artwork = WSEArtworkManager.shared
+    @ObservationIgnored let store: WSEEngineStore
+    @ObservationIgnored private let logger = Logger(subsystem: "com.opentune.ios", category: "watch.sync")
+    @ObservationIgnored private var library: Library?
+    @ObservationIgnored private var cancellables: Set<AnyCancellable> = []
+    @ObservationIgnored private var started = false
+    @ObservationIgnored private var accountID: String?
+    @ObservationIgnored private var accountScope: String
+    @ObservationIgnored private var knownDeviceIDs: Set<String> = []
+    @ObservationIgnored private var replayGuard = WSEReplayGuard()
+    @ObservationIgnored private var debounceTask: Task<Void, Never>?
+    @ObservationIgnored private var retryTasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var inFlightChecksums: Set<String> = []
+    @ObservationIgnored private var suppressingLibraryChanges = false
+    @ObservationIgnored private var performance = WSEPerformanceMonitor()
+    @ObservationIgnored private var fileObserver: NSObjectProtocol?
+    @ObservationIgnored private var activeSnapshotID: String?
+    @ObservationIgnored private var startedAt = Date()
+    @ObservationIgnored private weak var player: Player?
+    @ObservationIgnored private var playbackCancellables: Set<AnyCancellable> = []
+    @ObservationIgnored private var playbackRevision: Int64 = 0
+    @ObservationIgnored private var queueRevision: Int64 = 0
+    @ObservationIgnored private var lastPlaybackSignature = ""
+    @ObservationIgnored private var lastQueueSignature = ""
+
+    private init() {
+        let store = WSEEngineStore()
+        store.prepare()
+        self.store = store
+        let loaded = store.load(WSEPersistedState.self, from: store.stateURL) ?? WSEPersistedState()
+        self.state = loaded
+        let fallbackScope = WSESecurity.sha256Hex("wse-local|\(WSEKeychain.installationID)")
+        self.accountScope = loaded.syncStatus.state.isPairedState ? fallbackScope : fallbackScope
+        self.pairing = WSEPairingManager(store: store, accountScope: fallbackScope)
+        self.authoritativeSnapshot = store.load(WSESongLibrarySnapshot.self, from: store.libraryURL)
+        self.pairing.onPaired = { [weak self] credential, approval, grantID, device in
+            self?.completePairing(credential: credential, approval: approval, grantID: grantID, localDevice: device)
+        }
+    }
+
+    // MARK: Derived
+
+    var isPaired: Bool { pairing.isPaired }
+    var syncState: WSESyncState { state.syncStatus.state }
+    var watchState: WSEDeviceState? { state.watchState }
+    var pairedWatch: WSEDeviceIdentity? { pairing.pairedWatch }
+    var libraryRevision: Int64 { authoritativeSnapshot?.revision ?? state.syncStatus.libraryRevision }
+    var watchRevision: Int64 { state.watchState?.watchRevision ?? state.syncStatus.watchRevision }
+    var importedSongCount: Int { state.watchState?.importedSongCount ?? 0 }
+    var importedPlaylistCount: Int { state.watchState?.importedPlaylistCount ?? 0 }
+    var pendingChangeCount: Int { state.journal.latestRevision > (state.watchState?.watchRevision ?? 0) ? Int(max(0, state.journal.latestRevision - (state.watchState?.watchRevision ?? 0))) : 0 }
+    var transferProgress: WSETransferProgress { state.queue.progress() }
+    var transferFraction: Double? { transferProgress.fraction }
+    var lastSyncAt: Date? { state.syncStatus.lastSyncAt }
+    var songCount: Int { authoritativeSnapshot?.songs.count ?? 0 }
+    var playlistCount: Int { authoritativeSnapshot?.playlists.count ?? 0 }
+    var artworkCacheBytes: Int64 { artwork.totalBytes }
+    var downloadedAudioTasks: [WSETransferTask] {
+        state.queue.tasks.filter { $0.kind == .audio }.sorted { $0.createdAt > $1.createdAt }
+    }
+    var detailMessage: String {
+        if let lastError { return lastError }
+        if let error = state.syncStatus.lastError { return error }
+        if let error = pairing.errorMessage { return error }
+        return state.syncStatus.state.title
+    }
+
+    // MARK: Startup
+
+    /// Starts the engine. Cheap: session activation, persisted state restore
+    /// and re-issuing queued transfers. All heavy work runs on demand.
+    func start(library: Library) {
+        if self.library !== library {
+            self.library = library
+            subscribeLibraryChanges(library)
+        }
+        guard !started else {
+            reconcileOutstandingOnLaunch()
+            return
+        }
+        started = true
+        store.prepare()
+        session.configureIncomingDirectory(store.inboxURL)
+        session.setHandlers(
+            wse: { [weak self] envelope in self?.handleWSE(envelope) },
+            lcw: { [weak self] envelope in self?.handleLegacyLCW(envelope) },
+            incomingFile: { [weak self] url in self?.handleIncomingFile(url) }
+        )
+        session.activateIfNeeded()
+        execution.start()
+        execution.onCheckpointBeforeBackground = { [weak self] in self?.persist() }
+        execution.onBackgroundTransition = { [weak self] in self?.handleBackgroundTransition() }
+        execution.onInactiveTransition = { [weak self] in self?.persist() }
+        execution.onForegroundOpportunity = { [weak self] in self?.handleForegroundOpportunity() }
+        fileObserver = NotificationCenter.default.addObserver(forName: .wseFileTransferFailed, object: nil, queue: .main) { [weak self] note in
+            let transferID = note.userInfo?["transferID"] as? String ?? ""
+            let message = note.userInfo?["error"] as? String ?? "Transfer failed."
+            Task { @MainActor in self?.handleTransferFailure(transferID: transferID, message: message) }
+        }
+        pairing.migrateLegacyIfNeeded(accountID: accountID)
+        refreshKnownDevices()
+        updateCountsIfNeeded()
+        reconcileOutstandingOnLaunch()
+        if pairing.isPaired {
+            sendHello()
+            if state.queue.pendingCount > 0 || authoritativeSnapshot != nil {
+                pumpQueue()
+            }
+        }
+    }
+
+    /// Called by the Listenify Connect screen with the signed-in account.
+    func setAccountID(_ id: String?) {
+        accountID = id
+        let bridge = LCWAccountBridge.shared
+        let scope = bridge.accountScope(accountID: id)
+            ?? WSESecurity.sha256Hex("wse-local|\(WSEKeychain.installationID)")
+        accountScope = scope
+        pairing.setAccountScope(scope)
+        pairing.migrateLegacyIfNeeded(accountID: id)
+        refreshKnownDevices()
+    }
+
+    private func refreshKnownDevices() {
+        knownDeviceIDs = [WSEKeychain.installationID]
+        if let peer = pairing.credential?.peerDeviceID { knownDeviceIDs.insert(peer) }
+    }
+
+    private func updateCountsIfNeeded() {
+        if authoritativeSnapshot == nil, let library {
+            let seed = WSELibraryBridge.snapshot(from: library, revision: 0)
+            state.syncStatus.libraryRevision = max(state.syncStatus.libraryRevision, seed.revision)
+        }
+    }
+
+    private func subscribeLibraryChanges(_ library: Library) {
+        cancellables.removeAll()
+        library.objectWillChange
+            .sink { [weak self] _ in
+                Task { @MainActor in self?.scheduleLibraryChangeCheck() }
+            }
+            .store(in: &cancellables)
+    }
+
+    private func scheduleLibraryChangeCheck() {
+        guard pairing.isPaired else { return }
+        debounceTask?.cancel()
+        debounceTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled else { return }
+            await MainActor.run { self?.handleLibraryChanged() }
+        }
+    }
+
+    // MARK: Persistence
+
+    private func persist() {
+        store.save(state, to: store.stateURL)
+    }
+
+    private func updateState(_ event: WSESyncEvent, fallback: WSESyncState? = nil) {
+        if state.syncStatus.apply(event) {
+            state.syncStatus.updatedAt = Date()
+        } else if let fallback {
+            state.syncStatus.state = fallback
+            state.syncStatus.updatedAt = Date()
+        }
+        log("state", state.syncStatus.state.rawValue)
+        persist()
+    }
+
+    private func log(_ category: String, _ name: String, number: Double? = nil, text: String? = nil) {
+        state.eventLog.log(category, name, number: number, text: text)
+    }
+
+    private func fail(_ error: Error, stage: String) {
+        let message = error.localizedDescription
+        lastError = message
+        state.syncStatus.lastError = message
+        log("error", stage, text: String(message.prefix(40)))
+        logger.error("\(stage, privacy: .public): \(message, privacy: .public)")
+    }
+
+    private func clearError() {
+        lastError = nil
+        state.syncStatus.lastError = nil
+    }
+
+    // MARK: App lifecycle / execution
+
+    private func handleBackgroundTransition() {
+        lastBackgroundAt = Date()
+        persist()
+        execution.releaseAllForegroundSync()
+        log("lifecycle", "background")
+    }
+
+    private func handleForegroundOpportunity() {
+        log("lifecycle", "foreground")
+        guard pairing.isPaired else { return }
+        reconcileOutstandingOnLaunch()
+        if state.queue.pendingCount > 0 {
+            pumpQueue()
+        }
+        scheduleRetriesForPendingTasks()
+        refreshHealthReport()
+    }
+
+    private func reconcileOutstandingOnLaunch() {
+        let outstanding = session.outstandingTransferIDs
+        for task in state.queue.tasks where task.state == .transferring && !outstanding.contains(task.transferID) {
+            // The system no longer holds the transfer and no receipt arrived.
+            // Mark pending again so it is retried with backoff rather than lost.
+            state.queue.update(transferID: task.transferID) { item in
+                item.state = .pending
+                item.attempts += 1
+                item.failure = "Transfer interrupted"
+                item.nextAttemptAt = Date().addingTimeInterval(2)
+            }
+        }
+        for task in state.queue.tasks where outstanding.contains(task.transferID) && (task.state == .pending || task.state == .queued) {
+            state.queue.update(transferID: task.transferID) { $0.state = .transferring }
+        }
+        persist()
+    }
+
+    // MARK: Pairing
+
+    @discardableResult
+    func generatePairingCode() -> String {
+        clearError()
+        updateState(.beginPairing, fallback: .awaitingPairing)
+        let code = pairing.generateCode()
+        refreshHealthReport()
+        return code
+    }
+
+    func cancelPairing() {
+        pairing.cancelSetup()
+        if !pairing.isPaired {
+            state.syncStatus.state = .unpaired
+            state.syncStatus.updatedAt = Date()
+            persist()
+        }
+        refreshHealthReport()
+    }
+
+    private func completePairing(credential: WSEPairingCredential, approval: WSEPairingApproval, grantID: String, localDevice: WSEDeviceIdentity) {
+        refreshKnownDevices()
+        let peerID = credential.peerDeviceID
+        do {
+            let approvalEnvelope = try WSEEnvelope(
+                type: .pairingApproved,
+                originDeviceID: localDevice.installationID,
+                destinationDeviceID: peerID,
+                accountScope: approval.accountScope,
+                requiresAcknowledgement: true,
+                body: approval
+            )
+            try session.sendUserInfo(approvalEnvelope)
+        } catch {
+            fail(error, stage: "send pairing approval")
+        }
+        sendAuthorizationGrant(watchInstallationID: peerID, grantID: grantID)
+        sendSettings()
+        clearError()
+        updateState(.pairingApproved, fallback: .paired)
+        state.syncStatus.lastError = nil
+        persist()
+        syncAuthoritativeFromLibrary(send: false)
+        startBootstrap(reason: "pairing")
+    }
+
+    /// Sends the legacy LCW authorization grant the watch authorization manager
+    /// expects (short-lived, account-scoped, hashed account reference).
+    private func sendAuthorizationGrant(watchInstallationID: String, grantID: String) {
+        let bridge = LCWAccountBridge.shared
+        let issuedAt = Date()
+        let grant: LCWAuthorizationGrant
+        if let minted = try? bridge.makeGrant(accountID: accountID, watchInstallationID: watchInstallationID) {
+            grant = LCWAuthorizationGrant(
+                id: minted.id,
+                watchInstallationID: minted.watchInstallationID,
+                accountScope: minted.accountScope,
+                scopes: minted.scopes,
+                issuedAt: minted.issuedAt,
+                expiresAt: minted.expiresAt
+            )
+        } else {
+            grant = LCWAuthorizationGrant(
+                id: grantID,
+                watchInstallationID: watchInstallationID,
+                accountScope: accountScope,
+                scopes: ["watch.library.read", "watch.playback.control", "watch.lyrics.read", "watch.transfer.receive"],
+                issuedAt: issuedAt,
+                expiresAt: issuedAt.addingTimeInterval(30 * 24 * 60 * 60)
+            )
+        }
+        guard let envelope = try? LCWEnvelope(
+            type: .authorizationGrant,
+            originInstallationID: WSEKeychain.installationID,
+            destinationInstallationID: watchInstallationID,
+            accountScope: grant.accountScope,
+            requiresAcknowledgement: true,
+            body: grant
+        ) else { return }
+        if let dictionary = try? LCWCodec.dictionary(for: envelope) {
+            try? session.sendRawUserInfo(dictionary)
+        }
+    }
+
+    func unpair() {
+        let previous = pairing.revoke()
+        if let previous {
+            let removal = WSEDeviceRemovalBody(installationID: previous.peerDeviceID, removeLocalData: true, revokedGrantID: previous.grantID)
+            if let envelope = try? WSEEnvelope(
+                type: .deviceRemoval,
+                originDeviceID: WSEKeychain.installationID,
+                destinationDeviceID: previous.peerDeviceID,
+                accountScope: previous.accountScope,
+                requiresAcknowledgement: true,
+                body: removal
+            ) {
+                try? session.sendUserInfo(envelope)
+            }
+            if let legacy = try? LCWEnvelope(
+                type: .deviceRemoval,
+                originInstallationID: WSEKeychain.installationID,
+                destinationInstallationID: previous.peerDeviceID,
+                accountScope: previous.accountScope,
+                requiresAcknowledgement: true,
+                body: LCWDeviceRemovalBody(installationID: previous.peerDeviceID, removeLocalData: true, revokedGrantID: previous.grantID)
+            ), let dictionary = try? LCWCodec.dictionary(for: legacy) {
+                try? session.sendRawUserInfo(dictionary)
+            }
+            if let revocation = try? LCWEnvelope(
+                type: .deviceRevocation,
+                originInstallationID: WSEKeychain.installationID,
+                destinationInstallationID: previous.peerDeviceID,
+                accountScope: previous.accountScope,
+                requiresAcknowledgement: true,
+                body: LCWDeviceRemovalBody(installationID: previous.peerDeviceID, removeLocalData: true, revokedGrantID: previous.grantID)
+            ), let dictionary = try? LCWCodec.dictionary(for: revocation) {
+                try? session.sendRawUserInfo(dictionary)
+            }
+        }
+        for task in state.queue.tasks where task.state != .complete {
+            state.queue.cancel(transferID: task.transferID)
+        }
+        state.queue.removeCompleted(olderThan: Date().addingTimeInterval(60))
+        state.watchState = nil
+        state.journal = WSEChangeJournal()
+        state.syncStatus = WSESyncStatusRecord(state: .unpaired)
+        state.preferences = LCWSyncPreferences()
+        activeSnapshotID = nil
+        execution.releaseAllForegroundSync()
+        clearError()
+        persist()
+        refreshHealthReport()
+        log("pairing", "revoked")
+    }
+
+    // MARK: Library snapshot (authoritative)
+
+    /// Rebuilds the authoritative snapshot from the real library. If content
+    /// changed it bumps the revision, appends changes to the journal and sends
+    /// a delta to the watch.
+    @discardableResult
+    private func syncAuthoritativeFromLibrary(send: Bool = true) -> WSESongLibrarySnapshot? {
+        guard let library else { return authoritativeSnapshot }
+        let placeholderRevision = max(authoritativeSnapshot?.revision ?? 0, state.journal.latestRevision)
+        let fresh = WSELibraryBridge.snapshot(from: library, revision: placeholderRevision)
+        guard var current = authoritativeSnapshot else {
+            var seeded = fresh
+            let baseRevision = max(1, state.journal.latestRevision)
+            seeded.revision = baseRevision
+            authoritativeSnapshot = seeded
+            state.syncStatus.libraryRevision = baseRevision
+            store.save(seeded, to: store.libraryURL)
+            persist()
+            return seeded
+        }
+        var comparableCurrent = current
+        comparableCurrent.revision = fresh.revision
+        comparableCurrent.generatedAt = fresh.generatedAt
+        if comparableCurrent == fresh {
+            return current
+        }
+        let baseRevision = max(current.revision, state.journal.latestRevision)
+        let nextRevision = baseRevision + 1
+        let changes = WSEDeltaEngine.diff(
+            from: current,
+            to: fresh,
+            sourceDeviceID: WSEKeychain.installationID,
+            accountScope: accountScope,
+            baseRevision: baseRevision,
+            logicalClock: state.logicalClock
+        )
+        guard !changes.isEmpty else {
+            current.generatedAt = fresh.generatedAt
+            authoritativeSnapshot = current
+            return current
+        }
+        state.logicalClock += 1
+        var revisioned: [WSEChangeRecord] = []
+        for var change in changes {
+            change.revision = nextRevision
+            change.logicalClock = state.logicalClock
+            revisioned.append(change)
+        }
+        var updated = fresh
+        updated.revision = nextRevision
+        current = updated
+        authoritativeSnapshot = current
+        state.journal.append(contentsOf: revisioned)
+        state.syncStatus.libraryRevision = nextRevision
+        store.save(current, to: store.libraryURL)
+        persist()
+        log("library", "diff", number: Double(revisioned.count))
+        if send, pairing.isPaired {
+            sendDelta(WSELibraryDelta(baseRevision: baseRevision, targetRevision: nextRevision, changes: revisioned))
+            if state.syncStatus.state == .synchronized || state.syncStatus.state == .paired {
+                updateState(.changesApplied, fallback: .synchronized)
+            }
+        }
+        return current
+    }
+
+    private func handleLibraryChanged() {
+        guard pairing.isPaired, !suppressingLibraryChanges, authoritativeSnapshot != nil else { return }
+        let previousRevision = state.syncStatus.libraryRevision
+        guard let snapshot = syncAuthoritativeFromLibrary(send: true) else { return }
+        if snapshot.revision > previousRevision {
+            // A delta is now in flight; the watch confirms via deltaAck/stateReport.
+            if state.syncStatus.state == .synchronized || state.syncStatus.state == .paired {
+                updateState(.changesApplied, fallback: .synchronized)
+            }
+        }
+        refreshHealthReport()
+    }
+
+    // MARK: Bootstrap
+
+    func rebuildWatchLibrary() {
+        guard pairing.isPaired, library != nil else { return }
+        _ = syncAuthoritativeFromLibrary(send: false)
+        startBootstrap(reason: "rebuild")
+    }
+
+    private func startBootstrap(reason: String) {
+        guard let credential = pairing.credential, let snapshot = authoritativeSnapshot ?? syncAuthoritativeFromLibrary(send: false) else { return }
+        let snapshotID = UUID().uuidString
+        activeSnapshotID = snapshotID
+        updateState(.bootstrapStarted, fallback: .preparingSnapshot)
+        log("bootstrap", "started")
+        execution.retainForegroundSync(id: "bootstrap-\(snapshotID)")
+        let store = self.store
+        let sourceDevice = WSEKeychain.installationID
+        let destinationDevice = credential.peerDeviceID
+        let scope = accountScope
+        let started = Date()
+        let capabilities = WSELocalDevice.capabilities()
+        let capabilityTags = [
+            "protocol:\(capabilities.protocolVersion)",
+            "schema:\(capabilities.schemaVersion)",
+            "compression:\(WSECompressionAlgorithm.lzfse.rawValue)",
+        ]
+
+        Task.detached(priority: .userInitiated) { [weak self] in
+            var prepared: Result<WSEPreparedSnapshot, Error>
+            do {
+                let bundle = try WSESnapshotBuilder.build(
+                    snapshot: snapshot,
+                    accountScope: scope,
+                    sourceDeviceID: sourceDevice,
+                    destinationDeviceID: destinationDevice,
+                    compression: .lzfse,
+                    segmentBytes: WSEConstants.snapshotSegmentBytes,
+                    snapshotID: snapshotID,
+                    capabilities: capabilityTags
+                )
+                let directory = store.snapshotDirectory(snapshotID: snapshotID)
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                var files: [URL] = []
+                for segment in bundle.segments {
+                    let url = store.segmentURL(snapshotID: snapshotID, index: segment.index)
+                    try segment.data.write(to: url, options: .atomic)
+                    files.append(url)
+                }
+                prepared = .success(WSEPreparedSnapshot(
+                    prototype: bundle.manifest,
+                    segments: bundle.segments.map(\.manifest),
+                    files: files,
+                    compressedBytes: Int64(bundle.compressedData.count)
+                ))
+            } catch {
+                prepared = .failure(error)
+            }
+            let elapsed = Date().timeIntervalSince(started)
+            await MainActor.run {
+                self?.finishPreparingSnapshot(prepared, snapshotID: snapshotID, elapsed: elapsed, reason: reason)
+            }
+        }
+    }
+
+    private func finishPreparingSnapshot(_ result: Result<WSEPreparedSnapshot, Error>, snapshotID: String, elapsed: TimeInterval, reason: String) {
+        guard activeSnapshotID == snapshotID, let credential = pairing.credential else {
+            store.removeSnapshotFiles(snapshotID: snapshotID)
+            execution.releaseForegroundSync(id: "bootstrap-\(snapshotID)")
+            return
+        }
+        switch result {
+        case .failure(let error):
+            fail(error, stage: "snapshot build")
+            updateState(.failure, fallback: .failed)
+            execution.releaseForegroundSync(id: "bootstrap-\(snapshotID)")
+            refreshHealthReport()
+        case .success(let prepared):
+            performance.record(stage: "snapshotBuild", start: Date().addingTimeInterval(-elapsed), bytes: prepared.compressedBytes)
+            updateState(.snapshotPrepared, fallback: .compressingSnapshot)
+            updateState(.snapshotCompressed, fallback: .queuedForTransfer)
+            state.snapshotCompressedBytes = prepared.compressedBytes
+            state.syncStatus.lastSnapshotID = snapshotID
+            state.syncStatus.libraryRevision = authoritativeSnapshot?.revision ?? prepared.prototype.baseRevision
+            if state.journal.latestRevision == 0 {
+                state.journal.reset(revision: prepared.prototype.baseRevision)
+            }
+            // Cancel old snapshot work and forget its files.
+            for task in state.queue.tasks where (task.kind == .snapshot || task.kind == .snapshotSegment) && task.snapshotID != snapshotID {
+                if task.state != .complete && task.state != .cancelled {
+                    state.queue.cancel(transferID: task.transferID)
+                }
+                if let oldID = task.snapshotID { store.removeSnapshotFiles(snapshotID: oldID) }
+            }
+            // Enqueue snapshot tasks (deduplicated by queue).
+            let baseRevision = prepared.prototype.baseRevision
+            for (index, manifest) in prepared.segments.enumerated() {
+                guard index < prepared.files.count else { continue }
+                let data = (try? WSECodec.encode(manifest)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                let kind: WSETransferKind = prepared.segments.count == 1 ? .snapshot : .snapshotSegment
+                let task = WSETransferTask(
+                    transactionID: snapshotID,
+                    snapshotID: snapshotID,
+                    kind: kind,
+                    destinationDeviceID: credential.peerDeviceID,
+                    baseRevision: baseRevision,
+                    targetRevision: baseRevision,
+                    ackState: .pending,
+                    sizeBytes: manifest.segmentLength,
+                    checksum: manifest.segmentChecksum,
+                    itemID: "\(index)",
+                    metadata: ["manifest": data]
+                )
+                var stored = task
+                stored.sourceFilePath = prepared.files[index].path
+                state.queue.enqueue(stored)
+            }
+            persist()
+            if faults.corruptNextSnapshot {
+                faults.corruptNextSnapshot = false
+                log("debug", "corruptNextSnapshot")
+            }
+            // Tell the watch what is coming, then queue the files.
+            if let manifestEnvelope = try? WSEEnvelope(
+                type: .snapshotManifest,
+                originDeviceID: WSEKeychain.installationID,
+                destinationDeviceID: credential.peerDeviceID,
+                accountScope: credential.accountScope,
+                requiresAcknowledgement: true,
+                body: prepared.prototype
+            ) {
+                sendDurable(manifestEnvelope)
+            }
+            updateState(.transferStarted, fallback: .transferringSnapshot)
+            pumpQueue()
+            if state.queue.awaitingAcknowledgmentCount > 0 || state.queue.tasks.contains(where: { $0.snapshotID == snapshotID && ($0.state == .transferring || $0.state == .queued) }) {
+                updateState(.transferCompleted, fallback: .awaitingAcknowledgment)
+            }
+            log("bootstrap", "queued", number: Double(prepared.segments.count))
+            refreshHealthReport()
+        }
+    }
+
+    private func handleSnapshotReceipt(_ receipt: WSETransferReceipt, snapshotID: String?) {
+        guard let snapshotID = receipt.snapshotID ?? snapshotID else { return }
+        let tasks = state.queue.tasks.filter { $0.snapshotID == snapshotID && $0.kind != .audio }
+        if receipt.state == .complete {
+            if faults.dropNextAcknowledgment {
+                faults.dropNextAcknowledgment = false
+                log("debug", "droppedAck", text: "snapshot")
+                return
+            }
+            let importedRevision = receipt.importedRevision ?? authoritativeSnapshot?.revision ?? state.syncStatus.libraryRevision
+            for task in tasks {
+                state.queue.acknowledge(transferID: task.transferID, receipt: WSETransferReceipt(
+                    transferID: task.transferID,
+                    snapshotID: snapshotID,
+                    kind: task.kind,
+                    state: .complete,
+                    bytes: receipt.bytes,
+                    checksum: receipt.checksum,
+                    importedRevision: importedRevision,
+                    importedSongCount: receipt.importedSongCount,
+                    importedPlaylistCount: receipt.importedPlaylistCount
+                ))
+            }
+            state.syncStatus.lastSnapshotID = snapshotID
+            state.syncStatus.lastSyncAt = Date()
+            state.syncStatus.lastError = nil
+            state.watchState = WSEDeviceState(
+                installationID: pairing.credential?.peerDeviceID ?? state.watchState?.installationID ?? "",
+                libraryRevision: authoritativeSnapshot?.revision ?? importedRevision,
+                watchRevision: importedRevision,
+                syncState: .synchronized,
+                pendingMutationCount: state.watchState?.pendingMutationCount ?? 0,
+                importedSongCount: receipt.importedSongCount ?? state.watchState?.importedSongCount ?? 0,
+                importedPlaylistCount: receipt.importedPlaylistCount ?? state.watchState?.importedPlaylistCount ?? 0,
+                availableStorageBytes: state.watchState?.availableStorageBytes ?? 0,
+                lastSyncAt: Date()
+            )
+            state.syncStatus.watchRevision = importedRevision
+            // The journal keeps anything produced after this snapshot.
+            trimJournal(keepingAfter: importedRevision)
+            store.removeSnapshotFiles(snapshotID: snapshotID)
+            clearError()
+            updateState(.acknowledged, fallback: .applyingPendingChanges)
+            log("bootstrap", "acknowledged", number: Double(importedRevision))
+            enqueueOfflineAudioIfNeeded()
+            let delta = pendingDelta(since: importedRevision)
+            if let delta {
+                sendDelta(delta)
+                updateState(.changesApplied, fallback: .applyingPendingChanges)
+            } else {
+                updateState(.changesApplied, fallback: .synchronized)
+                execution.releaseForegroundSync(id: "bootstrap-\(snapshotID)")
+            }
+            persist()
+            pumpQueue()
+            refreshHealthReport()
+        } else {
+            let reason = receipt.error ?? "The Apple Watch could not import the library."
+            fail(WSEError.transferFailed(reason), stage: "snapshot import")
+            for task in tasks {
+                state.queue.markFailed(transferID: task.transferID, reason: reason)
+                scheduleRetry(for: task.transferID)
+            }
+            updateState(.failure, fallback: .failed)
+            execution.releaseForegroundSync(id: "bootstrap-\(snapshotID)")
+            persist()
+            refreshHealthReport()
+        }
+    }
+
+    private func trimJournal(keepingAfter revision: Int64) {
+        if state.journal.latestRevision <= revision {
+            state.journal.reset(revision: revision)
+            return
+        }
+        state.journal.records = state.journal.records.filter { $0.revision > revision }
+        state.journal.latestRevision = max(state.journal.latestRevision, state.journal.records.last?.revision ?? revision)
+        state.journal.oldestRevision = revision + (state.journal.records.isEmpty ? 0 : 1)
+    }
+
+    // MARK: Incremental sync
+
+    private func pendingDelta(since revision: Int64) -> WSELibraryDelta? {
+        guard let snapshot = authoritativeSnapshot else { return nil }
+        guard let changes = state.journal.changes(since: revision), !changes.isEmpty else { return nil }
+        let target = max(snapshot.revision, changes.compactMap { $0.revision }.max() ?? snapshot.revision)
+        return WSELibraryDelta(baseRevision: revision, targetRevision: target, changes: changes)
+    }
+
+    private func sendDelta(_ delta: WSELibraryDelta) {
+        guard let credential = pairing.credential else { return }
+        var outgoing = delta
+        if faults.outdatedNextRevision {
+            faults.outdatedNextRevision = false
+            outgoing.baseRevision = max(0, delta.baseRevision - 1)
+            log("debug", "outdatedRevision")
+        }
+        guard let envelope = try? WSEEnvelope(
+            type: .deltaBatch,
+            originDeviceID: WSEKeychain.installationID,
+            destinationDeviceID: credential.peerDeviceID,
+            accountScope: credential.accountScope,
+            requiresAcknowledgement: true,
+            body: outgoing
+        ) else { return }
+        sendDurable(envelope)
+        log("sync", "deltaSent", number: Double(outgoing.changes.count))
+    }
+
+    /// Reconciles the watch's reported revision with the authoritative state.
+    private func reconcileFromWatch() {
+        guard pairing.isPaired, let snapshot = authoritativeSnapshot else { return }
+        guard let watch = state.watchState else {
+            sendHello()
+            return
+        }
+        let watchRevision = watch.watchRevision
+        if watchRevision == snapshot.revision {
+            if state.syncStatus.state != .synchronized {
+                updateState(.changesApplied, fallback: .synchronized)
+            }
+            state.syncStatus.lastSyncAt = state.syncStatus.lastSyncAt ?? Date()
+            persist()
+            return
+        }
+        if watchRevision < snapshot.revision, let changes = state.journal.changes(since: watchRevision), !changes.isEmpty {
+            let target = max(snapshot.revision, changes.compactMap { $0.revision }.max() ?? snapshot.revision)
+            sendDelta(WSELibraryDelta(baseRevision: watchRevision, targetRevision: target, changes: changes))
+            updateState(.changesApplied, fallback: .applyingPendingChanges)
+        } else {
+            // Journal cannot serve this range (or the watch is ahead): a
+            // replacement snapshot fixes it without re-pairing.
+            log("sync", "replacementSnapshot", text: String(watchRevision))
+            startBootstrap(reason: "reconcile")
+        }
+    }
+
+    /// "Sync Now": reconciles pending changes instead of resending everything.
+    func syncNow() {
+        guard pairing.isPaired else { return }
+        clearError()
+        for task in state.queue.tasks where task.state == .failed {
+            state.queue.retry(transferID: task.transferID)
+        }
+        persist()
+        sendHello()
+        if authoritativeSnapshot == nil {
+            _ = syncAuthoritativeFromLibrary(send: false)
+        }
+        if let snapshot = authoritativeSnapshot {
+            if let watchRevision = state.watchState?.watchRevision {
+                if watchRevision == snapshot.revision {
+                    updateState(.changesApplied, fallback: .synchronized)
+                } else {
+                    reconcileFromWatch()
+                }
+            } else {
+                // Ask the watch for its state; it answers with stateReport.
+                updateState(.connectionRestored, fallback: .applyingPendingChanges)
+            }
+        } else {
+            rebuildWatchLibrary()
+        }
+        pumpQueue()
+        refreshHealthReport()
+    }
+
+    // MARK: Queue and transfers
+
+    private func sendDurable(_ envelope: WSEEnvelope) {
+        do {
+            try session.sendUserInfo(envelope)
+        } catch {
+            fail(error, stage: "send \(envelope.type.rawValue)")
+        }
+    }
+
+    private func sendHello() {
+        guard let credential = pairing.credential else { return }
+        let body = WSEHelloBody(device: WSELocalDevice.identity(role: .iPhone), capabilities: WSELocalDevice.capabilities())
+        guard let envelope = try? WSEEnvelope(
+            type: .hello,
+            originDeviceID: WSEKeychain.installationID,
+            destinationDeviceID: credential.peerDeviceID,
+            accountScope: credential.accountScope,
+            body: body
+        ) else { return }
+        if session.canInteract {
+            Task {
+                do {
+                    try await session.sendInteractive(envelope, timeout: 5)
+                } catch {
+                    self.sendDurable(envelope)
+                }
+            }
+        } else {
+            sendDurable(envelope)
+        }
+    }
+
+    private func sendSettings() {
+        guard let credential = pairing.credential else { return }
+        let update = LCWSettingsUpdate(preferences: state.preferences, playbackMode: state.preferences.playbackMode, updatedAt: Date())
+        guard let envelope = try? WSEEnvelope(
+            type: .settingsUpdate,
+            originDeviceID: WSEKeychain.installationID,
+            destinationDeviceID: credential.peerDeviceID,
+            accountScope: credential.accountScope,
+            requiresAcknowledgement: true,
+            body: update
+        ) else { return }
+        sendDurable(envelope)
+    }
+
+    /// Sends ready tasks in priority order. Snapshots always go first; audio
+    /// and artwork wait while a snapshot is pending and respect power/thermal.
+    private func pumpQueue() {
+        guard pairing.isPaired, let credential = pairing.credential else { return }
+        guard session.activation == .active else { return }
+        let snapshotKinds: Set<WSETransferKind> = [.snapshot, .snapshotSegment]
+        let snapshotWaiting = state.queue.tasks.contains { snapshotKinds.contains($0.kind) && ($0.state == .pending || $0.state == .queued || $0.state == .transferring || $0.state == .awaitingAck) }
+        let ready = state.queue.readyTasks()
+        var audioInFlight = state.queue.tasks.filter { $0.kind == .audio && ($0.state == .transferring || $0.state == .awaitingAck) }.count
+        var artworkInFlight = state.queue.tasks.filter { $0.kind == .artwork && ($0.state == .transferring || $0.state == .awaitingAck) }.count
+
+        for task in ready {
+            if task.metadata["computing"] == "1" { continue }
+            switch task.kind {
+            case .snapshot, .snapshotSegment:
+                sendSnapshotTask(task, credential: credential)
+            case .audio:
+                guard !snapshotWaiting else { continue }
+                guard execution.allowsAudioTransfersNow else { continue }
+                guard audioInFlight < 1 else { continue }
+                guard let path = task.sourceFilePath else {
+                    markTaskFailed(task, reason: "Audio file is missing.")
+                    continue
+                }
+                guard FileManager.default.fileExists(atPath: path) else {
+                    markTaskFailed(task, reason: "Audio file is missing.")
+                    continue
+                }
+                if let checksum = task.metadata["checksum"], !checksum.isEmpty {
+                    sendAudioTask(task, url: URL(fileURLWithPath: path), checksum: checksum, credential: credential)
+                    audioInFlight += 1
+                } else {
+                    computeChecksumThenSend(task: task, url: URL(fileURLWithPath: path))
+                }
+            case .artwork, .lyrics:
+                guard !snapshotWaiting, execution.allowsArtworkTransfersNow else { continue }
+                guard artworkInFlight < 2 else { continue }
+                guard let path = task.sourceFilePath, FileManager.default.fileExists(atPath: path) else {
+                    markTaskFailed(task, reason: "Artwork file is missing.")
+                    continue
+                }
+                let metadata: [String: Any] = [
+                    WSEConstants.fileKindKey: task.kind.rawValue,
+                    WSEConstants.transferIDKey: task.transferID,
+                    "wse.itemID": task.itemID ?? "",
+                    "wse.size": task.sizeBytes,
+                ]
+                state.queue.markTransferring(transferID: task.transferID)
+                _ = session.transferFile(at: URL(fileURLWithPath: path), metadata: metadata)
+                artworkInFlight += 1
+            }
+        }
+        persist()
+    }
+
+    private func sendSnapshotTask(_ task: WSETransferTask, credential: WSEPairingCredential) {
+        guard let path = task.sourceFilePath, FileManager.default.fileExists(atPath: path) else {
+            markTaskFailed(task, reason: "Snapshot file is missing.")
+            return
+        }
+        let manifestString = task.metadata["manifest"] ?? ""
+        let manifestData = Data(manifestString.utf8)
+        var sourceURL = URL(fileURLWithPath: path)
+        if faults.corruptNextSnapshot {
+            // Debug-only fault injection: send a damaged copy with the original
+            // manifest so the watch rejects it and the queue retries.
+            faults.corruptNextSnapshot = false
+            if var data = try? Data(contentsOf: sourceURL), !data.isEmpty {
+                data[data.startIndex] ^= 0xFF
+                let corruptURL = store.snapshotDirectory(snapshotID: task.snapshotID ?? "debug").appendingPathComponent("corrupt-\(task.itemID ?? UUID().uuidString).bin")
+                try? data.write(to: corruptURL, options: .atomic)
+                sourceURL = corruptURL
+            }
+        }
+        let metadata: [String: Any] = [
+            WSEConstants.fileKindKey: task.kind.rawValue,
+            WSEConstants.transferIDKey: task.transferID,
+            WSEConstants.snapshotIDKey: task.snapshotID ?? "",
+            WSEConstants.segmentIndexKey: Int(task.itemID ?? "0") ?? 0,
+            WSEConstants.segmentCountKey: Int(task.metadata["segmentCount"] ?? "") ?? countOfSegments(snapshotID: task.snapshotID),
+            "wse.checksum": task.checksum ?? "",
+            "wse.manifest": manifestData,
+        ]
+        state.queue.markTransferring(transferID: task.transferID)
+        let queued = session.transferFile(at: sourceURL, metadata: metadata)
+        if queued {
+            log("transfer", "snapshotFileQueued")
+        }
+    }
+
+    private func countOfSegments(snapshotID: String?) -> Int {
+        guard let snapshotID else { return 1 }
+        return max(1, state.queue.tasks.filter { $0.snapshotID == snapshotID && ($0.kind == .snapshot || $0.kind == .snapshotSegment) }.count)
+    }
+
+    private func computeChecksumThenSend(task: WSETransferTask, url: URL) {
+        guard inFlightChecksums.insert(task.transferID).inserted else { return }
+        state.queue.update(transferID: task.transferID) { $0.metadata["computing"] = "1" }
+        Task.detached(priority: .utility) { [weak self] in
+            let checksum = try? WSESecurity.sha256Hex(ofFileAt: url)
+            await MainActor.run {
+                self?.inFlightChecksums.remove(task.transferID)
+                guard let self else { return }
+                guard let checksum else {
+                    self.state.queue.update(transferID: task.transferID) { $0.metadata.removeValue(forKey: "computing") }
+                    self.markTaskFailed(task, reason: "Could not read the audio file.")
+                    return
+                }
+                self.state.queue.update(transferID: task.transferID) { item in
+                    item.metadata.removeValue(forKey: "computing")
+                    item.metadata["checksum"] = checksum
+                }
+                self.persist()
+                self.pumpQueue()
+            }
+        }
+    }
+
+    private func sendAudioTask(_ task: WSETransferTask, url: URL, checksum: String, credential: WSEPairingCredential) {
+        let itemID = task.itemID ?? ""
+        let title = task.metadata["title"]
+        let artist = task.metadata["artist"]
+        if let offer = try? WSEEnvelope(
+            type: .fileOffer,
+            originDeviceID: WSEKeychain.installationID,
+            destinationDeviceID: credential.peerDeviceID,
+            accountScope: credential.accountScope,
+            requiresAcknowledgement: true,
+            body: WSEFileOffer(transferID: task.transferID, kind: .audio, itemID: itemID, byteSize: task.sizeBytes, checksum: checksum, title: title, artist: artist)
+        ) {
+            sendDurable(offer)
+        }
+        let metadata: [String: Any] = [
+            WSEConstants.fileKindKey: WSETransferKind.audio.rawValue,
+            WSEConstants.transferIDKey: task.transferID,
+            "wse.itemID": itemID,
+            "wse.checksum": checksum,
+            "wse.size": task.sizeBytes,
+        ]
+        state.queue.markTransferring(transferID: task.transferID)
+        _ = session.transferFile(at: url, metadata: metadata)
+        log("transfer", "audioQueued")
+    }
+
+    private func markTaskFailed(_ task: WSETransferTask, reason: String) {
+        let retry = state.queue.markFailed(transferID: task.transferID, reason: reason)
+        persist()
+        if retry { scheduleRetry(for: task.transferID) }
+    }
+
+    private func handleTransferFailure(transferID: String, message: String) {
+        guard let task = state.queue.task(transferID: transferID) else { return }
+        if task.state == .complete || task.state == .cancelled { return }
+        if task.kind == .snapshot || task.kind == .snapshotSegment {
+            fail(WSEError.transferFailed(message), stage: "file transfer")
+            updateState(.failure, fallback: .failed)
+        }
+        markTaskFailed(task, reason: message)
+    }
+
+    private func scheduleRetry(for transferID: String) {
+        retryTasks[transferID]?.cancel()
+        guard let task = state.queue.task(transferID: transferID), let next = task.nextAttemptAt else { return }
+        let delay = max(0.5, next.timeIntervalSinceNow)
+        retryTasks[transferID] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                self?.retryTasks.removeValue(forKey: transferID)
+                self?.pumpQueue()
+            }
+        }
+    }
+
+    private func scheduleRetriesForPendingTasks() {
+        for task in state.queue.tasks where task.state == .pending && task.nextAttemptAt != nil {
+            scheduleRetry(for: task.transferID)
+        }
+    }
+
+    private func handleReceipt(_ receipt: WSETransferReceipt) {
+        if receipt.kind == .snapshot || receipt.kind == .snapshotSegment {
+            handleSnapshotReceipt(receipt, snapshotID: receipt.snapshotID)
+            return
+        }
+        guard let task = state.queue.task(transferID: receipt.transferID) else { return }
+        if receipt.state == .complete {
+            state.queue.acknowledge(transferID: task.transferID, receipt: receipt)
+            clearError()
+            state.syncStatus.lastSyncAt = Date()
+            log("transfer", "receipt", number: Double(receipt.bytes))
+            persist()
+            pumpQueue()
+        } else {
+            let reason = receipt.error ?? "The Apple Watch could not save this item."
+            markTaskFailed(task, reason: reason)
+        }
+        refreshHealthReport()
+    }
+
+    // MARK: Offline audio
+
+    private func enqueueOfflineAudioIfNeeded() {
+        guard let library, let credential = pairing.credential else { return }
+        let files = WSELibraryBridge.offlineAudio(in: library)
+        let revision = authoritativeSnapshot?.revision ?? 0
+        for item in files {
+            let existing = state.queue.tasks.contains { $0.kind == .audio && $0.itemID == item.song.videoId && $0.state != .failed && $0.state != .cancelled }
+            if existing { continue }
+            var task = WSETransferTask(
+                transactionID: "audio|\(item.song.videoId)|\(revision)",
+                kind: .audio,
+                destinationDeviceID: credential.peerDeviceID,
+                baseRevision: revision,
+                targetRevision: revision,
+                ackState: .pending,
+                sizeBytes: item.bytes,
+                itemID: item.song.videoId,
+                metadata: ["title": item.song.title, "artist": item.song.artist]
+            )
+            task.sourceFilePath = item.url.path
+            state.queue.enqueue(task)
+        }
+        state.preferences.syncedTrackIDs = files.map(\.song.videoId)
+        persist()
+    }
+
+    func removeAudioDownload(itemID: String) {
+        guard pairing.isPaired else { return }
+        let tasks = state.queue.tasks.filter { $0.kind == .audio && $0.itemID == itemID }
+        for task in tasks {
+            state.queue.cancel(transferID: task.transferID)
+            retryTasks[task.transferID]?.cancel()
+        }
+        state.preferences.syncedTrackIDs.removeAll { $0 == itemID }
+        persist()
+        sendSettings()
+        log("audio", "removed")
+    }
+
+    func clearArtworkCache() {
+        artwork.clear()
+        log("artwork", "cacheCleared")
+    }
+
+    // MARK: Incoming messages
+
+    private func handleWSE(_ envelope: WSEEnvelope) {
+        let localID = WSEKeychain.installationID
+        guard replayGuard.accept(envelope.messageID) else { return }
+        let context = WSEValidationContext(
+            accountScope: envelope.type.isPairingHandshake ? nil : accountScope,
+            knownDeviceIDs: envelope.type.isPairingHandshake ? [] : knownDeviceIDs,
+            localDeviceID: localID
+        )
+        do {
+            try envelope.validate(context)
+        } catch {
+            logger.error("rejected WSE envelope \(envelope.type.rawValue, privacy: .public): \(String(describing: error), privacy: .public)")
+            return
+        }
+        switch envelope.type {
+        case .pairingResponse:
+            handlePairingResponse(envelope)
+        case .hello:
+            handleHello(envelope)
+        case .helloReply:
+            if let body = try? envelope.decodePayload(WSEHelloBody.self) {
+                knownDeviceIDs.insert(body.device.installationID)
+                pairing.updatePeerDevice(body.device)
+            }
+        case .stateReport, .deltaAck:
+            guard let report = try? envelope.decodePayload(WSEDeviceState.self) else { return }
+            handleStateReport(report)
+        case .snapshotAck:
+            guard let receipt = try? envelope.decodePayload(WSETransferReceipt.self) else { return }
+            handleSnapshotReceipt(receipt, snapshotID: envelope.correlationID)
+        case .snapshotRequest:
+            let request = (try? envelope.decodePayload(WSESnapshotRequestBody.self)) ?? WSESnapshotRequestBody(reason: "watch", full: false)
+            if request.full {
+                rebuildWatchLibrary()
+            } else if authoritativeSnapshot != nil {
+                if state.watchState != nil {
+                    reconcileFromWatch()
+                } else {
+                    sendHello()
+                }
+            } else {
+                rebuildWatchLibrary()
+            }
+        case .deltaBatch:
+            // The watch is the replica; it should not send authoritative deltas.
+            break
+        case .mutationBatch:
+            handleMutationBatch(envelope)
+        case .mutationAck:
+            break
+        case .receipt:
+            guard let receipt = try? envelope.decodePayload(WSETransferReceipt.self) else { return }
+            handleReceipt(receipt)
+        case .ping:
+            if let pong = Optional(WSEEnvelope(
+                type: .pong,
+                originDeviceID: localID,
+                destinationDeviceID: envelope.originDeviceID,
+                accountScope: accountScope,
+                correlationID: envelope.messageID
+            )) {
+                sendDurable(pong)
+            }
+        case .pairingRevoked:
+            unpair()
+        case .capabilityReport:
+            break
+        case .settingsUpdate:
+            break
+        default:
+            break
+        }
+    }
+
+    private func handlePairingResponse(_ envelope: WSEEnvelope) {
+        guard let confirmation = try? envelope.decodePayload(WSEPairingConfirmation.self) else { return }
+        let result = pairing.handleConfirmation(confirmation)
+        switch result {
+        case .success:
+            break
+        case .failure(let error):
+            logger.info("pairing rejected: \(error.localizedDescription, privacy: .public)")
+            let rejection = pairing.rejectionEnvelope(to: envelope.originDeviceID, reason: error.localizedDescription)
+            sendDurable(rejection)
+            refreshHealthReport()
+        }
+    }
+
+    private func handleHello(_ envelope: WSEEnvelope) {
+        if let body = try? envelope.decodePayload(WSEHelloBody.self) {
+            knownDeviceIDs.insert(body.device.installationID)
+            pairing.updatePeerDevice(body.device)
+            if let credential = pairing.credential, credential.peerDeviceID == body.device.installationID {
+                sendHelloReply(to: body.device.installationID)
+            }
+        }
+        if pairing.isPaired, state.watchState != nil {
+            reconcileFromWatch()
+        }
+    }
+
+    private func sendHelloReply(to deviceID: String) {
+        let body = WSEHelloBody(device: WSELocalDevice.identity(role: .iPhone), capabilities: WSELocalDevice.capabilities())
+        guard let envelope = try? WSEEnvelope(
+            type: .helloReply,
+            originDeviceID: WSEKeychain.installationID,
+            destinationDeviceID: deviceID,
+            accountScope: pairing.credential?.accountScope ?? accountScope,
+            requiresAcknowledgement: true,
+            body: body
+        ) else { return }
+        sendDurable(envelope)
+    }
+
+    private func handleStateReport(_ report: WSEDeviceState) {
+        pairing.updateWatchState(report)
+        state.watchState = report
+        state.syncStatus.watchRevision = report.watchRevision
+        state.syncStatus.libraryRevision = authoritativeSnapshot?.revision ?? state.syncStatus.libraryRevision
+        if let lastSync = report.lastSyncAt, report.watchRevision >= libraryRevision {
+            state.syncStatus.lastSyncAt = max(state.syncStatus.lastSyncAt ?? .distantPast, lastSync)
+        }
+        persist()
+        if pairing.isPaired {
+            reconcileFromWatch()
+        }
+        refreshHealthReport()
+    }
+
+    private func handleIncomingFile(_ url: URL) {
+        // The iPhone does not receive library files from the watch today; keep
+        // the app-controlled copy for a short while then remove it.
+        Task {
+            try? await Task.sleep(for: .seconds(30))
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    // MARK: Bidirectional mutations
+
+    private func handleMutationBatch(_ envelope: WSEEnvelope) {
+        guard let batch = try? envelope.decodePayload(WSEMutationBatch.self) else { return }
+        guard let credential = pairing.credential, let library else { return }
+        guard var snapshot = authoritativeSnapshot else {
+            let ack = WSEMutationAck(batchID: batch.batchID, acceptedIDs: [], rejected: batch.mutations.map { WSEMutationRejection(mutationID: $0.mutationID, reason: "library not ready") }, authoritativeRevision: state.syncStatus.libraryRevision)
+            sendMutationAck(ack, to: credential)
+            return
+        }
+        let supported: Set<WSEChangeKind> = [
+            .favoriteAdded, .favoriteRemoved, .playlistRenamed, .playlistReordered,
+            .songAddedToPlaylist, .songRemovedFromPlaylist,
+        ]
+        var supportedMutations: [WSEChangeRecord] = []
+        var rejected: [WSEMutationRejection] = []
+        for mutation in batch.mutations {
+            if supported.contains(mutation.kind) {
+                supportedMutations.append(mutation)
+            } else {
+                rejected.append(WSEMutationRejection(mutationID: mutation.mutationID, reason: "change type not supported on this version"))
+            }
+        }
+        var context = WSEMutationContext(
+            accountScope: accountScope,
+            authoritativeDeviceID: WSEKeychain.installationID,
+            nextRevision: max(snapshot.revision, state.journal.latestRevision),
+            logicalClock: state.logicalClock
+        )
+        var applied = state.appliedMutations
+        var tombstones = state.tombstones
+        let previousAppliedIDs = state.appliedMutations
+        let outcome = WSEDeltaEngine.apply(
+            mutations: WSEMutationBatch(batchID: batch.batchID, baseRevision: batch.baseRevision, mutations: supportedMutations),
+            to: snapshot,
+            context: &context,
+            applied: &applied,
+            tombstones: &tombstones
+        )
+        rejected.append(contentsOf: outcome.rejected)
+        let newlyAccepted = outcome.accepted.filter { !previousAppliedIDs.contains($0.mutationID) }
+        // Apply accepted user-visible changes to the real library. Only kinds
+        // with a safe, existing Library API are accepted above.
+        applyAcceptedMutations(newlyAccepted, to: library)
+        snapshot = outcome.snapshot
+        authoritativeSnapshot = snapshot
+        state.appliedMutations = applied
+        state.tombstones = tombstones
+        state.logicalClock = context.logicalClock
+        if let delta = outcome.delta, !newlyAccepted.isEmpty {
+            state.journal.append(contentsOf: delta.changes)
+            state.syncStatus.libraryRevision = max(context.nextRevision, delta.targetRevision)
+            updateState(.changesApplied, fallback: .applyingPendingChanges)
+        } else {
+            state.syncStatus.libraryRevision = max(snapshot.revision, state.journal.latestRevision)
+        }
+        store.save(snapshot, to: store.libraryURL)
+        persist()
+        let ack = WSEMutationAck(
+            batchID: batch.batchID,
+            acceptedIDs: outcome.accepted.map(\.mutationID),
+            rejected: rejected,
+            authoritativeRevision: max(state.syncStatus.libraryRevision, state.syncStatus.libraryRevision),
+            delta: nil
+        )
+        sendMutationAck(ack, to: credential)
+        if faults.duplicateNextMutation {
+            faults.duplicateNextMutation = false
+            sendMutationAck(ack, to: credential)
+            log("debug", "duplicateMutation")
+        }
+        // Reconcile the watch with authoritative state through the normal path.
+        if state.watchState != nil {
+            reconcileFromWatch()
+        } else {
+            sendHello()
+        }
+        refreshHealthReport()
+    }
+
+    private func sendMutationAck(_ ack: WSEMutationAck, to credential: WSEPairingCredential) {
+        guard let envelope = try? WSEEnvelope(
+            type: .mutationAck,
+            originDeviceID: WSEKeychain.installationID,
+            destinationDeviceID: credential.peerDeviceID,
+            accountScope: credential.accountScope,
+            requiresAcknowledgement: true,
+            body: ack
+        ) else { return }
+        sendDurable(envelope)
+    }
+
+    private func applyAcceptedMutations(_ mutations: [WSEChangeRecord], to library: Library) {
+        guard !mutations.isEmpty else { return }
+        suppressingLibraryChanges = true
+        defer { suppressingLibraryChanges = false }
+        for mutation in mutations {
+            let payload = mutation.payload
+            switch mutation.kind {
+            case .favoriteAdded, .favoriteRemoved:
+                let songID = payload.songID ?? mutation.entityID
+                guard let song = WSELibraryBridge.findSong(id: songID, in: library) else { continue }
+                let shouldLike = mutation.kind == .favoriteAdded
+                if library.isLiked(song) != shouldLike {
+                    library.toggleLike(song)
+                }
+            case .playlistRenamed:
+                if let name = payload.name {
+                    library.renamePlaylist(mutation.entityID, to: name)
+                }
+            case .songAddedToPlaylist:
+                guard let playlistID = payload.playlistID, let songID = payload.songID,
+                      let song = WSELibraryBridge.findSong(id: songID, in: library) else { continue }
+                _ = library.add(song, to: playlistID)
+            case .songRemovedFromPlaylist:
+                guard let playlistID = payload.playlistID, let songID = payload.songID else { continue }
+                library.remove(songID, from: playlistID)
+            case .playlistReordered:
+                guard let playlistID = payload.playlistID ?? Optional(mutation.entityID),
+                      let songIDs = payload.songIDs,
+                      let playlist = library.playlist(playlistID) else { continue }
+                let byID = Dictionary(uniqueKeysWithValues: playlist.songs.map { ($0.videoId, $0) })
+                let ordered = songIDs.compactMap { byID[$0] }
+                if ordered.count == playlist.songs.count {
+                    library.reorder(playlistID, ordered)
+                }
+            default:
+                break
+            }
+        }
+    }
+
+    // MARK: Legacy LCW channel (artwork, authorization compatibility)
+
+    private func handleLegacyLCW(_ envelope: LCWEnvelope) {
+        switch envelope.type {
+        case .artworkRequest:
+            guard let request = try? envelope.decodePayload(LWArtworkTransfer.self) else { return }
+            guard execution.allowsArtworkTransfersNow else {
+                // Retry later when power/thermal allow; nothing discarded.
+                Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(20))
+                    await MainActor.run { self?.handleLegacyLCW(envelope) }
+                }
+                return
+            }
+            Task { [weak self] in
+                let data = await WSEArtworkManager.shared.thumbnail(for: request.artworkID, pixelSize: max(64, request.pixelSize))
+                await MainActor.run {
+                    guard let self, let data else { return }
+                    let body = LWArtworkTransfer(artworkID: request.artworkID, data: data, pixelSize: request.pixelSize)
+                    guard let reply = try? LCWEnvelope(
+                        type: .artworkResponse,
+                        originInstallationID: WSEKeychain.installationID,
+                        destinationInstallationID: envelope.originInstallationID,
+                        accountScope: self.accountScope,
+                        body: body
+                    ), let dictionary = try? LCWCodec.dictionary(for: reply) else { return }
+                    try? self.session.sendRawUserInfo(dictionary)
+                }
+            }
+        case .ping:
+            if let pong = Optional(LCWEnvelope(
+                type: .pong,
+                originInstallationID: WSEKeychain.installationID,
+                destinationInstallationID: envelope.originInstallationID,
+                correlationID: envelope.messageID
+            )), let dictionary = try? LCWCodec.dictionary(for: pong) {
+                try? session.sendRawUserInfo(dictionary)
+            }
+        case .playbackRequest:
+            sendPlaybackState(to: envelope.originInstallationID)
+        case .playbackCommand:
+            handlePlaybackCommand(envelope)
+        case .queueCommand:
+            if let body = try? envelope.decodePayload(LCWQueueCommandBody.self),
+               case .refresh = body.command {
+                sendQueueSnapshot(to: envelope.originInstallationID)
+            }
+        default:
+            break
+        }
+    }
+
+    // MARK: Companion playback bridge (legacy LCW channel)
+
+    /// Called when the app registers its Player. Subscribes once to playback
+    /// and library state so the watch receives fresh authoritative snapshots.
+    func attachPlayback(player: Player, library: Library) {
+        if self.player !== player {
+            self.player = player
+        }
+        self.library = library
+        guard playbackCancellables.isEmpty else { return }
+        player.objectWillChange
+            .debounce(for: .milliseconds(400), scheduler: RunLoop.main)
+            .sink { [weak self] _ in
+                Task { @MainActor in self?.pushPlaybackIfChanged() }
+            }
+            .store(in: &playbackCancellables)
+        DJSession.shared.objectWillChange
+            .debounce(for: .milliseconds(400), scheduler: RunLoop.main)
+            .sink { [weak self] _ in
+                Task { @MainActor in self?.pushPlaybackIfChanged() }
+            }
+            .store(in: &playbackCancellables)
+    }
+
+    private func handlePlaybackCommand(_ envelope: LCWEnvelope) {
+        guard let body = try? envelope.decodePayload(LCWPlaybackCommandEnvelopeBody.self) else { return }
+        do {
+            try body.validate(now: Date())
+        } catch {
+            return
+        }
+        guard let player else { return }
+        switch body.command {
+        case .play:
+            if let current = player.current, !player.isPlaying { _ = current; player.toggle() }
+        case .pause:
+            if player.isPlaying { player.toggle() }
+        case .toggle:
+            if player.current != nil { player.toggle() }
+        case .next:
+            if player.current != nil { player.next() }
+        case .previous:
+            if player.current != nil { player.previous() }
+        case .seek(let seconds):
+            if player.current != nil { player.seek(to: max(0, seconds)) }
+        case .setShuffle(let enabled):
+            if player.shuffled != enabled { player.toggleShuffle() }
+        case .setRepeat(let mode):
+            player.repeatMode = {
+                switch mode {
+                case .off: return .off
+                case .one: return .one
+                case .all: return .all
+                }
+            }()
+        case .playSong(let id):
+            if player.current?.videoId == id {
+                if !player.isPlaying { player.toggle() }
+            } else if let song = findSong(id) {
+                player.play([song], source: .named("Apple Watch", icon: "applewatch"))
+            }
+        case .playPlaylist(let id):
+            _ = AppPlaybackBridge.shared.playPlaylist(id: id)
+        case .playAlbum(let id):
+            let songs = library?.allLibrarySongs.filter { $0.albumId == id } ?? []
+            if !songs.isEmpty { player.play(songs, source: .named("Apple Watch", icon: "applewatch")) }
+        case .playArtist(let id):
+            let songs = library?.allLibrarySongs.filter { $0.artistId == id } ?? []
+            if !songs.isEmpty { player.play(songs, source: .named("Apple Watch", icon: "applewatch")) }
+        case .setLiked(let liked):
+            if let current = player.current, let library, library.isLiked(current) != liked {
+                library.toggleLike(current)
+            }
+        case .setDJ(let enabled):
+            if enabled {
+                if !DJSession.shared.isActive { DJSession.shared.start() }
+            } else if DJSession.shared.isActive {
+                DJSession.shared.stop()
+            }
+        case .setSmartShuffle(let enabled):
+            if enabled {
+                if player.shuffleMode != .intelligent { player.selectShuffleMode(.intelligent, enable: true) }
+            } else if player.shuffleMode == .intelligent {
+                player.selectShuffleMode(.standard, enable: false)
+            }
+        case .setVolume, .enableRadioStation:
+            break
+        }
+        sendPlaybackState(to: envelope.originInstallationID)
+    }
+
+    private func findSong(_ id: String) -> Song? {
+        if let song = library?.allLibrarySongs.first(where: { $0.videoId == id }) { return song }
+        if let song = library?.liked.first(where: { $0.videoId == id }) { return song }
+        for playlist in library?.playlists ?? [] {
+            if let song = playlist.songs.first(where: { $0.videoId == id }) { return song }
+        }
+        return player?.queue.first(where: { $0.videoId == id })
+    }
+
+    private func trackSnapshot(for song: Song) -> LCWTrackSnapshot {
+        LCWTrackSnapshot(
+            id: song.videoId,
+            title: song.title,
+            artist: song.artist,
+            album: song.albumName ?? "",
+            duration: Double(song.durationMs) / 1000,
+            artworkID: song.videoId,
+            providerID: "listenify",
+            isExplicit: song.isExplicit == true,
+            isLocal: song.isLocalTrack,
+            isAvailableOffline: song.isLocalTrack || (library?.offline(song.videoId) != nil)
+        )
+    }
+
+    private func makePlaybackSnapshot() -> LCWPlaybackSnapshot? {
+        guard let player else { return nil }
+        playbackRevision = max(playbackRevision + 1, state.syncStatus.libraryRevision > 0 ? 1 : 1)
+        let repeatMode: LCWRepeatMode = {
+            switch player.repeatMode {
+            case .off: return .off
+            case .one: return .one
+            case .all: return .all
+            }
+        }()
+        let current = player.current
+        let liked = current.map { library?.isLiked($0) ?? false } ?? false
+        return LCWPlaybackSnapshot(
+            track: current.map { trackSnapshot(for: $0) },
+            isPlaying: player.isPlaying,
+            position: player.position,
+            rate: 1,
+            timestamp: Date(),
+            shuffleEnabled: player.shuffled,
+            repeatMode: repeatMode,
+            playbackRevision: playbackRevision,
+            queueRevision: queueRevision,
+            sourceDeviceName: UIDevice.current.name,
+            sourceDeviceKind: "iPhone",
+            playbackMode: .companion,
+            isLiked: liked,
+            volume: nil,
+            djEnabled: DJSession.shared.isActive,
+            smartShuffleEnabled: player.shuffleMode == .intelligent
+        )
+    }
+
+    private func makeQueueSnapshot() -> LCWQueueSnapshot? {
+        guard let player else { return nil }
+        queueRevision += 1
+        let upcoming = Array(player.queue.dropFirst(player.index + 1).prefix(50)).map { trackSnapshot(for: $0) }
+        let history = Array(player.queueHistory.suffix(20)).map { trackSnapshot(for: $0) }
+        return LCWQueueSnapshot(
+            revision: queueRevision,
+            currentTrackID: player.current?.videoId,
+            upcoming: upcoming,
+            history: history,
+            shuffleEnabled: player.shuffled,
+            djSelections: []
+        )
+    }
+
+    private func sendPlaybackState(to destinationID: String?) {
+        sendPlaybackSnapshot(to: destinationID)
+        sendQueueSnapshot(to: destinationID)
+    }
+
+    private func sendPlaybackSnapshot(to destinationID: String?) {
+        guard pairing.isPaired, let snapshot = makePlaybackSnapshot() else { return }
+        guard let envelope = try? LCWEnvelope(
+            type: .playbackSnapshot,
+            originInstallationID: WSEKeychain.installationID,
+            destinationInstallationID: destinationID ?? pairing.credential?.peerDeviceID,
+            accountScope: accountScope,
+            body: snapshot
+        ), let dictionary = try? LCWCodec.dictionary(for: envelope) else { return }
+        try? session.sendRawUserInfo(dictionary)
+        let signature = "\(snapshot.track?.id ?? "-")|\(snapshot.isPlaying)|\(snapshot.shuffleEnabled)|\(snapshot.repeatMode.rawValue)|\(snapshot.djEnabled)|\(snapshot.smartShuffleEnabled)|\(snapshot.isLiked)"
+        lastPlaybackSignature = signature
+    }
+
+    private func sendQueueSnapshot(to destinationID: String?) {
+        guard pairing.isPaired, let queue = makeQueueSnapshot() else { return }
+        guard let envelope = try? LCWEnvelope(
+            type: .queueSnapshot,
+            originInstallationID: WSEKeychain.installationID,
+            destinationInstallationID: destinationID ?? pairing.credential?.peerDeviceID,
+            accountScope: accountScope,
+            body: queue
+        ), let dictionary = try? LCWCodec.dictionary(for: envelope) else { return }
+        try? session.sendRawUserInfo(dictionary)
+        let signature = ([queue.currentTrackID ?? "-"] + queue.upcoming.map(\.id) + ["|"] + queue.history.map(\.id)).joined(separator: ",")
+        lastQueueSignature = signature
+    }
+
+    private func pushPlaybackIfChanged() {
+        guard pairing.isPaired, let player else { return }
+        let snapshot = makePlaybackSnapshot()
+        let signature = snapshot.map { "\($0.track?.id ?? "-")|\($0.isPlaying)|\($0.shuffleEnabled)|\($0.repeatMode.rawValue)|\($0.djEnabled)|\($0.smartShuffleEnabled)|\($0.isLiked)" } ?? ""
+        if signature != lastPlaybackSignature {
+            sendPlaybackSnapshot(to: nil)
+            let queueSignature = ([player.current?.videoId ?? "-"] + player.queue.dropFirst(player.index + 1).prefix(50).map(\.videoId) + ["|"] + player.queueHistory.suffix(20).map(\.videoId)).joined(separator: ",")
+            if queueSignature != lastQueueSignature {
+                sendQueueSnapshot(to: nil)
+            }
+        }
+    }
+
+    // MARK: Diagnostics
+
+    func refreshHealthReport() {
+        let activation: WSESessionActivation = session.activation
+        healthReport = WSEHealthReport(
+            generatedAt: Date(),
+            sessionActivationState: activation.rawValue,
+            isReachable: session.isReachable,
+            isPaired: pairing.isPaired,
+            syncState: state.syncStatus.state,
+            libraryRevision: libraryRevision,
+            watchRevision: watchRevision,
+            pendingTransfers: state.queue.pendingCount,
+            outstandingAcknowledgment: state.queue.awaitingAcknowledgmentCount,
+            snapshotBytes: state.snapshotCompressedBytes,
+            importedSongCount: importedSongCount,
+            importedPlaylistCount: importedPlaylistCount,
+            retryCount: state.queue.tasks.reduce(0) { $0 + $1.attempts },
+            lastError: lastError ?? state.syncStatus.lastError ?? pairing.errorMessage,
+            recentEvents: state.eventLog.records.suffix(40).map { $0 },
+            timings: performance.samples
+        )
+    }
+
+    func sanitizedDiagnosticsExport() -> String {
+        refreshHealthReport()
+        let report = healthReport
+        var lines: [String] = []
+        lines.append("WatchSyncEngine diagnostics (sanitized)")
+        lines.append("generated: \(ISO8601DateFormatter().string(from: report.generatedAt))")
+        lines.append("session: \(report.sessionActivationState)")
+        lines.append("reachable: \(report.isReachable)")
+        lines.append("paired: \(report.isPaired)")
+        lines.append("syncState: \(report.syncState.rawValue)")
+        lines.append("libraryRevision: \(report.libraryRevision)")
+        lines.append("watchRevision: \(report.watchRevision)")
+        lines.append("pendingTransfers: \(report.pendingTransfers)")
+        lines.append("outstandingAck: \(report.outstandingAcknowledgment)")
+        lines.append("snapshotBytes: \(report.snapshotBytes)")
+        lines.append("importedSongs: \(report.importedSongCount)")
+        lines.append("importedPlaylists: \(report.importedPlaylistCount)")
+        lines.append("retries: \(report.retryCount)")
+        lines.append("lastError: \(report.lastError ?? "none")")
+        lines.append("--- recent events ---")
+        for event in report.redactedEventLog {
+            lines.append("\(ISO8601DateFormatter().string(from: event.timestamp)) \(event.category)/\(event.name)\(event.numberValue.map { String($0) }.map { " \($0)" } ?? "")\(event.textValue.map { " [\($0)]" } ?? "")")
+        }
+        lines.append("--- timings ---")
+        for timing in report.timings {
+            lines.append("\(timing.stage): \(String(format: "%.3f", timing.durationSeconds))s bytes=\(timing.bytes)")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    // MARK: DEBUG fault controls
+
+    func debugForceBootstrap() { rebuildWatchLibrary() }
+    func debugForceIncremental() { syncNow() }
+    func debugSimulateCorruptedSnapshot() {
+        faults.corruptNextSnapshot = true
+        startBootstrap(reason: "debug-corrupt")
+    }
+    func debugSimulateMissingAcknowledgment() { faults.dropNextAcknowledgment = true }
+    func debugSimulateInterruptedImport() {
+        for task in state.queue.tasks where task.kind == .snapshot || task.kind == .snapshotSegment {
+            if task.state == .transferring || task.state == .awaitingAck {
+                state.queue.update(transferID: task.transferID) { item in
+                    item.state = .pending
+                    item.failure = "Simulated interruption"
+                }
+            }
+        }
+        persist()
+        pumpQueue()
+    }
+    func debugSimulateDuplicateMutation() { faults.duplicateNextMutation = true }
+    func debugSimulateOutdatedRevision() { faults.outdatedNextRevision = true }
+}
+
+private struct WSEPreparedSnapshot: Sendable {
+    var prototype: WSESnapshotManifest
+    var segments: [WSESnapshotManifest]
+    var files: [URL]
+    var compressedBytes: Int64
+}

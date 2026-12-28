@@ -1,0 +1,206 @@
+import Foundation
+
+struct WSEWatchImportOutcome: Sendable {
+    var snapshot: WSESongLibrarySnapshot
+    var elapsed: TimeInterval
+    var compressedBytes: Int64
+    var uncompressedBytes: Int64
+}
+
+struct WSEWatchDeltaOutcome: Sendable {
+    var snapshot: WSESongLibrarySnapshot
+    var elapsed: TimeInterval
+}
+
+struct WSEWatchAudioOutcome: Sendable {
+    var fileName: String
+    var byteSize: Int64
+    var checksum: String
+}
+
+enum WSEWatchProcessingError: Error, LocalizedError, Equatable {
+    case invalidItemID
+    case unsupportedAudioType(String)
+    case missingFile
+    case emptyFile
+    case sizeMismatch(expected: Int64, actual: Int64)
+    case checksumMismatch
+    case insufficientStorage(needed: Int64, available: Int64)
+    case fileOperationFailed
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidItemID: return "The item name was refused for safety."
+        case .unsupportedAudioType(let type): return "Audio files of type \(type.isEmpty ? "unknown" : type) are not supported."
+        case .missingFile: return "The received file is missing."
+        case .emptyFile: return "The received file is empty."
+        case .sizeMismatch(let expected, let actual): return "The file size is wrong: expected \(expected) bytes, got \(actual)."
+        case .checksumMismatch: return "The file was corrupted during transfer."
+        case .insufficientStorage(let needed, let available):
+            return "\(ByteCountFormatter.string(fromByteCount: needed, countStyle: .file)) needed, \(ByteCountFormatter.string(fromByteCount: available, countStyle: .file)) free."
+        case .fileOperationFailed: return "The file could not be saved."
+        }
+    }
+}
+
+/// Off-main, pure file and snapshot work executed by the watch engine. Every
+/// function takes Sendable inputs and returns Sendable values so the engine
+/// only touches published state on the main actor.
+enum WSEWatchProcessing {
+    static let audioExtensions: Set<String> = ["m4a", "mp3", "aac", "wav", "aif", "aiff", "flac", "caf"]
+
+    static func isSafeItemID(_ itemID: String) -> Bool {
+        guard !itemID.isEmpty, itemID.count <= 180 else { return false }
+        guard !itemID.contains("/"), !itemID.contains("\\"), !itemID.contains("..") else { return false }
+        return itemID.unicodeScalars.allSatisfy {
+            CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_.:")).contains($0)
+        }
+    }
+
+    /// Validates every segment, assembles the snapshot, and atomically commits
+    /// it to the watch library file. The previous file stays untouched until
+    /// the commit succeeds.
+    static func assembleAndCommit(
+        progress: WSEWatchSnapshotProgress,
+        policy: WSESnapshotImportPolicy,
+        transactionDirectory: URL,
+        libraryURL: URL,
+        corruptFirstSegment: Bool = false
+    ) throws -> WSEWatchImportOutcome {
+        let started = Date()
+        var segments: [WSESnapshotSegment] = []
+        segments.reserveCapacity(progress.received.count)
+        for index in 0..<progress.segmentCount {
+            guard let stored = progress.received[index] else {
+                throw WSEError.snapshotSegmentMissing(index)
+            }
+            guard let manifest = try? WSECodec.decode(WSESnapshotManifest.self, from: stored.manifestData) else {
+                throw WSEError.snapshotMalformed
+            }
+            let url = URL(fileURLWithPath: stored.filePath)
+            guard let data = try? Data(contentsOf: url) else {
+                throw WSEError.snapshotSegmentMissing(index)
+            }
+            var bytes = data
+            if corruptFirstSegment, index == 0, !bytes.isEmpty {
+                bytes[bytes.startIndex] ^= 0xFF
+            }
+            try WSESnapshotImporter.validateSegment(bytes, manifest: manifest, policy: policy)
+            segments.append(WSESnapshotSegment(index: index, data: bytes, manifest: manifest))
+        }
+        let snapshot = try WSESnapshotImporter.assemble(segments: segments, policy: policy)
+        let encoded = try WSECodec.encode(snapshot)
+        let transactions = WSETransactionManager(directory: transactionDirectory)
+        let staged = try transactions.stage(data: encoded, transactionID: progress.snapshotID)
+        try transactions.commit(stagedURL: staged, to: libraryURL)
+        return WSEWatchImportOutcome(
+            snapshot: snapshot,
+            elapsed: Date().timeIntervalSince(started),
+            compressedBytes: progress.prototype.compressedSize,
+            uncompressedBytes: progress.prototype.uncompressedSize
+        )
+    }
+
+    static func applyDelta(
+        _ delta: WSELibraryDelta,
+        to snapshot: WSESongLibrarySnapshot,
+        transactionDirectory: URL,
+        libraryURL: URL
+    ) throws -> WSEWatchDeltaOutcome {
+        let started = Date()
+        let updated = try WSEDeltaEngine.apply(delta: delta, to: snapshot)
+        let normalized = updated.normalized()
+        let encoded = try WSECodec.encode(normalized)
+        let transactions = WSETransactionManager(directory: transactionDirectory)
+        let staged = try transactions.stage(data: encoded, transactionID: delta.batchID)
+        try transactions.commit(stagedURL: staged, to: libraryURL)
+        return WSEWatchDeltaOutcome(snapshot: normalized, elapsed: Date().timeIntervalSince(started))
+    }
+
+    /// Validates a received audio file (size, streaming SHA-256, storage) and
+    /// stores it atomically under a file name derived from the item id and
+    /// checksum. Removes the temporary incoming file on success.
+    static func storeAudio(
+        filePath: String,
+        itemID: String,
+        expectedSize: Int64?,
+        expectedChecksum: String?,
+        audioDirectory: URL,
+        existingFileName: String?,
+        availableBytes: Int64,
+        limitBytes: Int64
+    ) throws -> WSEWatchAudioOutcome {
+        guard isSafeItemID(itemID) else { throw WSEWatchProcessingError.invalidItemID }
+        let source = URL(fileURLWithPath: filePath)
+        let manager = FileManager.default
+        guard manager.fileExists(atPath: source.path) else { throw WSEWatchProcessingError.missingFile }
+        let size = Int64((try? source.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        guard size > 0 else { throw WSEWatchProcessingError.emptyFile }
+        let ext = source.pathExtension.lowercased()
+        guard audioExtensions.contains(ext) else {
+            throw WSEWatchProcessingError.unsupportedAudioType(ext)
+        }
+        if let expectedSize, expectedSize > 0, expectedSize != size {
+            throw WSEWatchProcessingError.sizeMismatch(expected: expectedSize, actual: size)
+        }
+        guard let checksum = try? WSESecurity.sha256Hex(ofFileAt: source) else {
+            throw WSEWatchProcessingError.fileOperationFailed
+        }
+        if let expectedChecksum, !expectedChecksum.isEmpty {
+            guard WSESecurity.secureEquals(expectedChecksum.lowercased(), checksum.lowercased()) else {
+                throw WSEWatchProcessingError.checksumMismatch
+            }
+        }
+        let alreadyStored: Bool = {
+            guard let fileName = existingFileName else { return false }
+            let url = audioDirectory.appendingPathComponent(fileName)
+            guard manager.fileExists(atPath: url.path),
+                  let existingChecksum = try? WSESecurity.sha256Hex(ofFileAt: url) else { return false }
+            return WSESecurity.secureEquals(existingChecksum.lowercased(), checksum.lowercased())
+        }()
+        if alreadyStored, let existingFileName {
+            try? manager.removeItem(at: source)
+            return WSEWatchAudioOutcome(fileName: existingFileName, byteSize: size, checksum: checksum)
+        }
+        let replacingSameItem = existingFileName != nil
+        let required = replacingSameItem ? 0 : size
+        guard LCWStorageMath.fits(required: required, available: availableBytes, limit: limitBytes) else {
+            throw WSEWatchProcessingError.insufficientStorage(
+                needed: size,
+                available: LCWStorageMath.usableBytes(available: availableBytes)
+            )
+        }
+        let fileName = "\(itemID)-\(checksum.prefix(12)).\(ext)"
+        let destination = audioDirectory.appendingPathComponent(fileName)
+        let staging = audioDirectory.appendingPathComponent(".\(fileName).partial")
+        do {
+            try manager.createDirectory(at: audioDirectory, withIntermediateDirectories: true)
+            try? manager.removeItem(at: staging)
+            if source.deletingLastPathComponent() == audioDirectory {
+                try manager.moveItem(at: source, to: staging)
+            } else {
+                try manager.copyItem(at: source, to: staging)
+            }
+            if manager.fileExists(atPath: destination.path) {
+                _ = try manager.replaceItemAt(destination, withItemAt: staging)
+            } else {
+                try manager.moveItem(at: staging, to: destination)
+            }
+            if source.deletingLastPathComponent() != audioDirectory {
+                try? manager.removeItem(at: source)
+            }
+            if let existingFileName, existingFileName != fileName {
+                try? manager.removeItem(at: audioDirectory.appendingPathComponent(existingFileName))
+            }
+        } catch {
+            try? manager.removeItem(at: staging)
+            throw WSEWatchProcessingError.fileOperationFailed
+        }
+        return WSEWatchAudioOutcome(fileName: fileName, byteSize: size, checksum: checksum)
+    }
+
+    static func removeAudioFile(named fileName: String, audioDirectory: URL) {
+        let safe = fileName.replacingOccurrences(of: "/", with: "_")
+        try? FileManager.default.removeItem(at: audioDirectory.appendingPathComponent(safe))
+    }
+}
