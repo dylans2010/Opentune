@@ -411,6 +411,14 @@ final class LCWPairingCoordinator {
     // MARK: Synchronization
 
     func prepareSync(input: LCWMusicSyncCoordinator.Input) {
+        // Nothing chosen yet, for example right after pairing, means everything.
+        // The watch gets the whole library instead of an empty one.
+        if selectedTrackIDs.isEmpty && selectedPlaylistIDs.isEmpty {
+            selectedTrackIDs = Set(input.songs.map(\.videoId))
+            selectedPlaylistIDs = Set(input.playlists.map(\.id))
+            preferences.syncedTrackIDs = Array(selectedTrackIDs)
+            preferences.syncedPlaylistIDs = Array(selectedPlaylistIDs)
+        }
         let revision = max(input.revision, (manifest?.revision ?? 0) + 1)
         var planInput = input
         planInput.revision = revision

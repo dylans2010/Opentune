@@ -334,6 +334,8 @@ targets:
         WKRunsIndependentlyOfCompanionApp: true
         NSAppleMusicUsageDescription: "Listenify plays the music in your Listenify library on this Apple Watch."
         UIBackgroundModes: []
+        WKBackgroundModes:
+          - self-care
   OpenTuneWidgets:
     type: app-extension
     platform: iOS

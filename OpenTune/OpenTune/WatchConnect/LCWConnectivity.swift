@@ -242,6 +242,21 @@ final class LCWConnectivityManager: NSObject, WCSessionDelegate {
         }
     }
 
+    /// Straight to the watch when it is reachable, without waiting for a reply.
+    /// The library travels in parts, and a queued transfer per part would make
+    /// the first songs wait. Falls back to the durable queue.
+    func sendFast(_ envelope: LCWEnvelope) {
+        guard let session,
+              session.activationState == .activated,
+              session.isReachable,
+              let dictionary = try? LCWCodec.dictionary(for: envelope) else {
+            send(envelope)
+            return
+        }
+        session.sendMessage(dictionary, replyHandler: nil, errorHandler: nil)
+        lastSentAt = Date()
+    }
+
     @discardableResult
     func transferFile(at url: URL, metadata: [String: Any] = [:]) -> WCSessionFileTransfer? {
         guard let session else { return nil }

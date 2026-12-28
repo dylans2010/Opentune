@@ -16,8 +16,13 @@ enum LCWContentSender {
         var checksum: String?
     }
 
+    /// Tracks per library part. A part is a few kilobytes, so each one travels
+    /// in one quick message and a big library starts arriving at once.
+    static let tracksPerChunk = 100
+
     /// Playlists, track metadata and favorites. The watch shows the same names
-    /// as the iPhone instead of raw identifiers.
+    /// as the iPhone instead of raw identifiers. The library is sent in parts so
+    /// nothing waits for one huge message.
     static func sendLibrary(
         input: LCWMusicSyncCoordinator.Input,
         revision: Int64,
@@ -58,15 +63,28 @@ enum LCWContentSender {
             )
         }
 
-        let library = LCWLibrarySnapshot(revision: revision, tracks: tracks, playlists: playlists)
-        guard let envelope = try? LCWEnvelope(
-            type: .librarySnapshot,
-            originInstallationID: connectivity.localInstallationID,
-            accountScope: accountScope,
-            revision: revision,
-            body: library
-        ) else { return }
-        connectivity.send(envelope)
+        let generatedAt = Date()
+        let count = max(1, (tracks.count + Self.tracksPerChunk - 1) / Self.tracksPerChunk)
+        for index in 0..<count {
+            let start = min(index * Self.tracksPerChunk, tracks.count)
+            let end = min(start + Self.tracksPerChunk, tracks.count)
+            let part = LCWLibraryChunk(
+                revision: revision,
+                index: index,
+                count: count,
+                tracks: start < end ? Array(tracks[start..<end]) : [],
+                playlists: index == 0 ? playlists : [],
+                generatedAt: generatedAt
+            )
+            guard let envelope = try? LCWEnvelope(
+                type: .libraryChunk,
+                originInstallationID: connectivity.localInstallationID,
+                accountScope: accountScope,
+                revision: revision,
+                body: part
+            ) else { continue }
+            connectivity.sendFast(envelope)
+        }
     }
 
     /// One offer and one file for every audio entry the user owns locally.

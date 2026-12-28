@@ -44,6 +44,8 @@ public enum LCWMessageType: String, Codable, Sendable, CaseIterable {
     case queueSnapshot
     // Content
     case librarySnapshot
+    /// One part of a library sent in parts (`LCWLibraryChunk`).
+    case libraryChunk
     case playlistSnapshot
     case lyricsSnapshot
     case artworkRequest

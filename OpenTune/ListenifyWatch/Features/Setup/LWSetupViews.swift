@@ -308,8 +308,10 @@ struct LWSyncProgressView: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 } else {
-                    ProgressView()
-                        .accessibilityLabel("Syncing")
+                    ProgressView(value: sync.phase == .finished ? 1 : 0)
+                        .tint(.green)
+                        .accessibilityLabel("Sync progress")
+                        .accessibilityValue(sync.phase.label)
                 }
 
                 if let title = sync.currentItemTitle {
@@ -354,8 +356,26 @@ struct LWSyncProgressView: View {
                         .buttonStyle(.plain)
                         .font(.caption2)
                 }
+
+                Text("Keep this screen open. The watch keeps syncing when the screen turns off.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
             .padding(.horizontal, 4)
+        }
+        .onAppear {
+            LWWakeKeeper.start()
+        }
+        .onDisappear {
+            LWWakeKeeper.stop()
+        }
+        .onChange(of: sync.phase) { phase in
+            if phase == .finished || phase == .failed {
+                LWWakeKeeper.stop()
+            } else {
+                LWWakeKeeper.start()
+            }
         }
     }
 }

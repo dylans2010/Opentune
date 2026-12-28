@@ -466,6 +466,36 @@ public struct LCWLibrarySnapshot: Codable, Sendable, Equatable {
     }
 }
 
+/// One part of the library. A big library travels as several small parts so
+/// the first songs arrive at once and each message stays quick to send.
+public struct LCWLibraryChunk: Codable, Sendable, Equatable {
+    public var revision: Int64
+    /// Zero-based part number.
+    public var index: Int
+    /// How many parts this library takes in total.
+    public var count: Int
+    public var tracks: [LCWLibraryTrack]
+    /// Sent once, with part zero.
+    public var playlists: [LCWPlaylistSummary]
+    public var generatedAt: Date
+
+    public init(
+        revision: Int64,
+        index: Int,
+        count: Int,
+        tracks: [LCWLibraryTrack],
+        playlists: [LCWPlaylistSummary] = [],
+        generatedAt: Date = Date()
+    ) {
+        self.revision = revision
+        self.index = index
+        self.count = count
+        self.tracks = tracks
+        self.playlists = playlists
+        self.generatedAt = generatedAt
+    }
+}
+
 public enum LCWAssetKind: String, Codable, Sendable, CaseIterable {
     case audio
     case artwork

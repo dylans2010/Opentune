@@ -45,6 +45,10 @@ final class LWAppCoordinator: ObservableObject {
     private var outgoingRevision: Int64 = 0
     private var helloTask: Task<Void, Never>?
     private var cancellables: Set<AnyCancellable> = []
+    /// Library parts that arrived, kept until the last part of the same
+    /// revision is here.
+    private var libraryParts: [Int: LCWLibraryChunk] = [:]
+    private var libraryPartsRevision: Int64 = 0
 
     private init(
         connectivity: LWConnectivityManager = LWConnectivityManager(),
@@ -432,6 +436,10 @@ final class LWAppCoordinator: ObservableObject {
             self?.handleLibrarySnapshot(envelope)
         }
 
+        router.register([.libraryChunk]) { [weak self] envelope in
+            self?.handleLibraryChunk(envelope)
+        }
+
         router.register([.lyricsSnapshot]) { [weak self] envelope in
             guard let self, let snapshot = try? envelope.decodePayload(LCWLyricsSnapshot.self) else { return }
             if snapshot.trackID == self.playback.currentTrack?.id {
@@ -505,8 +513,38 @@ final class LWAppCoordinator: ObservableObject {
         sync.requestSync()
     }
 
+    /// Collects the library parts. The library is applied only when the last
+    /// part of the newest revision is in, so the watch never shows half a
+    /// library.
+    private func handleLibraryChunk(_ envelope: LCWEnvelope) {
+        guard let part = try? envelope.decodePayload(LCWLibraryChunk.self),
+              part.count > 0,
+              part.index >= 0,
+              part.index < part.count else { return }
+        if libraryPartsRevision != part.revision {
+            libraryPartsRevision = part.revision
+            libraryParts.removeAll()
+        }
+        libraryParts[part.index] = part
+        guard libraryParts.count == part.count else { return }
+        let ordered = (0..<part.count).compactMap { libraryParts[$0] }
+        guard ordered.count == part.count else { return }
+        let snapshot = LCWLibrarySnapshot(
+            revision: part.revision,
+            generatedAt: ordered.first?.generatedAt ?? Date(),
+            tracks: ordered.flatMap(\.tracks),
+            playlists: ordered.flatMap(\.playlists)
+        )
+        libraryParts.removeAll()
+        applyLibrary(snapshot)
+    }
+
     private func handleLibrarySnapshot(_ envelope: LCWEnvelope) {
         guard let snapshot = try? envelope.decodePayload(LCWLibrarySnapshot.self) else { return }
+        applyLibrary(snapshot)
+    }
+
+    private func applyLibrary(_ snapshot: LCWLibrarySnapshot) {
         library.apply(snapshot)
         sync.noteLibraryTitles(
             Dictionary(uniqueKeysWithValues: snapshot.tracks.map { ($0.id, $0.track.title) }),

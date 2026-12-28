@@ -40,7 +40,7 @@ struct LWRootView: View {
             LWSyncProgressView()
         case .paired, .pairedWithPendingSync:
             LWSetupFinishedView()
-        case .revoked, .authorizationExpired, .recoverableFailure:
+        case .authorizationExpired, .recoverableFailure:
             LWSetupRecoveryView()
         default:
             LWSetupWelcomeView()
