@@ -13,7 +13,7 @@ cliSwiftSettings.append(.define("AE_MACOS_CLI"))
 let package = Package(
     name: "AudioExperienceKit",
     platforms: [
-        .iOS("26.0"),
+        .iOS("18.0"),
         .macOS(.v13),
     ],
     products: [

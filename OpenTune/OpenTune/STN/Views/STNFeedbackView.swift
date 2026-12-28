@@ -62,8 +62,7 @@ struct STNFeedbackView: View {
                         .foregroundStyle(pick.color.ink)
                         .frame(maxWidth: .infinity, minHeight: 38)
                 }
-                .buttonStyle(.glassProminent)
-                .tint(pick.color.tint)
+                .liquidGlassButton(prominent: true, tint: pick.color.tint)
                 .disabled(vote == .general && reasons.isEmpty && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .padding()
             }

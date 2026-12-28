@@ -14,7 +14,7 @@ struct IntroFrameView: View {
             if let scene = frame.scene {
                 SceneLayer(scene: scene, canvasSize: canvasSize, content: content)
             }
-            GlassEffectContainer(spacing: 44) {
+            IntroGlassContainer(spacing: 44) {
                 ZStack {
                     ForEach(frame.glass) { piece in
                         GlassPieceView(piece: piece, canvasSize: canvasSize)
@@ -67,19 +67,53 @@ struct IntroFrameView: View {
     }
 }
 
+/// Uses the system Liquid Glass container on iOS/macOS 26 and later, and a plain
+/// stack with material pieces on earlier systems.
+private struct IntroGlassContainer<Content: View>: View {
+    let spacing: CGFloat
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) { content() }
+        } else {
+            content()
+        }
+    }
+}
+
 private struct GlassPieceView: View {
     let piece: GlassPiece
     let canvasSize: CGSize
 
     var body: some View {
-        Color.clear
+        GlassPieceSurface(piece: piece)
             .frame(width: canvasSize.width, height: canvasSize.height)
-            .glassEffect(
-                piece.tint > 0 ? .clear.tint(.white.opacity(piece.tint)) : .clear,
-                in: PlacedPath(path: piece.path)
-            )
             .blur(radius: piece.blur)
             .opacity(piece.opacity)
+    }
+}
+
+private struct GlassPieceSurface: View {
+    let piece: GlassPiece
+
+    var body: some View {
+        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, *) {
+            Color.clear
+                .glassEffect(
+                    piece.tint > 0 ? .clear.tint(.white.opacity(piece.tint)) : .clear,
+                    in: PlacedPath(path: piece.path)
+                )
+        } else {
+            PlacedPath(path: piece.path)
+                .fill(.ultraThinMaterial, style: FillStyle(eoFill: true))
+                .overlay {
+                    if piece.tint > 0 {
+                        PlacedPath(path: piece.path)
+                            .fill(Color.white.opacity(piece.tint * 0.4), style: FillStyle(eoFill: true))
+                    }
+                }
+        }
     }
 }
 

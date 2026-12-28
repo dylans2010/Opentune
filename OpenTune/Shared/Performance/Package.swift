@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "AppPerformance",
-    platforms: [.iOS(.v26), .macOS(.v15)],
+    platforms: [.iOS(.v18), .macOS(.v15)],
     products: [
         .library(name: "AppPerformance", targets: ["AppPerformance"]),
     ],

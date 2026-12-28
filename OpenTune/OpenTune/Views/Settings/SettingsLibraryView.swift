@@ -13,6 +13,7 @@ struct LibrarySettingsView: View {
     @State private var confirmResetProfile = false
 
     private var appleIntelligenceAvailable: Bool {
+        guard #available(iOS 26.0, *) else { return false }
         if case .available = SystemLanguageModel.default.availability { return true }
         return false
     }

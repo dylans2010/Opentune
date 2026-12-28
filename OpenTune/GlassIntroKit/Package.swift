@@ -11,7 +11,7 @@ let package = Package(
     defaultLocalization: "en",
     platforms: [
         .macOS(.v26),
-        .iOS(.v26),
+        .iOS(.v18),
     ],
     products: [
         .library(name: "GlassIntroKit", targets: ["GlassIntroKit"]),

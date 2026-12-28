@@ -8,7 +8,6 @@ struct CreatePlaylistView: View {
     @PlayerHandle private var player
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openRoute) private var openRoute
-    @Environment(\.supportsImagePlayground) private var supportsImagePlayground
     @StateObject private var previews = PreviewCoordinator()
 
     let initialSongs: [Song]
@@ -114,11 +113,11 @@ struct CreatePlaylistView: View {
                     photoItem = nil
                 }
             }
-            .imagePlaygroundSheet(isPresented: $showImagePlayground) { url in
+            .modifier(ImagePlaygroundSheetModifier(isPresented: $showImagePlayground) { url in
                 if let data = try? Data(contentsOf: url), let normalized = normalizedCoverJPEG(data) {
                     customArtworkData = normalized
                 }
-            }
+            })
             .alert("Couldn't Create Playlist", isPresented: Binding(
                 get: { errorMessage != nil },
                 set: { if !$0 { errorMessage = nil } }
@@ -252,14 +251,16 @@ struct CreatePlaylistView: View {
                         } label: {
                             Label("Customize Artwork", systemImage: "paintbrush.pointed")
                         }
-                        if supportsImagePlayground {
-                            Button {
-                                showImagePlayground = true
-                            } label: {
-                                Label {
-                                    Text("Create with Image Playground")
-                                } icon: {
-                                    IntelligenceSymbol(size: 16)
+                        ImagePlaygroundSupport { supported in
+                            if supported {
+                                Button {
+                                    showImagePlayground = true
+                                } label: {
+                                    Label {
+                                        Text("Create with Image Playground")
+                                    } icon: {
+                                        IntelligenceSymbol(size: 16)
+                                    }
                                 }
                             }
                         }

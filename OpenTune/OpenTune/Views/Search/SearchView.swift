@@ -167,7 +167,9 @@ struct SearchView: View {
             .accessibilityIdentifier("search-ask-for-music")
         }
 
-        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        if #available(iOS 26.0, *) {
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        }
 
         ToolbarItem(placement: .topBarTrailing) {
             Button {

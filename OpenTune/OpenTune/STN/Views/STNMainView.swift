@@ -52,7 +52,7 @@ struct STNMainView: View {
                                     Text("Download a song or open its synced lyrics in Listenify to find a timed highlight.")
                                 }
                             } actions: {
-                                Button("Check Library") { coordinator.rescan() }.buttonStyle(.glass)
+                                Button("Check Library") { coordinator.rescan() }.liquidGlassButton()
                             }
                         }
                     }
@@ -168,20 +168,20 @@ struct STNMainView: View {
                 } label: {
                     Image(systemName: "hand.thumbsup").frame(width: 30, height: 34)
                 }
-                .buttonStyle(.glass).accessibilityLabel("Like this Note")
+                .liquidGlassButton().accessibilityLabel("Like this Note")
                 Button {
                     feedbackRequest = STNFeedbackRequest(pick: pick, vote: .rejected)
                 } label: {
                     Image(systemName: "hand.thumbsdown").frame(width: 30, height: 34)
                 }
-                .buttonStyle(.glass).accessibilityLabel("Dislike this Note")
+                .liquidGlassButton().accessibilityLabel("Dislike this Note")
                 let saved = coordinator.feedback.social.saved[pick.momentID] != nil
                 Button {
                     if saved { archive = .saved } else { respond(.saved, pick) }
                 } label: {
                     Image(systemName: saved ? "bookmark.fill" : "bookmark").frame(width: 30, height: 34)
                 }
-                .buttonStyle(.glass)
+                .liquidGlassButton()
                 .accessibilityLabel(saved ? String(localized: "Saved Notes") : String(localized: "Save for Later"))
                 if coordinator.picks.count > 1 {
                     Button {
@@ -192,7 +192,7 @@ struct STNMainView: View {
                             .frame(maxWidth: .infinity, minHeight: 36)
                             .foregroundStyle(pick.color.ink)
                     }
-                    .buttonStyle(.glassProminent).tint(pick.color.tint)
+                    .liquidGlassButton(prominent: true, tint: pick.color.tint)
                     .accessibilityLabel("Next Recommendation")
                 }
             }

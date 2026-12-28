@@ -247,6 +247,7 @@ struct MusicMemorySettingsView: View {
     }
 
     private var foundationModelsAvailable: Bool {
+        guard #available(iOS 26.0, *) else { return false }
         if case .available = SystemLanguageModel.default.availability { return true }
         return false
     }
@@ -257,6 +258,10 @@ struct MusicMemorySettingsView: View {
 
     private func generateTasteSummary() async {
         guard canGenerateTasteSummary else { return }
+        guard #available(iOS 26.0, *) else {
+            tasteSummaryError = "Apple Intelligence is unavailable on this device."
+            return
+        }
         generatingTasteSummary = true
         tasteSummaryError = nil
         defer { generatingTasteSummary = false }

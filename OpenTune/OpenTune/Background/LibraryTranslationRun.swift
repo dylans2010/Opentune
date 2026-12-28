@@ -18,12 +18,14 @@ final class LibraryTranslationRun: ObservableObject {
     @Published private(set) var unresolved: Int?
     private var requestID: String?
     private var work: Task<Void, Never>?
-    private var continued: BGContinuedProcessingTask?
+    /// Holds a `BGContinuedProcessingTask` on iOS 26 and later; always nil earlier.
+    private var continued: Any?
     private var observation: AnyCancellable?
 
     private init() {}
 
     private func requestBackgroundTime() {
+        guard #available(iOS 26.0, *) else { return }
         guard BackgroundTaskPolicy.isEnabled, UIApplication.shared.applicationState == .active,
               !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
         let id = Self.identifierPrefix + UUID().uuidString
@@ -91,6 +93,7 @@ final class LibraryTranslationRun: ObservableObject {
         finish(success: false)
     }
 
+    @available(iOS 26.0, *)
     private func attach(_ task: BGContinuedProcessingTask) {
         continued = task
         mode = .continued
@@ -99,7 +102,8 @@ final class LibraryTranslationRun: ObservableObject {
         let identity = ObjectIdentifier(task)
         task.expirationHandler = { @Sendable in
             Task { @MainActor in
-                guard let current = Self.shared.continued, ObjectIdentifier(current) == identity else { return }
+                guard let current = Self.shared.continued as? BGContinuedProcessingTask,
+                      ObjectIdentifier(current) == identity else { return }
                 Self.shared.pause()
             }
         }
@@ -112,7 +116,7 @@ final class LibraryTranslationRun: ObservableObject {
     }
 
     private func updateProgress() {
-        guard let continued else { return }
+        guard #available(iOS 26.0, *), let continued = continued as? BGContinuedProcessingTask else { return }
         guard BackgroundTaskPolicy.isEnabled else {
             endBackgroundTime(success: false)
             mode = .foreground
@@ -135,7 +139,7 @@ final class LibraryTranslationRun: ObservableObject {
     }
 
     private func endBackgroundTime(success: Bool) {
-        if let continued {
+        if #available(iOS 26.0, *), let continued = continued as? BGContinuedProcessingTask {
             continued.expirationHandler = nil
             if success { continued.progress.completedUnitCount = continued.progress.totalUnitCount }
             continued.setTaskCompleted(success: success)

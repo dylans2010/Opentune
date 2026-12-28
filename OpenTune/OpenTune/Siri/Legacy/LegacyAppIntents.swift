@@ -111,7 +111,6 @@ struct PlayFavoritesIntent: AppIntent, AudioPlaybackIntent {
 
     static let title: LocalizedStringResource = "Play Favorites"
     static let description: IntentDescription? = IntentDescription("Plays your liked songs in Listenify.")
-    static let supportedModes: IntentModes = .background
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
@@ -126,7 +125,6 @@ struct StartShuffleIntent: AppIntent, AudioPlaybackIntent {
 
     static let title: LocalizedStringResource = "Shuffle Library"
     static let description: IntentDescription? = IntentDescription("Shuffles your queue or library in Listenify.")
-    static let supportedModes: IntentModes = .background
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
@@ -141,7 +139,6 @@ struct PlayPlaylistIntent: AppIntent, AudioPlaybackIntent {
 
     static let title: LocalizedStringResource = "Play Playlist"
     static let description: IntentDescription? = IntentDescription("Plays one of your Listenify playlists.")
-    static let supportedModes: IntentModes = .background
 
     @Parameter(title: "Playlist")
     var playlist: PlaylistEntity
@@ -168,7 +165,6 @@ struct PlaySongIntent: AppIntent, AudioPlaybackIntent {
 
     static let title: LocalizedStringResource = "Play Song"
     static let description: IntentDescription? = IntentDescription("Plays a song from your Listenify library, followed by its radio.")
-    static let supportedModes: IntentModes = .background
 
     @Parameter(title: "Song")
     var song: SongEntity
@@ -192,7 +188,6 @@ struct StartRadioIntent: AppIntent, AudioPlaybackIntent {
     static let description: IntentDescription? = IntentDescription(
         "Starts a radio station from a song, or from the song playing now when none is chosen."
     )
-    static let supportedModes: IntentModes = .background
 
     @Parameter(title: "Song")
     var song: SongEntity?
@@ -212,7 +207,7 @@ struct StartRadioIntent: AppIntent, AudioPlaybackIntent {
 struct SearchLibraryIntent: AppIntent {
     static let title: LocalizedStringResource = "Search in Listenify"
     static let description: IntentDescription? = IntentDescription("Opens Listenify's search with your query.")
-    static let supportedModes: IntentModes = .foreground
+    static var openAppWhenRun: Bool { true }
 
     @Parameter(title: "Query", requestValueDialog: "What do you want to search for?")
     var query: String
@@ -256,7 +251,7 @@ struct SetSleepTimerIntent: AppIntent {
 struct OpenNowPlayingIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Now Playing"
     static let description: IntentDescription? = IntentDescription("Opens the Now Playing screen in Listenify.")
-    static let supportedModes: IntentModes = .foreground
+    static var openAppWhenRun: Bool { true }
 
     @MainActor
     func perform() async throws -> some IntentResult {
@@ -269,7 +264,7 @@ struct OpenNowPlayingIntent: AppIntent {
 struct OpenLyricsIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Lyrics"
     static let description: IntentDescription? = IntentDescription("Opens lyrics for the current track in Listenify.")
-    static let supportedModes: IntentModes = .foreground
+    static var openAppWhenRun: Bool { true }
 
     @MainActor
     func perform() async throws -> some IntentResult {

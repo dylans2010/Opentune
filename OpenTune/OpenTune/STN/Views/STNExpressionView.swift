@@ -27,7 +27,7 @@ struct STNDiscoverView: View {
                 Spacer(minLength: 4)
                 Button { expressing = true } label: {
                     Label("Express Yourself", systemImage: "text.bubble")
-                }.buttonStyle(.glass)
+                }.liquidGlassButton()
             }
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(.primary)

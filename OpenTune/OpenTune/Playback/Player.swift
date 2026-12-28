@@ -5616,7 +5616,9 @@ final class Player: ObservableObject {
         ]
         if let album = song.albumName { info[MPMediaItemPropertyAlbumTitle] = album }
         if let isrc = currentSongISRC { info[MPNowPlayingInfoPropertyInternationalStandardRecordingCode] = isrc }
-        info.merge(MotionArtworkManager.shared.nowPlayingAnimatedArtworkInfo(for: song)) { _, new in new }
+        if #available(iOS 26.0, *) {
+            info.merge(MotionArtworkManager.shared.nowPlayingAnimatedArtworkInfo(for: song)) { _, new in new }
+        }
         let existing = MPNowPlayingInfoCenter.default().nowPlayingInfo
         if artworkFor == song.videoId, let art = existing?[MPMediaItemPropertyArtwork] { info[MPMediaItemPropertyArtwork] = art }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info

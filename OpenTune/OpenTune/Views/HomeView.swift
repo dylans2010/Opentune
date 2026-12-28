@@ -344,7 +344,9 @@ struct HomeView: View {
                     .accessibilityLabel("Social")
                 }
 
-                ToolbarSpacer(.fixed, placement: .navigationBarTrailing)
+                if #available(iOS 26.0, *) {
+                    ToolbarSpacer(.fixed, placement: .navigationBarTrailing)
+                }
             }
 
             ToolbarItem(placement: .navigationBarTrailing) {

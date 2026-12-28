@@ -66,8 +66,9 @@ enum STNFeedbackEngine {
         result.writtenAdjustments = fallback
         guard !Task.isCancelled, FeatureFlags.isEnabled(FeatureFlags.songToNote),
               !ProcessInfo.processInfo.isLowPowerModeEnabled,
-              ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue,
-              SystemLanguageModel.default.isAvailable else { return result }
+              ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue else { return result }
+        guard #available(iOS 26.0, *) else { return result }
+        guard SystemLanguageModel.default.isAvailable else { return result }
         let session = LanguageModelSession(instructions: """
             Classify a listener's feedback. Respond only with space-separated signed words.
             +word means requested, -word means disliked. Use only explicit preferences.

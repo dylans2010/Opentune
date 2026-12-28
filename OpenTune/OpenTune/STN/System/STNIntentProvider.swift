@@ -12,6 +12,7 @@ enum STNAction: String, AppEnum {
     ]
 }
 
+@available(iOS 26.0, *)
 struct STNIntent: SiriCataloguedIntent {
     static let title: LocalizedStringResource = "Song to Note"
     static let description = IntentDescription("Find, preview or save a Note in Listenify.", categoryName: "Recommendations")

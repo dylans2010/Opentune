@@ -4488,7 +4488,6 @@ struct TrackMetadataEditor: View {
 
 struct PlaylistArtworkMenu: View {
     @EnvironmentObject private var library: Library
-    @Environment(\.supportsImagePlayground) private var supportsImagePlayground
     let playlist: LocalPlaylist
 
     @State private var photoItem: PhotosPickerItem?
@@ -4520,14 +4519,16 @@ struct PlaylistArtworkMenu: View {
             } label: {
                 Label("Customize Artwork", systemImage: "paintbrush.pointed")
             }
-            if supportsImagePlayground {
-                Button {
-                    showImagePlayground = true
-                } label: {
-                    Label {
-                        Text("Create with Image Playground")
-                    } icon: {
-                        IntelligenceSymbol(size: 16)
+            ImagePlaygroundSupport { supported in
+                if supported {
+                    Button {
+                        showImagePlayground = true
+                    } label: {
+                        Label {
+                            Text("Create with Image Playground")
+                        } icon: {
+                            IntelligenceSymbol(size: 16)
+                        }
                     }
                 }
             }
@@ -4558,9 +4559,9 @@ struct PlaylistArtworkMenu: View {
                 if let data = image.jpegData(compressionQuality: 0.9) { apply(data) }
             }
         }
-        .imagePlaygroundSheet(isPresented: $showImagePlayground) { url in
+        .modifier(ImagePlaygroundSheetModifier(isPresented: $showImagePlayground) { url in
             if let data = try? Data(contentsOf: url) { apply(data) }
-        }
+        })
         .onChange(of: photoItem) { _, item in
             guard let item else { return }
             Task {

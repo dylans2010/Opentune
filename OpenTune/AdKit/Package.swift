@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "AdKit",
     platforms: [
-        .iOS(.v26),
+        .iOS(.v18),
         .macOS(.v14),
         .tvOS(.v18),
         .watchOS(.v11),

@@ -284,6 +284,25 @@ struct RootView: View {
 
     @ViewBuilder
     private var tabContent: some View {
+        if #available(iOS 26.0, *) {
+            tabContentWithAccessory
+        } else if showsBottomAccessory {
+            baseTabContent
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    FloatingMiniPlayer(
+                        openPlayer: { openPlayer(.nowPlaying) },
+                        openRadio: { station in activeSheet = .radio(station) },
+                        isHidden: playerCover != nil
+                    )
+                }
+        } else {
+            baseTabContent
+        }
+    }
+
+    @available(iOS 26.0, *)
+    @ViewBuilder
+    private var tabContentWithAccessory: some View {
         if #available(iOS 26.1, *) {
             baseTabContent
                 .tabViewBottomAccessory(isEnabled: showsBottomAccessory) {
@@ -328,7 +347,7 @@ struct RootView: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
-        .tabBarMinimizeBehavior(.never)
+        .modifier(TabBarMinimizeDisabled())
         .tint(AppTheme.accent)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if connection.showsStatus {

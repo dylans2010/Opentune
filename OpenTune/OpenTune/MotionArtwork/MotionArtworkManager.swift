@@ -87,7 +87,7 @@ final class MotionArtworkManager: ObservableObject {
     private var playbacks: [String: (playback: MotionArtworkPlayback, owners: Set<UUID>)] = [:]
     private var nowPlayingSong: Song?
     private var nowPlayingResolving: [String: Int] = [:]
-    private var nowPlayingArtwork: (id: String, artwork: MPMediaItemAnimatedArtwork)?
+    private var nowPlayingArtwork: (id: String, artwork: Any)?
     var nowPlayingStateProvider: (() -> (isPlaying: Bool, position: Double, rate: Double))?
 
     private func restampPlaybackState(_ info: inout [String: Any]) {
@@ -269,6 +269,7 @@ final class MotionArtworkManager: ObservableObject {
         }
     }
 
+    @available(iOS 26.0, *)
     func nowPlayingAnimatedArtworkInfo(for song: Song) -> [String: Any] {
         nowPlayingSong = song
         guard FeatureFlags.isEnabled(FeatureFlags.motionArtwork),
@@ -287,6 +288,7 @@ final class MotionArtworkManager: ObservableObject {
         return info
     }
 
+    @available(iOS 26.0, *)
     private func nowPlayingArtwork(for song: Song, prefersTall: Bool) -> MPMediaItemAnimatedArtwork? {
         let request = MotionArtworkRequest(song: song, prefersTall: prefersTall)
         switch resolved[request.id] {
@@ -298,6 +300,7 @@ final class MotionArtworkManager: ObservableObject {
         }
     }
 
+    @available(iOS 26.0, *)
     private func resolveForNowPlaying(_ song: Song, _ request: MotionArtworkRequest) {
         let generation = revision
         guard nowPlayingResolving[request.id] != generation else { return }
@@ -317,9 +320,13 @@ final class MotionArtworkManager: ObservableObject {
         }
     }
 
+    @available(iOS 26.0, *)
     private func animatedArtwork(for asset: MotionArtworkAsset) -> MPMediaItemAnimatedArtwork? {
         guard let preview = asset.previewURL else { return nil }
-        if let cached = nowPlayingArtwork, cached.id == asset.artworkID { return cached.artwork }
+        if let cached = nowPlayingArtwork, cached.id == asset.artworkID,
+           let cachedArtwork = cached.artwork as? MPMediaItemAnimatedArtwork {
+            return cachedArtwork
+        }
         let artwork = Self.makeAnimatedArtwork(id: asset.artworkID, video: asset.videoURL, preview: preview)
         nowPlayingArtwork = (asset.artworkID, artwork)
         if asset.source == .embedded || asset.source == .remote {
@@ -329,6 +336,7 @@ final class MotionArtworkManager: ObservableObject {
         return artwork
     }
 
+    @available(iOS 26.0, *)
     private nonisolated static func makeAnimatedArtwork(id: String, video: URL, preview: URL) -> MPMediaItemAnimatedArtwork {
         MPMediaItemAnimatedArtwork(
             artworkID: id,
@@ -357,12 +365,14 @@ final class MotionArtworkManager: ObservableObject {
     private func refreshNowPlaying() {
         guard let song = nowPlayingSong, var info = MPNowPlayingInfoCenter.default().nowPlayingInfo,
               info[MPMediaItemPropertyTitle] as? String == song.title else { return }
-        if info.removeValue(forKey: MPNowPlayingInfoProperty1x1AnimatedArtwork) != nil
-            || info.removeValue(forKey: MPNowPlayingInfoProperty3x4AnimatedArtwork) != nil {
-            restampPlaybackState(&info)
-            MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        if #available(iOS 26.0, *) {
+            if info.removeValue(forKey: MPNowPlayingInfoProperty1x1AnimatedArtwork) != nil
+                || info.removeValue(forKey: MPNowPlayingInfoProperty3x4AnimatedArtwork) != nil {
+                restampPlaybackState(&info)
+                MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+            }
+            _ = nowPlayingAnimatedArtworkInfo(for: song)
         }
-        _ = nowPlayingAnimatedArtworkInfo(for: song)
     }
 
     private func systemConditionsChanged(_ next: MotionArtworkSystemConditions) {

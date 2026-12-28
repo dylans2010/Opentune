@@ -3209,7 +3209,11 @@ struct ArtworkCustomizerView: View {
         }
         describeTask = Task { @MainActor in
             do {
-                try await ArtworkDescribeEngine.generate(prompt: prompt, coordinator: coordinator)
+                if #available(iOS 26.0, *) {
+                    try await ArtworkDescribeEngine.generate(prompt: prompt, coordinator: coordinator)
+                } else {
+                    throw ArtworkDescribeError.unavailable
+                }
                 guard !Task.isCancelled else { throw CancellationError() }
                 coordinator.apply = nil
                 isDescribing = false
@@ -3734,6 +3738,7 @@ enum ArtworkDescribeError: LocalizedError {
     }
 }
 
+@available(iOS 26.0, *)
 @MainActor
 enum ArtworkDescribeEngine {
     static var isAvailable: Bool {
@@ -3814,18 +3819,21 @@ enum ArtworkDescribeEngine {
     """
 }
 
+@available(iOS 26.0, *)
 @Generable(description: "Arguments for applying a cover template.")
 struct ArtworkTemplateArgs {
     @Guide(description: "Template name from the tool description.")
     var template: String
 }
 
+@available(iOS 26.0, *)
 @Generable(description: "Arguments for applying a preset artwork look.")
 struct ArtworkLookArgs {
     @Guide(description: "Look name from the tool description.")
     var look: String
 }
 
+@available(iOS 26.0, *)
 @Generable(description: "Arguments for setting the artwork background.")
 struct ArtworkBackgroundArgs {
     @Guide(description: "One to four colors as hex strings or color names.")
@@ -3839,6 +3847,7 @@ struct ArtworkBackgroundArgs {
     var mirror: Bool?
 }
 
+@available(iOS 26.0, *)
 @Generable(description: "Arguments for setting the artwork frame.")
 struct ArtworkFrameArgs {
     @Guide(description: "Frame style from the tool description.")
@@ -3847,6 +3856,7 @@ struct ArtworkFrameArgs {
     var width: Double?
 }
 
+@available(iOS 26.0, *)
 @Generable(description: "Arguments for applying a color filter.")
 struct ArtworkFilterArgs {
     @Guide(description: "Filter name from the tool description.")
@@ -3854,6 +3864,7 @@ struct ArtworkFilterArgs {
     var strength: Double?
 }
 
+@available(iOS 26.0, *)
 @Generable(description: "Arguments for adjusting color and tone.")
 struct ArtworkAdjustArgs {
     var brightness: Double?
@@ -3864,6 +3875,7 @@ struct ArtworkAdjustArgs {
     var softness: Double?
 }
 
+@available(iOS 26.0, *)
 @Generable(description: "Arguments for enabling or disabling duotone.")
 struct ArtworkDuotoneArgs {
     var enabled: Bool
@@ -3871,6 +3883,7 @@ struct ArtworkDuotoneArgs {
     var highlightColor: String?
 }
 
+@available(iOS 26.0, *)
 @Generable(description: "Arguments for setting light and texture effects.")
 struct ArtworkEffectsArgs {
     var grain: Double?
@@ -3881,6 +3894,7 @@ struct ArtworkEffectsArgs {
     var scanlines: Double?
 }
 
+@available(iOS 26.0, *)
 @Generable(description: "Arguments for adding a text label.")
 struct ArtworkLabelArgs {
     @Guide(description: "Short label text, at most 80 characters.")
@@ -3901,6 +3915,7 @@ struct ArtworkLabelArgs {
     var y: Double?
 }
 
+@available(iOS 26.0, *)
 @Generable(description: "Arguments for adding a styled title preset.")
 struct ArtworkTitlePresetArgs {
     @Guide(description: "Preset name from the tool description.")
@@ -3908,6 +3923,7 @@ struct ArtworkTitlePresetArgs {
     var text: String?
 }
 
+@available(iOS 26.0, *)
 @Generable(description: "Arguments for adding a sticker.")
 struct ArtworkStickerArgs {
     @Guide(description: "An SF Symbol name or a single emoji.")
@@ -3921,30 +3937,35 @@ struct ArtworkStickerArgs {
     var y: Double?
 }
 
+@available(iOS 26.0, *)
 @Generable(description: "Arguments for clearing artwork layers.")
 struct ArtworkClearLayersArgs {
     @Guide(description: "labels, stickers, images or all.")
     var kind: String
 }
 
+@available(iOS 26.0, *)
 @Generable(description: "Arguments for resetting the canvas.")
 struct ArtworkResetCanvasArgs {
     @Guide(description: "Pass true to reset the canvas.")
     var reset: Bool
 }
 
+@available(iOS 26.0, *)
 @Generable(description: "Arguments for shuffling the style.")
 struct ArtworkShuffleArgs {
     @Guide(description: "A short note about the intended vibe.")
     var note: String
 }
 
+@available(iOS 26.0, *)
 @Generable(description: "Arguments for finishing the design.")
 struct ArtworkFinishArgs {
     @Guide(description: "One-sentence summary of the finished artwork.")
     var summary: String
 }
 
+@available(iOS 26.0, *)
 struct ArtworkUseTemplateTool: Tool {
     typealias Arguments = ArtworkTemplateArgs
     typealias Output = String
@@ -3963,6 +3984,7 @@ struct ArtworkUseTemplateTool: Tool {
     }
 }
 
+@available(iOS 26.0, *)
 struct ArtworkUseLookTool: Tool {
     typealias Arguments = ArtworkLookArgs
     typealias Output = String
@@ -3981,6 +4003,7 @@ struct ArtworkUseLookTool: Tool {
     }
 }
 
+@available(iOS 26.0, *)
 struct ArtworkSetBackgroundTool: Tool {
     typealias Arguments = ArtworkBackgroundArgs
     typealias Output = String
@@ -4008,6 +4031,7 @@ struct ArtworkSetBackgroundTool: Tool {
     }
 }
 
+@available(iOS 26.0, *)
 struct ArtworkSetFrameTool: Tool {
     typealias Arguments = ArtworkFrameArgs
     typealias Output = String
@@ -4026,6 +4050,7 @@ struct ArtworkSetFrameTool: Tool {
     }
 }
 
+@available(iOS 26.0, *)
 struct ArtworkSetFilterTool: Tool {
     typealias Arguments = ArtworkFilterArgs
     typealias Output = String
@@ -4044,6 +4069,7 @@ struct ArtworkSetFilterTool: Tool {
     }
 }
 
+@available(iOS 26.0, *)
 struct ArtworkAdjustColorsTool: Tool {
     typealias Arguments = ArtworkAdjustArgs
     typealias Output = String
@@ -4064,6 +4090,7 @@ struct ArtworkAdjustColorsTool: Tool {
     }
 }
 
+@available(iOS 26.0, *)
 struct ArtworkSetDuotoneTool: Tool {
     typealias Arguments = ArtworkDuotoneArgs
     typealias Output = String
@@ -4081,6 +4108,7 @@ struct ArtworkSetDuotoneTool: Tool {
     }
 }
 
+@available(iOS 26.0, *)
 struct ArtworkSetEffectsTool: Tool {
     typealias Arguments = ArtworkEffectsArgs
     typealias Output = String
@@ -4101,6 +4129,7 @@ struct ArtworkSetEffectsTool: Tool {
     }
 }
 
+@available(iOS 26.0, *)
 struct ArtworkAddLabelTool: Tool {
     typealias Arguments = ArtworkLabelArgs
     typealias Output = String
@@ -4135,6 +4164,7 @@ struct ArtworkAddLabelTool: Tool {
     }
 }
 
+@available(iOS 26.0, *)
 struct ArtworkAddTitlePresetTool: Tool {
     typealias Arguments = ArtworkTitlePresetArgs
     typealias Output = String
@@ -4153,6 +4183,7 @@ struct ArtworkAddTitlePresetTool: Tool {
     }
 }
 
+@available(iOS 26.0, *)
 struct ArtworkAddStickerTool: Tool {
     typealias Arguments = ArtworkStickerArgs
     typealias Output = String
@@ -4175,6 +4206,7 @@ struct ArtworkAddStickerTool: Tool {
     }
 }
 
+@available(iOS 26.0, *)
 struct ArtworkClearLayersTool: Tool {
     typealias Arguments = ArtworkClearLayersArgs
     typealias Output = String
@@ -4188,6 +4220,7 @@ struct ArtworkClearLayersTool: Tool {
     }
 }
 
+@available(iOS 26.0, *)
 struct ArtworkResetCanvasTool: Tool {
     typealias Arguments = ArtworkResetCanvasArgs
     typealias Output = String
@@ -4202,6 +4235,7 @@ struct ArtworkResetCanvasTool: Tool {
     }
 }
 
+@available(iOS 26.0, *)
 struct ArtworkShuffleStyleTool: Tool {
     typealias Arguments = ArtworkShuffleArgs
     typealias Output = String
@@ -4216,6 +4250,7 @@ struct ArtworkShuffleStyleTool: Tool {
     }
 }
 
+@available(iOS 26.0, *)
 struct ArtworkFinishDesignTool: Tool {
     typealias Arguments = ArtworkFinishArgs
     typealias Output = String
@@ -4251,7 +4286,8 @@ private struct ArtworkDescribeSheet: View {
     }
 
     private var available: Bool {
-        ArtworkDescribeEngine.isAvailable
+        if #available(iOS 26.0, *) { return ArtworkDescribeEngine.isAvailable }
+        return false
     }
 
     var body: some View {

@@ -77,9 +77,14 @@ final class ConcertLocationStore: NSObject, CLLocationManagerDelegate {
                 lastError = String(localized: "Listenify couldn't find that place.")
                 return false
             }
-            let location = item.location
+            let mapCoordinate: CLLocationCoordinate2D
+            if #available(iOS 26.0, *) {
+                mapCoordinate = item.location.coordinate
+            } else {
+                mapCoordinate = item.placemark.coordinate
+            }
             let value = ConcertCoordinate(
-                latitude: location.coordinate.latitude, longitude: location.coordinate.longitude
+                latitude: mapCoordinate.latitude, longitude: mapCoordinate.longitude
             )
             coordinate = value
             placeDescription = Self.description(for: item) ?? query
@@ -113,10 +118,17 @@ final class ConcertLocationStore: NSObject, CLLocationManagerDelegate {
     }
 
     private static func description(for item: MKMapItem) -> String? {
-        let representations = item.addressRepresentations
-        let parts = [representations?.cityName, representations?.regionName]
-            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
+        let parts: [String]
+        if #available(iOS 26.0, *) {
+            let representations = item.addressRepresentations
+            parts = [representations?.cityName, representations?.regionName]
+                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        } else {
+            parts = [item.placemark.locality, item.placemark.administrativeArea]
+                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 

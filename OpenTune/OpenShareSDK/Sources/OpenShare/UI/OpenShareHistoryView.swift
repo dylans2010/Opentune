@@ -29,10 +29,48 @@ public struct OpenShareHistoryView: View {
     }
 
     public var body: some View {
-        Group {
-            if isLoading {
-                ProgressView("Loading transfer history")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+        content
+            .navigationTitle("Open Share History")
+            .toolbar {
+                if !entries.isEmpty || !interrupted.isEmpty {
+                    ToolbarItem(placement: .destructiveAction) {
+                        Button("Clear", role: .destructive) { confirmsClear = true }
+                    }
+                }
+            }
+            .task { await reload() }
+            .fileExporter(
+                isPresented: $showsExporter, document: exportFile, contentType: exportFile?.contentType ?? .data,
+                defaultFilename: exportFile?.file.suggestedFilename
+            ) { outcome in
+                if case let .failure(error) = outcome { errorMessage = error.localizedDescription }
+                exportFile = nil
+            }
+            .confirmationDialog("Remove all transfer history?", isPresented: $confirmsClear, titleVisibility: .visible) {
+                Button("Remove History and Files", role: .destructive) {
+                    Task {
+                        for id in entries.map(\.id) + interrupted.map(\.id) { await client.deleteTransfer(id: id) }
+                        await reload()
+                    }
+                }
+            } message: {
+                Text("Generated Open Share files are deleted too. Playlists already in \(configuration.destination.identity.displayName) are not affected.")
+            }
+            .alert("Couldn't Export", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "")
+            }
+            .sheet(item: $opened, onDismiss: { Task { await reload() } }) { transfer in
+                OpenShareTransferView(configuration: configuration, source: .transfer(id: transfer.id))
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if isLoading {
+            ProgressView("Loading transfer history")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if entries.isEmpty && interrupted.isEmpty {
                 if #available(iOS 17.0, macOS 14.0, *) {
                     ContentUnavailableView {
@@ -58,41 +96,6 @@ public struct OpenShareHistoryView: View {
             } else {
                 listContent
             }
-        }
-        .navigationTitle("Open Share History")
-        .toolbar {
-            if !entries.isEmpty || !interrupted.isEmpty {
-                ToolbarItem(placement: .destructiveAction) {
-                    Button("Clear", role: .destructive) { confirmsClear = true }
-                }
-            }
-        }
-        .task { await reload() }
-        .sheet(item: $opened, onDismiss: { Task { await reload() } }) { transfer in
-            OpenShareTransferView(configuration: configuration, source: .transfer(id: transfer.id))
-        }
-        .fileExporter(
-            isPresented: $showsExporter, document: exportFile, contentType: exportFile?.contentType ?? .data,
-            defaultFilename: exportFile?.file.suggestedFilename
-        ) { outcome in
-            if case let .failure(error) = outcome { errorMessage = error.localizedDescription }
-            exportFile = nil
-        }
-        .confirmationDialog("Remove all transfer history?", isPresented: $confirmsClear, titleVisibility: .visible) {
-            Button("Remove History and Files", role: .destructive) {
-                Task {
-                    for id in entries.map(\.id) + interrupted.map(\.id) { await client.deleteTransfer(id: id) }
-                    await reload()
-                }
-            }
-        } message: {
-            Text("Generated Open Share files are deleted too. Playlists already in \(configuration.destination.identity.displayName) are not affected.")
-        }
-        .alert("Couldn't Export", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
-        }
     }
 
     @ViewBuilder

@@ -89,7 +89,8 @@ enum STNExpressionEngine {
         let known = Set(STNSemanticEngine.concepts.keys).union(STNMood.allCases.map(\.rawValue))
         let conditions = ProcessInfo.processInfo
         if useModel && !conditions.isLowPowerModeEnabled && conditions.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue &&
-            FeatureFlags.isEnabled(FeatureFlags.songToNote) && SystemLanguageModel.default.isAvailable {
+            FeatureFlags.isEnabled(FeatureFlags.songToNote), #available(iOS 26.0, *),
+            SystemLanguageModel.default.isAvailable {
             let session = LanguageModelSession(instructions: """
                 Interpret the intended message of a music request, including indirect and figurative meaning.
                 Return only space-separated tags from this list: \(known.sorted().joined(separator: " ")).

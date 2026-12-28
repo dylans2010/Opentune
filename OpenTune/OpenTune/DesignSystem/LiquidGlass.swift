@@ -996,12 +996,17 @@ struct LiquidGlassModifier<S: Shape>: ViewModifier {
                 .background(tint ?? .clear, in: shape)
                 .background(AppTheme.elevatedSurface, in: shape)
                 .overlay(shape.stroke(Color.primary.opacity(contrast == .increased ? 0.5 : 0.15), lineWidth: 1))
-        } else {
+        } else if #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) {
             content
                 .glassEffect(resolvedGlass, in: shape)
+        } else {
+            content
+                .background(.regularMaterial, in: shape)
+                .overlay(shape.stroke(Color.primary.opacity(contrast == .increased ? 0.5 : 0.12), lineWidth: 1))
         }
     }
 
+    @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
     private var resolvedGlass: Glass {
         var glass = Glass.regular
         if let tint {
@@ -1019,7 +1024,11 @@ struct LiquidGlassContainer<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        GlassEffectContainer(spacing: spacing) {
+        if #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) {
+                content()
+            }
+        } else {
             content()
         }
     }
@@ -1036,12 +1045,22 @@ extension View {
 
     @ViewBuilder
     func liquidGlassButton(prominent: Bool = false, tint: Color? = nil) -> some View {
-        if prominent {
-            self.buttonStyle(.glassProminent)
-                .tint(tint)
+        if #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) {
+            if prominent {
+                self.buttonStyle(.glassProminent)
+                    .tint(tint)
+            } else {
+                self.buttonStyle(.glass)
+                    .tint(tint)
+            }
         } else {
-            self.buttonStyle(.glass)
-                .tint(tint)
+            if prominent {
+                self.buttonStyle(.borderedProminent)
+                    .tint(tint)
+            } else {
+                self.buttonStyle(.bordered)
+                    .tint(tint)
+            }
         }
     }
 

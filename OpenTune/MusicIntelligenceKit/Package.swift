@@ -6,7 +6,7 @@ import PackageDescription
 // It has no network code and never imports a cloud SDK, by design.
 let package = Package(
     name: "MusicIntelligenceKit",
-    platforms: [.iOS(.v26), .macOS(.v13)],
+    platforms: [.iOS(.v18), .macOS(.v13)],
     products: [
         .library(name: "MusicIntelligenceKit", targets: ["MusicIntelligenceKit"]),
     ],
