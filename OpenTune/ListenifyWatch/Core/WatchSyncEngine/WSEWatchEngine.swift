@@ -265,6 +265,12 @@ final class WSEWatchEngine {
     }
 
     private func fail(_ message: String, state newState: WSESyncState? = nil) {
+        // Identical consecutive failures are deduplicated: the UI shows the
+        // error once instead of re-alerting on every retry cycle.
+        if state.lastError == message, state.syncStatus.state == .failed {
+            if let newState { setSyncState(newState) }
+            return
+        }
         state.lastError = message
         state.syncStatus.lastError = message
         if let newState { setSyncState(newState) }
@@ -889,7 +895,10 @@ final class WSEWatchEngine {
             var message = error.localizedDescription
             if WSEWatchProcessing.isOutOfSpace(error) {
                 let measurement = LWCapabilitiesDetector.storageMeasurement(capacityOf: store.directory)
-                message = "Not enough storage for the library import (\(ByteCountFormatter.string(fromByteCount: measurement.availableBytes ?? 0, countStyle: .file)) free)."
+                let freeText = measurement.availableBytes.map {
+                    ByteCountFormatter.string(fromByteCount: $0, countStyle: .file)
+                } ?? "an unknown amount of"
+                message = "Not enough storage for the library import (\(freeText) free)."
             }
             fail(message, state: .failed)
             let receipt = WSETransferReceipt(
@@ -1025,6 +1034,8 @@ final class WSEWatchEngine {
         isBusy = true
         WSEWatchBackgroundCoordinator.shared.engineBusyStateChanged()
         let policy = importPolicy()
+        let measurement = LWCapabilitiesDetector.storageMeasurement(capacityOf: store.directory)
+        log("storage", "importCheck", text: "available=\(measurement.availableBytes.map(String.init) ?? "unknown") reliable=\(measurement.isReliable) requiredUncompressed=\(progress.prototype.uncompressedSize) compressed=\(progress.prototype.compressedSize) segments=\(progress.receivedCount)/\(progress.segmentCount)")
         let transactionDirectory = store.transactionDirectory
         let libraryURL = store.libraryURL
         let corrupt = state.faultInjectCorruptNextSnapshot
@@ -1109,7 +1120,10 @@ final class WSEWatchEngine {
             var message = error.localizedDescription
             if WSEWatchProcessing.isOutOfSpace(error) {
                 let measurement = LWCapabilitiesDetector.storageMeasurement(capacityOf: store.directory)
-                message = "Not enough storage for the library import (\(ByteCountFormatter.string(fromByteCount: measurement.availableBytes ?? 0, countStyle: .file)) free)."
+                let freeText = measurement.availableBytes.map {
+                    ByteCountFormatter.string(fromByteCount: $0, countStyle: .file)
+                } ?? "an unknown amount of"
+                message = "Not enough storage for the library import (\(freeText) free)."
             }
             fail(message, state: .failed)
             let transferID = progress.received[0]?.transferID ?? state.lastSnapshotTransferID ?? ""

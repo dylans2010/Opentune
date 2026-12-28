@@ -44,6 +44,9 @@ final class WSEEngineCoordinator {
     @ObservationIgnored private var performance = WSEPerformanceMonitor()
     @ObservationIgnored private var fileObserver: NSObjectProtocol?
     @ObservationIgnored private var activeSnapshotID: String?
+    /// True from `startBootstrap` until `finishPreparingSnapshot` resolves —
+    /// covers the build window before queue tasks exist.
+    @ObservationIgnored private var bootstrapInFlight = false
     @ObservationIgnored private var startedAt = Date()
     @ObservationIgnored private weak var player: Player?
     @ObservationIgnored private var playbackCancellables: Set<AnyCancellable> = []
@@ -392,6 +395,7 @@ final class WSEEngineCoordinator {
         state.syncStatus = WSESyncStatusRecord(state: .unpaired)
         state.preferences = LCWSyncPreferences()
         activeSnapshotID = nil
+        bootstrapInFlight = false
         execution.releaseAllForegroundSync()
         clearError()
         persist()
@@ -494,6 +498,7 @@ final class WSEEngineCoordinator {
         guard let credential = pairing.credential, let snapshot = authoritativeSnapshot ?? syncAuthoritativeFromLibrary(send: false) else { return }
         let snapshotID = UUID().uuidString
         activeSnapshotID = snapshotID
+        bootstrapInFlight = true
         updateState(.bootstrapStarted, fallback: .preparingSnapshot)
         log("bootstrap", "started")
         execution.retainForegroundSync(id: "bootstrap-\(snapshotID)")
@@ -580,7 +585,13 @@ final class WSEEngineCoordinator {
     }
 
     private func finishPreparingSnapshot(_ result: Result<WSEPreparedSnapshot, Error>, snapshotID: String, elapsed: TimeInterval, reason: String, usedPrecomputed: Bool = false) {
-        guard activeSnapshotID == snapshotID, let credential = pairing.credential else {
+        guard activeSnapshotID == snapshotID else {
+            store.removeSnapshotFiles(snapshotID: snapshotID)
+            execution.releaseForegroundSync(id: "bootstrap-\(snapshotID)")
+            return
+        }
+        bootstrapInFlight = false
+        guard let credential = pairing.credential else {
             store.removeSnapshotFiles(snapshotID: snapshotID)
             execution.releaseForegroundSync(id: "bootstrap-\(snapshotID)")
             return
@@ -695,6 +706,7 @@ final class WSEEngineCoordinator {
                 lastSyncAt: Date()
             )
             state.syncStatus.watchRevision = importedRevision
+            state.snapshotFailureStreak = 0
             // The journal keeps anything produced after this snapshot.
             trimJournal(keepingAfter: importedRevision)
             store.removeSnapshotFiles(snapshotID: snapshotID)
@@ -716,6 +728,7 @@ final class WSEEngineCoordinator {
         } else {
             let reason = receipt.error ?? "The Apple Watch could not import the library."
             fail(WSEError.transferFailed(reason), stage: "snapshot import")
+            state.snapshotFailureStreak += 1
             for task in tasks {
                 state.queue.markFailed(transferID: task.transferID, reason: reason)
                 scheduleRetry(for: task.transferID)
@@ -766,6 +779,22 @@ final class WSEEngineCoordinator {
         log("sync", "deltaSent", number: Double(outgoing.changes.count))
     }
 
+    /// True while snapshot work is queued, transferring or awaiting the
+    /// watch's import acknowledgement. A second bootstrap started now would
+    /// cancel the in-flight one and restart the watch's assembly from zero.
+    private func snapshotTransferInFlight() -> Bool {
+        if bootstrapInFlight { return true }
+        let kinds: Set<WSETransferKind> = [.snapshot, .snapshotSegment]
+        return state.queue.tasks.contains { task in
+            kinds.contains(task.kind)
+                && (task.state == .pending || task.state == .queued || task.state == .transferring || task.state == .awaitingAck)
+        }
+    }
+
+    /// Consecutive failed snapshot imports before automatic re-bootstrap
+    /// stops. Matches the watch-side retry budget; Sync Now resets it.
+    private static let maximumSnapshotFailureStreak = 3
+
     /// Reconciles the watch's reported revision with the authoritative state.
     private func reconcileFromWatch() {
         guard pairing.isPaired, let snapshot = authoritativeSnapshot else { return }
@@ -778,6 +807,7 @@ final class WSEEngineCoordinator {
             if state.syncStatus.state != .synchronized {
                 updateState(.changesApplied, fallback: .synchronized)
             }
+            state.snapshotFailureStreak = 0
             state.syncStatus.lastSyncAt = state.syncStatus.lastSyncAt ?? Date()
             persist()
             return
@@ -786,6 +816,17 @@ final class WSEEngineCoordinator {
             let target = max(snapshot.revision, changes.compactMap { $0.revision }.max() ?? snapshot.revision)
             sendDelta(WSELibraryDelta(baseRevision: watchRevision, targetRevision: target, changes: changes))
             updateState(.changesApplied, fallback: .applyingPendingChanges)
+        } else if snapshotTransferInFlight() {
+            // A snapshot is already on its way; starting another would only
+            // reset the watch's progress. Wait for it to resolve.
+            updateState(.transferCompleted, fallback: .awaitingAcknowledgment)
+        } else if state.snapshotFailureStreak >= Self.maximumSnapshotFailureStreak {
+            // Bounded retries exhausted: stay in a recoverable failure until
+            // the user asks for Sync Now or the library changes.
+            if state.syncStatus.state != .failed {
+                fail(WSEError.transferFailed("The library transfer keeps failing. Try Sync Now."), stage: "snapshot reconciliation")
+            }
+            updateState(.failure, fallback: .failed)
         } else {
             // Journal cannot serve this range (or the watch is ahead): a
             // replacement snapshot fixes it without re-pairing.
@@ -798,6 +839,8 @@ final class WSEEngineCoordinator {
     func syncNow() {
         guard pairing.isPaired else { return }
         clearError()
+        // Explicit user retry resets the bounded failure budget.
+        state.snapshotFailureStreak = 0
         for task in state.queue.tasks where task.state == .failed {
             state.queue.retry(transferID: task.transferID)
         }
@@ -1056,6 +1099,12 @@ final class WSEEngineCoordinator {
 
     private func markTaskFailed(_ task: WSETransferTask, reason: String) {
         let retry = state.queue.markFailed(transferID: task.transferID, reason: reason)
+        let snapshotKinds: Set<WSETransferKind> = [.snapshot, .snapshotSegment]
+        if !retry, snapshotKinds.contains(task.kind) {
+            // Terminal transport failure counts toward the bounded bootstrap
+            // budget so reconciliation cannot loop forever.
+            state.snapshotFailureStreak += 1
+        }
         persist()
         if retry { scheduleRetry(for: task.transferID) }
     }

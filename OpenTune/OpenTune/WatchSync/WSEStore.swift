@@ -238,6 +238,10 @@ struct WSEPersistedState: Codable, Sendable, Equatable {
     var preferences: LCWSyncPreferences = LCWSyncPreferences()
     var snapshotCompressedBytes: Int64 = 0
     var eventLog: WSEEventLog = WSEEventLog()
+    /// Consecutive failed snapshot imports. Bounds automatic re-bootstrap so
+    /// a permanently failing transfer cannot loop forever; reset on success
+    /// or an explicit Sync Now.
+    var snapshotFailureStreak: Int = 0
 
     init() {}
 
@@ -254,6 +258,7 @@ struct WSEPersistedState: Codable, Sendable, Equatable {
         preferences = try container.decodeIfPresent(LCWSyncPreferences.self, forKey: .preferences) ?? LCWSyncPreferences()
         snapshotCompressedBytes = try container.decodeIfPresent(Int64.self, forKey: .snapshotCompressedBytes) ?? 0
         eventLog = try container.decodeIfPresent(WSEEventLog.self, forKey: .eventLog) ?? WSEEventLog()
+        snapshotFailureStreak = try container.decodeIfPresent(Int.self, forKey: .snapshotFailureStreak) ?? 0
     }
 }
 
