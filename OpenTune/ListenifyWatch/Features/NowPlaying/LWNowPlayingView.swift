@@ -70,7 +70,9 @@ struct LWNowPlayingView: View {
                 transport
                 secondaryControls
 
-                if app.capabilities.supportsCrownVolume {
+                // During local playback the crown already drives system volume;
+                // the companion volume control only makes sense for iPhone audio.
+                if app.capabilities.supportsCrownVolume && !app.playback.isIndependent {
                     volumeControl
                 }
             }

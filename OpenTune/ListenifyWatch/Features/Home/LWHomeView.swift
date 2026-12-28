@@ -94,7 +94,10 @@ struct LWHomeView: View {
             ForEach(app.library.playlists.prefix(5)) { playlist in
                 Button {
                     LWHaptics.tap()
-                    app.send(command: .playPlaylist(id: playlist.id))
+                    let songIDs = app.library.tracks
+                        .filter { $0.playlists.contains(playlist.id) }
+                        .map { $0.track.id }
+                    app.playPlaylist(id: playlist.id, songIDs: songIDs)
                 } label: {
                     HStack(spacing: 8) {
                         LWArtworkView(artworkID: playlist.artworkID, size: 30, cornerRadius: 6)
@@ -126,7 +129,7 @@ struct LWHomeView: View {
         LWSectionHeader(title: "Listen Your Way")
         HStack(spacing: 6) {
             LWModeTile(
-                title: "AX DJ",
+                title: "DJ",
                 symbol: "waveform.path.ecg",
                 isOn: app.playback.snapshot?.djEnabled == true,
                 detail: app.playback.snapshot?.djEnabled == true ? "On" : "Off"
@@ -199,7 +202,7 @@ private struct LWQuickPickTile: View {
     var body: some View {
         Button {
             LWHaptics.tap()
-            app.send(command: .playSong(id: track.id))
+            app.playSong(songID: track.id)
         } label: {
             ZStack(alignment: .bottomLeading) {
                 LinearGradient(

@@ -335,7 +335,9 @@ targets:
         WKCompanionAppBundleIdentifier: com.opentune.ios
         WKRunsIndependentlyOfCompanionApp: true
         NSAppleMusicUsageDescription: "Listenify plays the music in your Listenify library on this Apple Watch."
-        UIBackgroundModes: []
+        UIBackgroundModes: [audio]
+        # Independent playback keeps working with the wrist down and the
+        # display asleep; the audio background mode is what makes that legal.
   OpenTuneWidgets:
     type: app-extension
     platform: iOS

@@ -1,0 +1,446 @@
+import AVFoundation
+import Foundation
+import MediaPlayer
+import UIKit
+#if canImport(WatchKit)
+import WatchKit
+#endif
+
+/// One resolved, locally stored audio item the watch can play without the
+/// iPhone. `track` is the library metadata mirrored into playback UI.
+struct WPEQueueItem: Sendable {
+    let songID: String
+    let fileURL: URL
+    let track: LCWTrackSnapshot
+}
+
+/// The watch's own playback engine. It owns an AVPlayer, an ordered queue of
+/// downloaded files, the audio session, Now Playing metadata and remote
+/// commands. It never forwards commands to the iPhone — remote control is a
+/// separate, explicitly chosen mode handled by `LWPlaybackManager`'s command
+/// path.
+@MainActor
+final class WPEPlaybackEngine: ObservableObject {
+    @Published private(set) var currentItem: WPEQueueItem?
+    @Published private(set) var queue: [WPEQueueItem] = []
+    @Published private(set) var order: [Int] = []
+    @Published private(set) var cursor = 0
+    @Published private(set) var isPlaying = false
+    @Published private(set) var position: Double = 0
+    @Published private(set) var duration: Double = 0
+    @Published private(set) var shuffleEnabled = false
+    @Published private(set) var repeatMode: LCWRepeatMode = .off
+    /// True once a local queue has been started and not fully stopped. Views
+    /// use this to decide between local and companion playback state.
+    @Published private(set) var isActive = false
+
+    /// Fired after a track actually starts (or resumes) so the coordinator can
+    /// mirror history/preferences through the normal sync channels.
+    var onTrackBecameCurrent: ((WPEQueueItem) -> Void)?
+    /// Fired when playback reaches a terminal state with nothing left to play.
+    var onQueueEnded: (() -> Void)?
+
+    private let player = AVPlayer()
+    private var timeObserver: Any?
+    private var endObserver: NSObjectProtocol?
+    private var interruptionObserver: NSObjectProtocol?
+    private var routeObserver: NSObjectProtocol?
+    private var configuredSession = false
+    private var pendingResumeAfterInterruption = false
+
+    init() {
+        installObservers()
+    }
+
+    deinit {
+        // Observers are removed on the main actor in `stop()`; deinit runs off
+        // it, so notification tokens are released with the object.
+    }
+
+    // MARK: Queue management
+
+    /// Replaces the queue and starts playback at `startIndex` (an index into
+    /// `items`, not the play order). Items whose files no longer exist are
+    /// skipped by the caller before reaching here.
+    func play(items: [WPEQueueItem], startIndex: Int) {
+        guard !items.isEmpty else { return }
+        tearDownItem()
+        queue = items
+        let clampedStart = min(max(startIndex, 0), items.count - 1)
+        order = Self.makeOrder(count: items.count, start: clampedStart, shuffled: shuffleEnabled)
+        cursor = 0
+        isActive = true
+        loadCurrentItem()
+    }
+
+    /// Appends items not already in the queue (by songID) and keeps playing.
+    func append(items: [WPEQueueItem]) {
+        let existing = Set(queue.map(\.songID))
+        let fresh = items.filter { !existing.contains($0.songID) }
+        guard !fresh.isEmpty else { return }
+        let base = queue.count
+        queue.append(contentsOf: fresh)
+        // `order` indexes into `queue`; appended items extend the sequence.
+        for index in base..<(base + fresh.count) where !order.contains(index) {
+            order.append(index)
+        }
+    }
+
+    func stop() {
+        tearDownItem()
+        player.pause()
+        isPlaying = false
+        position = 0
+        currentItem = nil
+        queue = []
+        order = []
+        cursor = 0
+        isActive = false
+        deactivateAudioSession()
+        publishNowPlaying()
+    }
+
+    // MARK: Transport
+
+    func toggle() {
+        isPlaying ? pause() : resume()
+    }
+
+    func pause() {
+        guard isActive, currentItem != nil else { return }
+        player.pause()
+        isPlaying = false
+        publishNowPlaying()
+    }
+
+    func resume() {
+        guard isActive, currentItem != nil else { return }
+        do {
+            try activateAudioSession()
+        } catch {
+            return
+        }
+        player.play()
+        isPlaying = true
+        publishNowPlaying()
+    }
+
+    func next() {
+        guard isActive else { return }
+        advance(by: 1)
+    }
+
+    func previous() {
+        guard isActive else { return }
+        // Standard behaviour: more than a few seconds in restarts the track.
+        if position > 3 {
+            seek(to: 0)
+            if !isPlaying { resume() }
+            return
+        }
+        advance(by: -1)
+    }
+
+    func seek(to seconds: Double) {
+        guard duration > 0 else { return }
+        let clamped = min(max(0, seconds), duration)
+        let target = CMTime(seconds: clamped, preferredTimescale: 600)
+        player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.position = clamped
+                self.publishNowPlaying()
+            }
+        }
+    }
+
+    func setShuffle(_ enabled: Bool) {
+        guard shuffleEnabled != enabled else { return }
+        shuffleEnabled = enabled
+        // Keep the current item first, shuffle the remainder.
+        guard !queue.isEmpty, let currentIndex = currentQueueIndex else {
+            order = Self.makeOrder(count: queue.count, start: 0, shuffled: enabled)
+            return
+        }
+        var rest = queue.indices.filter { $0 != currentIndex }
+        if enabled { rest.shuffle() }
+        order = [currentIndex] + rest
+        cursor = 0
+    }
+
+    func setRepeat(_ mode: LCWRepeatMode) {
+        repeatMode = mode
+    }
+
+    // MARK: Internals
+
+    private var currentQueueIndex: Int? {
+        guard order.indices.contains(cursor) else { return nil }
+        return order[cursor]
+    }
+
+    /// Cursor clamped into `order`, for queue mirroring in the playback manager.
+    var currentOrderCursor: Int {
+        guard !order.isEmpty else { return 0 }
+        return min(max(cursor, 0), order.count - 1)
+    }
+
+    private static func makeOrder(count: Int, start: Int, shuffled: Bool) -> [Int] {
+        var indices = Array(0..<count)
+        let first = min(max(start, 0), max(0, count - 1))
+        indices.removeAll { $0 == first }
+        if shuffled { indices.shuffle() }
+        return [first] + indices
+    }
+
+    private func loadCurrentItem() {
+        guard let index = currentQueueIndex, queue.indices.contains(index) else {
+            finishQueue()
+            return
+        }
+        let item = queue[index]
+        currentItem = item
+        duration = max(0, item.track.duration)
+        position = 0
+        tearDownEndObserver()
+        let asset = AVURLAsset(url: item.fileURL)
+        let playerItem = AVPlayerItem(asset: asset)
+        endObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: playerItem,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.handleTrackEnded() }
+        }
+        player.replaceCurrentItem(with: playerItem)
+        do {
+            try activateAudioSession()
+            player.play()
+            isPlaying = true
+        } catch {
+            isPlaying = false
+        }
+        publishNowPlaying()
+        onTrackBecameCurrent?(item)
+    }
+
+    private func advance(by delta: Int) {
+        guard !order.isEmpty else { return }
+        var nextCursor = cursor + delta
+        switch repeatMode {
+        case .all where nextCursor >= order.count:
+            nextCursor = 0
+        case .all where nextCursor < 0:
+            nextCursor = order.count - 1
+        default:
+            break
+        }
+        guard order.indices.contains(nextCursor) else {
+            finishQueue()
+            return
+        }
+        cursor = nextCursor
+        loadCurrentItem()
+    }
+
+    private func handleTrackEnded() {
+        switch repeatMode {
+        case .one:
+            seek(to: 0)
+            if !isPlaying { resume() }
+        case .all:
+            advance(by: 1)
+        case .off:
+            finishQueue()
+        }
+    }
+
+    private func finishQueue() {
+        isPlaying = false
+        publishNowPlaying()
+        onQueueEnded?()
+    }
+
+    private func tearDownItem() {
+        tearDownEndObserver()
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+    }
+
+    private func tearDownEndObserver() {
+        if let endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+            self.endObserver = nil
+        }
+    }
+
+    // MARK: Audio session
+
+    private func activateAudioSession() throws {
+        let session = AVAudioSession.sharedInstance()
+        if !configuredSession {
+            try session.setCategory(.playback, mode: .default, options: [])
+            configuredSession = true
+        }
+        // The system may have deactivated the session during an interruption;
+        // re-activating an already-active session is cheap and safe.
+        try session.setActive(true)
+    }
+
+    private func deactivateAudioSession() {
+        guard configuredSession else { return }
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        configuredSession = false
+    }
+
+    // MARK: System observers
+
+    private func installObservers() {
+        let interval = CMTime(seconds: 0.5, preferredTimescale: 600)
+        timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+            Task { @MainActor in
+                guard let self, self.isActive else { return }
+                self.position = time.seconds.isFinite ? time.seconds : 0
+                self.publishNowPlaying()
+            }
+        }
+
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] note in
+            let rawType = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            let rawOptions = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt
+            Task { @MainActor in
+                self?.handleInterruption(typeRaw: rawType, optionsRaw: rawOptions)
+            }
+        }
+
+        routeObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] note in
+            let rawReason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            Task { @MainActor in self?.handleRouteChange(reasonRaw: rawReason) }
+        }
+    }
+
+    private func handleInterruption(typeRaw: UInt?, optionsRaw: UInt?) {
+        guard let raw = typeRaw,
+              let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+        switch type {
+        case .began:
+            if isPlaying {
+                pendingResumeAfterInterruption = true
+                player.pause()
+                isPlaying = false
+                publishNowPlaying()
+            }
+        case .ended:
+            let options = optionsRaw.map { AVAudioSession.InterruptionOptions(rawValue: $0) } ?? []
+            if pendingResumeAfterInterruption, options.contains(.shouldResume) {
+                pendingResumeAfterInterruption = false
+                resume()
+            } else {
+                pendingResumeAfterInterruption = false
+            }
+        @unknown default:
+            break
+        }
+    }
+
+    private func handleRouteChange(reasonRaw: UInt?) {
+        guard let raw = reasonRaw,
+              let reason = AVAudioSession.RouteChangeReason(rawValue: raw) else { return }
+        // Headphones unplugged or another route took over: pause rather than
+        // blast audio from the watch speaker unexpectedly.
+        if reason == .oldDeviceUnavailable {
+            pause()
+        }
+    }
+
+    // MARK: Now Playing
+
+    private func publishNowPlaying() {
+        #if canImport(MediaPlayer)
+        let center = MPNowPlayingInfoCenter.default()
+        guard isActive, let item = currentItem else {
+            center.nowPlayingInfo = nil
+            installRemoteCommands(active: false)
+            return
+        }
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: item.track.title,
+            MPMediaItemPropertyArtist: item.track.artist,
+            MPMediaItemPropertyAlbumTitle: item.track.album,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
+            MPMediaItemPropertyPlaybackDuration: max(duration, item.track.duration, 1),
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyIsLiveStream: false,
+        ]
+        if !queue.isEmpty {
+            info[MPNowPlayingInfoPropertyPlaybackQueueIndex] = cursor
+            info[MPNowPlayingInfoPropertyPlaybackQueueCount] = queue.count
+        }
+        if let artworkID = item.track.artworkID,
+           let bitmap = LWArtworkStore.shared.bitmap(for: artworkID) {
+            let artwork = MPMediaItemArtwork(boundsSize: CGSize(width: 300, height: 300)) { _ in
+                UIImage(cgImage: bitmap.image)
+            }
+            info[MPMediaItemPropertyArtwork] = artwork
+        }
+        center.nowPlayingInfo = info
+        installRemoteCommands(active: true)
+        #endif
+    }
+
+    private func installRemoteCommands(active: Bool) {
+        #if canImport(MediaPlayer)
+        let commands = MPRemoteCommandCenter.shared()
+        commands.playCommand.isEnabled = active
+        commands.pauseCommand.isEnabled = active
+        commands.togglePlayPauseCommand.isEnabled = active
+        commands.nextTrackCommand.isEnabled = active && order.count > 1
+        commands.previousTrackCommand.isEnabled = active && order.count > 1
+        commands.changePlaybackPositionCommand.isEnabled = active
+
+        guard active else { return }
+        commands.playCommand.removeTarget(nil)
+        commands.pauseCommand.removeTarget(nil)
+        commands.togglePlayPauseCommand.removeTarget(nil)
+        commands.nextTrackCommand.removeTarget(nil)
+        commands.previousTrackCommand.removeTarget(nil)
+        commands.changePlaybackPositionCommand.removeTarget(nil)
+
+        commands.playCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.resume() }
+            return .success
+        }
+        commands.pauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.pause() }
+            return .success
+        }
+        commands.togglePlayPauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.toggle() }
+            return .success
+        }
+        commands.nextTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.next() }
+            return .success
+        }
+        commands.previousTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.previous() }
+            return .success
+        }
+        commands.changePlaybackPositionCommand.addTarget { [weak self] event in
+            guard let event = event as? MPChangePlaybackPositionCommandEvent else {
+                return .commandFailed
+            }
+            Task { @MainActor in self?.seek(to: event.positionTime) }
+            return .success
+        }
+        #endif
+    }
+}

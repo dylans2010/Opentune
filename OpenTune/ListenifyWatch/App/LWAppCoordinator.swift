@@ -46,6 +46,10 @@ final class LWAppCoordinator: ObservableObject {
     private var outgoingRevision: Int64 = 0
     private var cancellables: Set<AnyCancellable> = []
     private var legacyDeviceInfo: LCWDeviceInfo?
+    /// songID → library track, rebuilt whenever the library snapshot applies.
+    private var libraryTrackByID: [String: LCWLibraryTrack] = [:]
+    /// itemID → completed audio download, rebuilt on library/audio changes.
+    private var downloadsByItemID: [String: WSEWatchAudioDownload] = [:]
 
     private init(
         engine: WSEWatchEngine = WSEWatchEngine(),
@@ -197,6 +201,43 @@ final class LWAppCoordinator: ObservableObject {
 
     // MARK: Commands
 
+    /// Plays a song. Downloaded audio plays on the watch itself; anything else
+    /// falls back to a companion command for the iPhone. `queueIDs` is the
+    /// ordered context (playlist/album/library order); nil means the whole
+    /// library in library order.
+    func playSong(songID: String, queueIDs: [String]? = nil) {
+        guard downloadsByItemID[songID] != nil else {
+            send(command: .playSong(id: songID))
+            return
+        }
+        let ids = queueIDs ?? library.tracks.map { $0.track.id }
+        if playback.playLocal(songID: songID, queueIDs: ids) { return }
+        send(command: .playSong(id: songID))
+    }
+
+    /// Plays the first downloaded song in `songIDs` locally; returns false when
+    /// nothing in the collection is on the watch so callers can fall back to a
+    /// companion command.
+    @discardableResult
+    func playLocalQueue(songIDs: [String]) -> Bool {
+        // Pre-filter to downloaded items so resolution stays O(n), not O(n²).
+        let playable = songIDs.filter { downloadsByItemID[$0] != nil }
+        guard let first = playable.first else { return false }
+        return playback.playLocal(songID: first, queueIDs: playable)
+    }
+
+    func playPlaylist(id: String, songIDs: [String]) {
+        if playLocalQueue(songIDs: songIDs) { return }
+        send(command: .playPlaylist(id: id))
+    }
+
+    func playCollection(songIDs: [String]) {
+        if playLocalQueue(songIDs: songIDs) { return }
+        if let first = songIDs.first {
+            send(command: .playSong(id: first))
+        }
+    }
+
     func send(command: LCWPlaybackCommand) {
         let body = LCWPlaybackCommandEnvelopeBody(
             command: command,
@@ -267,6 +308,11 @@ final class LWAppCoordinator: ObservableObject {
                 self?.engine.handleIncomingFile(record)
             }
         }
+        session.onInlineSnapshot = { [weak self] manifest, compressedData in
+            Task { @MainActor in
+                self?.engine.handleInlineSnapshot(manifest: manifest, compressedData: compressedData)
+            }
+        }
         session.onConnectionChange = { [weak self] facts in
             Task { @MainActor in
                 self?.handleConnectionFacts(facts)
@@ -296,6 +342,32 @@ final class LWAppCoordinator: ObservableObject {
         playback.onRequestSnapshot = { [weak self] in
             Task { @MainActor in self?.requestPlaybackSnapshot() }
         }
+        playback.localResolver = { [weak self] songID in
+            guard let self,
+                  let download = self.downloadsByItemID[songID],
+                  let track = self.libraryTrackByID[songID] else { return nil }
+            let url = self.engine.store.audioFileURL(fileName: download.fileName)
+            guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+            return WPEQueueItem(songID: songID, fileURL: url, track: track.track)
+        }
+        playback.localIsFavorite = { [weak self] songID in
+            self?.isFavorite(songID: songID) ?? false
+        }
+        playback.onLocalFavoriteToggle = { [weak self] songID, liked in
+            self?.engine.setFavorite(songID: songID, liked: liked)
+        }
+    }
+
+    /// Rebuilds the songID/download lookup tables used by local playback.
+    private func refreshLocalPlaybackIndex() {
+        libraryTrackByID = Dictionary(
+            library.tracks.map { ($0.track.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        downloadsByItemID = Dictionary(
+            engine.audioDownloads().map { ($0.itemID, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
     }
 
     private func requestArtwork(_ artworkID: String) {
@@ -454,6 +526,7 @@ final class LWAppCoordinator: ObservableObject {
             playlists: playlists
         )
         library.apply(librarySnapshot)
+        refreshLocalPlaybackIndex()
         objectWillChange.send()
     }
 

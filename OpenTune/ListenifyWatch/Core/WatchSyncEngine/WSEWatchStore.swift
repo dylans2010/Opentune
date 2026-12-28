@@ -45,7 +45,8 @@ enum WSEWatchIdentity {
             supportsAudioTransfers: true,
             supportsCompression: WSECompressionAlgorithm.allCases,
             maximumSnapshotSegmentBytes: WSEConstants.snapshotSegmentBytes,
-            availableStorageBytes: available
+            availableStorageBytes: available,
+            supportsInlineSnapshots: true
         )
     }
 }

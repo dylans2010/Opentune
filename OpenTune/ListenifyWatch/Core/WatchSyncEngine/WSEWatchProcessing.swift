@@ -26,6 +26,7 @@ enum WSEWatchProcessingError: Error, LocalizedError, Equatable {
     case sizeMismatch(expected: Int64, actual: Int64)
     case checksumMismatch
     case insufficientStorage(needed: Int64, available: Int64)
+    case storageLimitExceeded(limit: Int64)
     case fileOperationFailed
 
     var errorDescription: String? {
@@ -38,6 +39,8 @@ enum WSEWatchProcessingError: Error, LocalizedError, Equatable {
         case .checksumMismatch: return "The file was corrupted during transfer."
         case .insufficientStorage(let needed, let available):
             return "\(ByteCountFormatter.string(fromByteCount: needed, countStyle: .file)) needed, \(ByteCountFormatter.string(fromByteCount: available, countStyle: .file)) free."
+        case .storageLimitExceeded(let limit):
+            return "This download exceeds Listenify's \(ByteCountFormatter.string(fromByteCount: limit, countStyle: .file)) storage limit on this Apple Watch."
         case .fileOperationFailed: return "The file could not be saved."
         }
     }
@@ -101,6 +104,23 @@ enum WSEWatchProcessing {
         )
     }
 
+    /// Commits an already-decoded snapshot (inline fast path) through the same
+    /// staged transaction used by segmented imports.
+    static func commitDecoded(
+        _ snapshot: WSESongLibrarySnapshot,
+        transactionID: String,
+        transactionDirectory: URL,
+        libraryURL: URL
+    ) throws -> WSEWatchDeltaOutcome {
+        let started = Date()
+        let normalized = snapshot.normalized()
+        let encoded = try WSECodec.encode(normalized)
+        let transactions = WSETransactionManager(directory: transactionDirectory)
+        let staged = try transactions.stage(data: encoded, transactionID: transactionID)
+        try transactions.commit(stagedURL: staged, to: libraryURL)
+        return WSEWatchDeltaOutcome(snapshot: normalized, elapsed: Date().timeIntervalSince(started))
+    }
+
     static func applyDelta(
         _ delta: WSELibraryDelta,
         to snapshot: WSESongLibrarySnapshot,
@@ -120,6 +140,11 @@ enum WSEWatchProcessing {
     /// Validates a received audio file (size, streaming SHA-256, storage) and
     /// stores it atomically under a file name derived from the item id and
     /// checksum. Removes the temporary incoming file on success.
+    ///
+    /// `capacityReliable` is false when the filesystem capacity APIs returned
+    /// nothing usable. In that case only the caller's own storage limit is
+    /// enforced up front; a genuine out-of-space write still fails with an
+    /// accurate `insufficientStorage` error.
     static func storeAudio(
         filePath: String,
         itemID: String,
@@ -128,6 +153,7 @@ enum WSEWatchProcessing {
         audioDirectory: URL,
         existingFileName: String?,
         availableBytes: Int64,
+        capacityReliable: Bool = true,
         limitBytes: Int64
     ) throws -> WSEWatchAudioOutcome {
         guard isSafeItemID(itemID) else { throw WSEWatchProcessingError.invalidItemID }
@@ -164,11 +190,19 @@ enum WSEWatchProcessing {
         }
         let replacingSameItem = existingFileName != nil
         let required = replacingSameItem ? 0 : size
-        guard LCWStorageMath.fits(required: required, available: availableBytes, limit: limitBytes) else {
-            throw WSEWatchProcessingError.insufficientStorage(
-                needed: size,
-                available: LCWStorageMath.usableBytes(available: availableBytes)
-            )
+        if capacityReliable {
+            guard LCWStorageMath.fits(required: required, available: availableBytes, limit: limitBytes) else {
+                throw WSEWatchProcessingError.insufficientStorage(
+                    needed: size,
+                    available: max(0, availableBytes)
+                )
+            }
+        } else {
+            // Capacity unknown: enforce only Listenify's own quota, then let
+            // the real write report ENOSPC if the disk is actually full.
+            guard required <= max(0, limitBytes) else {
+                throw WSEWatchProcessingError.storageLimitExceeded(limit: limitBytes)
+            }
         }
         let fileName = "\(itemID)-\(checksum.prefix(12)).\(ext)"
         let destination = audioDirectory.appendingPathComponent(fileName)
@@ -194,9 +228,28 @@ enum WSEWatchProcessing {
             }
         } catch {
             try? manager.removeItem(at: staging)
+            if Self.isOutOfSpace(error) {
+                let measurement = WSEStorageCapacityManager.shared.measure(capacityOf: audioDirectory)
+                throw WSEWatchProcessingError.insufficientStorage(
+                    needed: size,
+                    available: measurement.availableBytes ?? 0
+                )
+            }
             throw WSEWatchProcessingError.fileOperationFailed
         }
         return WSEWatchAudioOutcome(fileName: fileName, byteSize: size, checksum: checksum)
+    }
+
+    /// True for Cocoa `NSFileWriteOutOfSpaceError` and POSIX `ENOSPC`.
+    static func isOutOfSpace(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        if nsError.domain == NSCocoaErrorDomain, nsError.code == NSFileWriteOutOfSpaceError {
+            return true
+        }
+        if nsError.domain == NSPOSIXErrorDomain, nsError.code == Int(ENOSPC) {
+            return true
+        }
+        return false
     }
 
     static func removeAudioFile(named fileName: String, audioDirectory: URL) {

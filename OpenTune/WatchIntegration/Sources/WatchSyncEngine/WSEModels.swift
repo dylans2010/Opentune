@@ -55,6 +55,9 @@ public struct WSECapabilities: Codable, Sendable, Equatable {
     public var supportsCompression: [WSECompressionAlgorithm]
     public var maximumSnapshotSegmentBytes: Int
     public var availableStorageBytes: Int64
+    /// Optional so credentials persisted by older builds still decode.
+    /// True only when both peers ship the inline-snapshot fast path.
+    public var supportsInlineSnapshots: Bool?
 
     public init(
         protocolVersion: Int = WSEConstants.protocolVersion,
@@ -66,7 +69,8 @@ public struct WSECapabilities: Codable, Sendable, Equatable {
         supportsAudioTransfers: Bool = true,
         supportsCompression: [WSECompressionAlgorithm] = WSECompressionAlgorithm.allCases,
         maximumSnapshotSegmentBytes: Int = WSEConstants.snapshotSegmentBytes,
-        availableStorageBytes: Int64 = 0
+        availableStorageBytes: Int64 = 0,
+        supportsInlineSnapshots: Bool? = nil
     ) {
         self.protocolVersion = protocolVersion
         self.schemaVersion = schemaVersion
@@ -78,6 +82,7 @@ public struct WSECapabilities: Codable, Sendable, Equatable {
         self.supportsCompression = supportsCompression
         self.maximumSnapshotSegmentBytes = maximumSnapshotSegmentBytes
         self.availableStorageBytes = availableStorageBytes
+        self.supportsInlineSnapshots = supportsInlineSnapshots
     }
 
     /// Picks the protocol version, schema version and compression shared by
@@ -100,7 +105,8 @@ public struct WSECapabilities: Codable, Sendable, Equatable {
             supportsAudioTransfers: local.supportsAudioTransfers && remote.supportsAudioTransfers,
             supportsCompression: sharedCompression,
             maximumSnapshotSegmentBytes: min(local.maximumSnapshotSegmentBytes, remote.maximumSnapshotSegmentBytes),
-            availableStorageBytes: 0
+            availableStorageBytes: 0,
+            supportsInlineSnapshots: (local.supportsInlineSnapshots ?? false) && (remote.supportsInlineSnapshots ?? false)
         )
     }
 }

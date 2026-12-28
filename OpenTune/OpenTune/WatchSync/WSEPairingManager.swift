@@ -61,6 +61,18 @@ final class WSEPairingManager {
         persist()
     }
 
+    /// Re-negotiates capabilities when the peer advertises a newer set (for
+    /// example after an app update added a transport). Keeps additive flags
+    /// like `supportsInlineSnapshots` current without re-pairing.
+    func updateNegotiatedCapabilities(remote: WSECapabilities) {
+        guard var credential = record.credential,
+              let negotiated = try? WSECapabilities.negotiate(local: WSELocalDevice.capabilities(), remote: remote),
+              negotiated != credential.negotiated else { return }
+        credential.negotiated = negotiated
+        record.credential = credential
+        persist()
+    }
+
     func updateWatchState(_ state: WSEDeviceState) {
         watchState = state
         record.accountScope = record.accountScope ?? state.installationID

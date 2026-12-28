@@ -315,17 +315,21 @@ struct LWProgressRing: View {
     }
 }
 
-/// A song row that starts playback on the authoritative device.
+/// A song row. Tapping plays on the watch when the audio is downloaded and
+/// falls back to the paired iPhone otherwise.
 struct LWTrackRow: View {
     @EnvironmentObject private var app: LWAppCoordinator
     let track: LCWTrackSnapshot
     var showsArtwork: Bool = true
     var showsAvailability: Bool = true
+    /// Ordered context for local playback (playlist/album/queue order).
+    /// Nil plays within the whole library order.
+    var queueSongIDs: [String]? = nil
 
     var body: some View {
         Button {
             LWHaptics.tap()
-            app.send(command: .playSong(id: track.id))
+            app.playSong(songID: track.id, queueIDs: queueSongIDs)
         } label: {
             HStack(spacing: 8) {
                 if showsArtwork {
@@ -360,7 +364,7 @@ struct LWTrackRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(track.title), \(track.artist)")
-        .accessibilityHint("Plays on the active Listenify device")
+        .accessibilityHint(track.isAvailableOffline ? "Plays on this Apple Watch" : "Plays on your iPhone")
     }
 
     private var isCurrent: Bool {

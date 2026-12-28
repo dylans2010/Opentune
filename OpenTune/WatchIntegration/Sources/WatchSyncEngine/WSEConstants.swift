@@ -27,6 +27,11 @@ public enum WSEConstants {
     /// Snapshot segments are split at this size when a compressed snapshot is
     /// larger. Small libraries travel as one file.
     public static let snapshotSegmentBytes = 8 * 1024 * 1024
+    /// Compressed snapshots at or below this size may travel inline through
+    /// `WCSession.sendMessageData` when the watch is reachable, skipping the
+    /// system-scheduled file queue entirely. Larger snapshots keep the
+    /// segmented file path.
+    public static let inlineSnapshotThresholdBytes: Int64 = 256 * 1024
     /// Upper bound for an uncompressed snapshot accepted by the importer.
     public static let maximumSnapshotBytes: Int64 = 2 * 1024 * 1024 * 1024
     /// Maximum snapshot segments accepted for one snapshot.

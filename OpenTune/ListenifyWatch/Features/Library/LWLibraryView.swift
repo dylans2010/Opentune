@@ -155,6 +155,7 @@ struct LWPlaylistDetailView: View {
     var body: some View {
         let playlist = app.library.playlists.first { $0.id == id }
         let tracks = app.library.tracks.filter { $0.playlists.contains(id) }
+        let songIDs = tracks.map { $0.track.id }
         List {
             Section {
                 HStack(spacing: 8) {
@@ -172,7 +173,7 @@ struct LWPlaylistDetailView: View {
                 .listRowBackground(Color.clear)
 
                 LWPrimaryButton(title: "Play Playlist", systemImage: "play.fill") {
-                    app.send(command: .playPlaylist(id: id))
+                    app.playPlaylist(id: id, songIDs: songIDs)
                 }
                 .listRowBackground(Color.clear)
             }
@@ -183,7 +184,7 @@ struct LWPlaylistDetailView: View {
                         .foregroundStyle(LWPalette.secondaryText)
                 } else {
                     ForEach(tracks) { item in
-                        LWTrackRow(track: item.track)
+                        LWTrackRow(track: item.track, queueSongIDs: songIDs)
                     }
                 }
             }
@@ -264,6 +265,8 @@ struct LWAlbumDetailView: View {
         app.library.tracks.filter { $0.track.album == album && $0.track.artist == artist }
     }
 
+    private var songIDs: [String] { tracks.map { $0.track.id } }
+
     var body: some View {
         List {
             Section {
@@ -281,9 +284,9 @@ struct LWAlbumDetailView: View {
                 }
                 .listRowBackground(Color.clear)
 
-                if let first = tracks.first {
+                if !tracks.isEmpty {
                     LWPrimaryButton(title: "Play Album", systemImage: "play.fill") {
-                        app.send(command: .playSong(id: first.track.id))
+                        app.playCollection(songIDs: songIDs)
                     }
                     .listRowBackground(Color.clear)
                 }
@@ -295,11 +298,11 @@ struct LWAlbumDetailView: View {
                         .foregroundStyle(LWPalette.secondaryText)
                 } else {
                     ForEach(tracks) { item in
-                        LWTrackRow(track: item.track)
+                        LWTrackRow(track: item.track, queueSongIDs: songIDs)
                     }
                 }
             } footer: {
-                Text("Playing an album starts at its first song on the active device.")
+                Text("Downloaded songs play on this Apple Watch; others play on your iPhone.")
                     .font(.system(.caption2, design: .rounded))
                     .foregroundStyle(LWPalette.secondaryText)
             }
@@ -346,22 +349,24 @@ struct LWArtistDetailView: View {
         app.library.tracks.filter { $0.track.artist == artist }
     }
 
+    private var songIDs: [String] { tracks.map { $0.track.id } }
+
     var body: some View {
         List {
             Section {
                 Text(artist)
                     .font(.system(.headline, design: .rounded).weight(.semibold))
                     .listRowBackground(Color.clear)
-                if let first = tracks.first {
+                if !tracks.isEmpty {
                     LWPrimaryButton(title: "Play Artist", systemImage: "play.fill") {
-                        app.send(command: .playSong(id: first.track.id))
+                        app.playCollection(songIDs: songIDs)
                     }
                     .listRowBackground(Color.clear)
                 }
             }
             Section {
                 ForEach(tracks) { item in
-                    LWTrackRow(track: item.track)
+                    LWTrackRow(track: item.track, queueSongIDs: songIDs)
                 }
             }
         }

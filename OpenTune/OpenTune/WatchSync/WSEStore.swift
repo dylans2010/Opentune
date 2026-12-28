@@ -92,7 +92,9 @@ enum WSELocalDevice {
     }
 
     static func capabilities() -> WSECapabilities {
-        let available = (try? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity) ?? nil
+        let measurement = WSEStorageCapacityManager.shared.measure(
+            capacityOf: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        )
         return WSECapabilities(
             protocolVersion: WSEConstants.protocolVersion,
             schemaVersion: WSEConstants.schemaVersion,
@@ -103,7 +105,8 @@ enum WSELocalDevice {
             supportsAudioTransfers: true,
             supportsCompression: WSECompressionAlgorithm.allCases,
             maximumSnapshotSegmentBytes: WSEConstants.snapshotSegmentBytes,
-            availableStorageBytes: Int64(available ?? 0)
+            availableStorageBytes: measurement.availableBytes ?? 0,
+            supportsInlineSnapshots: true
         )
     }
 }

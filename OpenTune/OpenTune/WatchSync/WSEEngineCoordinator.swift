@@ -27,6 +27,7 @@ final class WSEEngineCoordinator {
     @ObservationIgnored let session = WSESessionManager.shared
     @ObservationIgnored let execution = WSEExecutionCoordinator.shared
     @ObservationIgnored let artwork = WSEArtworkManager.shared
+    @ObservationIgnored let precomputed = WSEPrecomputedSnapshotManager.shared
     @ObservationIgnored let store: WSEEngineStore
     @ObservationIgnored private let logger = Logger(subsystem: "com.opentune.ios", category: "watch.sync")
     @ObservationIgnored private var library: Library?
@@ -131,6 +132,9 @@ final class WSEEngineCoordinator {
         reconcileOutstandingOnLaunch()
         if pairing.isPaired {
             sendHello()
+            // Keep a compressed snapshot warm so a bootstrap never waits on
+            // encode + compress. Revision-keyed: rebuilds only on change.
+            precomputed.prepare(snapshot: authoritativeSnapshot, accountScope: accountScope)
             if state.queue.pendingCount > 0 || authoritativeSnapshot != nil {
                 pumpQueue()
             }
@@ -258,6 +262,12 @@ final class WSEEngineCoordinator {
     func generatePairingCode() -> String {
         clearError()
         updateState(.beginPairing, fallback: .awaitingPairing)
+        // Start snapshot preparation before the user finishes typing the code
+        // so the bootstrap path only has to materialize segments.
+        if authoritativeSnapshot == nil {
+            _ = syncAuthoritativeFromLibrary(send: false)
+        }
+        precomputed.prepare(snapshot: authoritativeSnapshot, accountScope: accountScope)
         let code = pairing.generateCode()
         refreshHealthReport()
         return code
@@ -296,6 +306,7 @@ final class WSEEngineCoordinator {
         state.syncStatus.lastError = nil
         persist()
         syncAuthoritativeFromLibrary(send: false)
+        precomputed.prepare(snapshot: authoritativeSnapshot, accountScope: accountScope)
         startBootstrap(reason: "pairing")
     }
 
@@ -463,6 +474,9 @@ final class WSEEngineCoordinator {
             if state.syncStatus.state == .synchronized || state.syncStatus.state == .paired {
                 updateState(.changesApplied, fallback: .synchronized)
             }
+            // Revision changed: rebuild the precomputed payload in the
+            // background so the next bootstrap is already prepared.
+            precomputed.prepare(snapshot: snapshot, accountScope: accountScope)
         }
         refreshHealthReport()
     }
@@ -472,6 +486,7 @@ final class WSEEngineCoordinator {
     func rebuildWatchLibrary() {
         guard pairing.isPaired, library != nil else { return }
         _ = syncAuthoritativeFromLibrary(send: false)
+        precomputed.prepare(snapshot: authoritativeSnapshot, accountScope: accountScope)
         startBootstrap(reason: "rebuild")
     }
 
@@ -483,6 +498,7 @@ final class WSEEngineCoordinator {
         log("bootstrap", "started")
         execution.retainForegroundSync(id: "bootstrap-\(snapshotID)")
         let store = self.store
+        let precomputedManager = precomputed
         let sourceDevice = WSEKeychain.installationID
         let destinationDevice = credential.peerDeviceID
         let scope = accountScope
@@ -496,42 +512,74 @@ final class WSEEngineCoordinator {
 
         Task.detached(priority: .userInitiated) { [weak self] in
             var prepared: Result<WSEPreparedSnapshot, Error>
-            do {
-                let bundle = try WSESnapshotBuilder.build(
-                    snapshot: snapshot,
-                    accountScope: scope,
-                    sourceDeviceID: sourceDevice,
-                    destinationDeviceID: destinationDevice,
-                    compression: .lzfse,
-                    segmentBytes: WSEConstants.snapshotSegmentBytes,
-                    snapshotID: snapshotID,
-                    capabilities: capabilityTags
-                )
-                let directory = store.snapshotDirectory(snapshotID: snapshotID)
-                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                var files: [URL] = []
-                for segment in bundle.segments {
-                    let url = store.segmentURL(snapshotID: snapshotID, index: segment.index)
-                    try segment.data.write(to: url, options: .atomic)
-                    files.append(url)
+            var usedPrecomputed = false
+            // Fast path: a payload prepared before pairing only needs segment
+            // bookkeeping — no JSON encode, no compression.
+            if let bundle = precomputedManager.materializeBundle(
+                snapshot: snapshot,
+                accountScope: scope,
+                sourceDeviceID: sourceDevice,
+                destinationDeviceID: destinationDevice,
+                snapshotID: snapshotID,
+                capabilityTags: capabilityTags
+            ) {
+                usedPrecomputed = true
+                do {
+                    let directory = store.snapshotDirectory(snapshotID: snapshotID)
+                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                    var files: [URL] = []
+                    for segment in bundle.segments {
+                        let url = store.segmentURL(snapshotID: snapshotID, index: segment.index)
+                        try segment.data.write(to: url, options: .atomic)
+                        files.append(url)
+                    }
+                    prepared = .success(WSEPreparedSnapshot(
+                        prototype: bundle.manifest,
+                        segments: bundle.segments.map(\.manifest),
+                        files: files,
+                        compressedBytes: Int64(bundle.compressedData.count)
+                    ))
+                } catch {
+                    prepared = .failure(error)
                 }
-                prepared = .success(WSEPreparedSnapshot(
-                    prototype: bundle.manifest,
-                    segments: bundle.segments.map(\.manifest),
-                    files: files,
-                    compressedBytes: Int64(bundle.compressedData.count)
-                ))
-            } catch {
-                prepared = .failure(error)
+            } else {
+                do {
+                    let bundle = try WSESnapshotBuilder.build(
+                        snapshot: snapshot,
+                        accountScope: scope,
+                        sourceDeviceID: sourceDevice,
+                        destinationDeviceID: destinationDevice,
+                        compression: .lzfse,
+                        segmentBytes: WSEConstants.snapshotSegmentBytes,
+                        snapshotID: snapshotID,
+                        capabilities: capabilityTags
+                    )
+                    let directory = store.snapshotDirectory(snapshotID: snapshotID)
+                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                    var files: [URL] = []
+                    for segment in bundle.segments {
+                        let url = store.segmentURL(snapshotID: snapshotID, index: segment.index)
+                        try segment.data.write(to: url, options: .atomic)
+                        files.append(url)
+                    }
+                    prepared = .success(WSEPreparedSnapshot(
+                        prototype: bundle.manifest,
+                        segments: bundle.segments.map(\.manifest),
+                        files: files,
+                        compressedBytes: Int64(bundle.compressedData.count)
+                    ))
+                } catch {
+                    prepared = .failure(error)
+                }
             }
             let elapsed = Date().timeIntervalSince(started)
             await MainActor.run {
-                self?.finishPreparingSnapshot(prepared, snapshotID: snapshotID, elapsed: elapsed, reason: reason)
+                self?.finishPreparingSnapshot(prepared, snapshotID: snapshotID, elapsed: elapsed, reason: reason, usedPrecomputed: usedPrecomputed)
             }
         }
     }
 
-    private func finishPreparingSnapshot(_ result: Result<WSEPreparedSnapshot, Error>, snapshotID: String, elapsed: TimeInterval, reason: String) {
+    private func finishPreparingSnapshot(_ result: Result<WSEPreparedSnapshot, Error>, snapshotID: String, elapsed: TimeInterval, reason: String, usedPrecomputed: Bool = false) {
         guard activeSnapshotID == snapshotID, let credential = pairing.credential else {
             store.removeSnapshotFiles(snapshotID: snapshotID)
             execution.releaseForegroundSync(id: "bootstrap-\(snapshotID)")
@@ -544,7 +592,7 @@ final class WSEEngineCoordinator {
             execution.releaseForegroundSync(id: "bootstrap-\(snapshotID)")
             refreshHealthReport()
         case .success(let prepared):
-            performance.record(stage: "snapshotBuild", start: Date().addingTimeInterval(-elapsed), bytes: prepared.compressedBytes)
+            performance.record(stage: usedPrecomputed ? "snapshotMaterialize" : "snapshotBuild", start: Date().addingTimeInterval(-elapsed), bytes: prepared.compressedBytes)
             updateState(.snapshotPrepared, fallback: .compressingSnapshot)
             updateState(.snapshotCompressed, fallback: .queuedForTransfer)
             state.snapshotCompressedBytes = prepared.compressedBytes
@@ -878,6 +926,16 @@ final class WSEEngineCoordinator {
         persist()
     }
 
+    /// True when this snapshot task may travel as one inline `sendMessageData`
+    /// blob: single segment, small enough, watch reachable, peer negotiated.
+    private func canSendSnapshotInline(_ task: WSETransferTask, size: Int64) -> Bool {
+        guard task.kind == .snapshot,
+              size > 0, size <= WSEConstants.inlineSnapshotThresholdBytes,
+              session.canInteract,
+              pairing.credential?.negotiated.supportsInlineSnapshots == true else { return false }
+        return true
+    }
+
     private func sendSnapshotTask(_ task: WSETransferTask, credential: WSEPairingCredential) {
         guard let path = task.sourceFilePath, FileManager.default.fileExists(atPath: path) else {
             markTaskFailed(task, reason: "Snapshot file is missing.")
@@ -897,6 +955,35 @@ final class WSEEngineCoordinator {
                 sourceURL = corruptURL
             }
         }
+        let fileSize = Int64((try? sourceURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        if canSendSnapshotInline(task, size: fileSize) {
+            state.queue.markTransferring(transferID: task.transferID)
+            persist()
+            Task { [weak self] in
+                guard let self else { return }
+                do {
+                    let compressed = try Data(contentsOf: sourceURL)
+                    guard let manifest = try? WSECodec.decode(WSESnapshotManifest.self, from: manifestData) else {
+                        throw WSEError.snapshotMalformed
+                    }
+                    let blob = try WSEInlineSnapshot.pack(manifest: manifest, compressedData: compressed)
+                    try await session.sendMessageDataInteractive(blob, timeout: 20)
+                    self.log("transfer", "snapshotInlineSent", number: Double(fileSize))
+                } catch {
+                    // Immediate transport refused or timed out: fall back to
+                    // the durable file queue with the same transfer id.
+                    self.log("transfer", "snapshotInlineFallback", text: String(error.localizedDescription.prefix(40)))
+                    self.sendSnapshotFile(task, sourceURL: sourceURL, manifestData: manifestData)
+                }
+                self.persist()
+                self.refreshHealthReport()
+            }
+            return
+        }
+        sendSnapshotFile(task, sourceURL: sourceURL, manifestData: manifestData)
+    }
+
+    private func sendSnapshotFile(_ task: WSETransferTask, sourceURL: URL, manifestData: Data) {
         let metadata: [String: Any] = [
             WSEConstants.fileKindKey: task.kind.rawValue,
             WSEConstants.transferIDKey: task.transferID,
@@ -1093,6 +1180,7 @@ final class WSEEngineCoordinator {
             if let body = try? envelope.decodePayload(WSEHelloBody.self) {
                 knownDeviceIDs.insert(body.device.installationID)
                 pairing.updatePeerDevice(body.device)
+                pairing.updateNegotiatedCapabilities(remote: body.capabilities)
             }
         case .stateReport, .deltaAck:
             guard let report = try? envelope.decodePayload(WSEDeviceState.self) else { return }
@@ -1162,6 +1250,7 @@ final class WSEEngineCoordinator {
         if let body = try? envelope.decodePayload(WSEHelloBody.self) {
             knownDeviceIDs.insert(body.device.installationID)
             pairing.updatePeerDevice(body.device)
+            pairing.updateNegotiatedCapabilities(remote: body.capabilities)
             if let credential = pairing.credential, credential.peerDeviceID == body.device.installationID {
                 sendHelloReply(to: body.device.installationID)
             }

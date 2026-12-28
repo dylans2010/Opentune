@@ -727,13 +727,15 @@ final class WSEWatchEngine {
     // MARK: - Snapshot import
 
     private func importPolicy() -> WSESnapshotImportPolicy {
-        WSESnapshotImportPolicy(
+        let measurement = LWCapabilitiesDetector.storageMeasurement(capacityOf: store.directory)
+        return WSESnapshotImportPolicy(
             supportedProtocolVersion: WSEConstants.protocolVersion,
             supportedSchemaVersion: WSEConstants.schemaVersion,
             expectedAccountScope: accountScope,
             expectedSourceDeviceID: peerDeviceID,
             expectedDestinationDeviceID: watchID,
-            availableBytes: LWCapabilitiesDetector.availableStorage(),
+            availableBytes: measurement.availableBytes ?? 0,
+            availableBytesReliable: measurement.isReliable,
             maximumUncompressedBytes: WSEConstants.maximumSnapshotBytes
         )
     }
@@ -763,6 +765,152 @@ final class WSEWatchEngine {
         } else if var progress = state.snapshotProgress, progress.received.isEmpty {
             progress.prototype = prototype
             state.snapshotProgress = progress
+            publish()
+        }
+    }
+
+    // MARK: - Inline snapshot (sendMessageData fast path)
+
+    /// Handles a self-contained snapshot blob delivered over
+    /// `WCSession.sendMessageData`. Same validation and commit path as the
+    /// segmented file flow; only the transport differs.
+    func handleInlineSnapshot(manifest: WSESnapshotManifest, compressedData: Data) {
+        guard isPaired else { return }
+        if state.importedSnapshotID == manifest.snapshotID, librarySnapshot != nil, localRevision >= manifest.baseRevision {
+            // Duplicate delivery: acknowledge again without re-importing.
+            let receipt = WSETransferReceipt(
+                transferID: "",
+                snapshotID: manifest.snapshotID,
+                kind: .snapshot,
+                state: .complete,
+                bytes: Int64(compressedData.count),
+                checksum: manifest.checksum,
+                importedRevision: localRevision,
+                importedSongCount: importedSongCount,
+                importedPlaylistCount: importedPlaylistCount
+            )
+            sendSnapshotAck(receipt)
+            return
+        }
+        if let existing = state.snapshotProgress, existing.snapshotID != manifest.snapshotID {
+            cleanupSnapshotFiles()
+            state.snapshotProgress = nil
+        }
+        if state.snapshotProgress == nil {
+            state.snapshotProgress = WSEWatchSnapshotProgress(
+                snapshotID: manifest.snapshotID,
+                prototype: manifest,
+                received: [:],
+                startedAt: Date(),
+                updatedAt: Date()
+            )
+            state.hasDismissedSyncScreen = false
+        }
+        setSyncState(.validatingSnapshot)
+        isBusy = true
+        WSEWatchBackgroundCoordinator.shared.engineBusyStateChanged()
+        publish()
+
+        let policy = importPolicy()
+        let transactionDirectory = store.transactionDirectory
+        let libraryURL = store.libraryURL
+        let snapshotID = manifest.snapshotID
+        let compressedBytes = Int64(compressedData.count)
+        let started = Date()
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let result: Result<WSESongLibrarySnapshot, Error>
+            do {
+                let snapshot = try WSESnapshotImporter.decode(
+                    compressedData: compressedData,
+                    manifest: manifest,
+                    policy: policy
+                )
+                _ = try WSEWatchProcessing.commitDecoded(
+                    snapshot,
+                    transactionID: snapshotID,
+                    transactionDirectory: transactionDirectory,
+                    libraryURL: libraryURL
+                )
+                result = .success(snapshot)
+            } catch {
+                result = .failure(error)
+            }
+            let elapsed = Date().timeIntervalSince(started)
+            await MainActor.run {
+                self?.finishInlineImport(result, manifest: manifest, elapsed: elapsed, compressedBytes: compressedBytes)
+            }
+        }
+    }
+
+    private func finishInlineImport(_ result: Result<WSESongLibrarySnapshot, Error>, manifest: WSESnapshotManifest, elapsed: TimeInterval, compressedBytes: Int64) {
+        recordTiming("snapshotImport", start: Date().addingTimeInterval(-elapsed), bytes: compressedBytes)
+        switch result {
+        case .success(let snapshot):
+            librarySnapshot = snapshot
+            state.localRevision = snapshot.revision
+            state.importedSnapshotID = manifest.snapshotID
+            state.snapshotProgress = nil
+            state.syncStatus.libraryRevision = snapshot.revision
+            state.syncStatus.watchRevision = snapshot.revision
+            state.syncStatus.lastSnapshotID = manifest.snapshotID
+            state.syncStatus.lastSyncAt = Date()
+            state.lastSyncAt = Date()
+            state.syncStatus.lastError = nil
+            state.lastError = nil
+            state.retryCount = 0
+            state.pairingError = nil
+            state.hasDismissedSyncScreen = true
+            state.syncStatus.state = .applyingPendingChanges
+            state.syncStatus.updatedAt = Date()
+            let receipt = WSETransferReceipt(
+                transferID: "",
+                snapshotID: manifest.snapshotID,
+                kind: .snapshot,
+                state: .complete,
+                bytes: compressedBytes,
+                checksum: manifest.checksum,
+                importedRevision: snapshot.revision,
+                importedSongCount: snapshot.songs.count,
+                importedPlaylistCount: snapshot.playlists.count
+            )
+            state.lastSnapshotAck = receipt
+            state.lastSnapshotTransferID = receipt.transferID
+            log("bootstrap", "inlineImported", number: Double(snapshot.songs.count))
+            persistAndCommitLibrary(snapshot)
+            onLibraryChanged?(snapshot)
+            sendSnapshotAck(receipt)
+            setSyncState(.synchronized)
+            sendStateReport()
+            flushPendingMutationsIfNeeded()
+            isBusy = pendingProcessing > 0
+            WSEWatchBackgroundCoordinator.shared.engineBusyStateChanged()
+            publish()
+        case .failure(let error):
+            var message = error.localizedDescription
+            if WSEWatchProcessing.isOutOfSpace(error) {
+                let measurement = LWCapabilitiesDetector.storageMeasurement(capacityOf: store.directory)
+                message = "Not enough storage for the library import (\(ByteCountFormatter.string(fromByteCount: measurement.availableBytes ?? 0, countStyle: .file)) free)."
+            }
+            fail(message, state: .failed)
+            let receipt = WSETransferReceipt(
+                transferID: "",
+                snapshotID: manifest.snapshotID,
+                kind: .snapshot,
+                state: .failed,
+                bytes: compressedBytes,
+                error: message
+            )
+            state.snapshotProgress = nil
+            state.retryCount += 1
+            persistOnly()
+            sendSnapshotAck(receipt)
+            sendStateReport()
+            if state.retryCount <= 3 {
+                sendSnapshotRequest(reason: "inline-import-failed", full: true)
+            }
+            log("bootstrap", "inlineImportFailed", number: Double(state.retryCount))
+            isBusy = pendingProcessing > 0
+            WSEWatchBackgroundCoordinator.shared.engineBusyStateChanged()
             publish()
         }
     }
@@ -958,7 +1106,11 @@ final class WSEWatchEngine {
             assemblyRetryUsed = false
             WSEWatchBackgroundCoordinator.shared.engineBusyStateChanged()
         case .failure(let error):
-            let message = error.localizedDescription
+            var message = error.localizedDescription
+            if WSEWatchProcessing.isOutOfSpace(error) {
+                let measurement = LWCapabilitiesDetector.storageMeasurement(capacityOf: store.directory)
+                message = "Not enough storage for the library import (\(ByteCountFormatter.string(fromByteCount: measurement.availableBytes ?? 0, countStyle: .file)) free)."
+            }
             fail(message, state: .failed)
             let transferID = progress.received[0]?.transferID ?? state.lastSnapshotTransferID ?? ""
             let receipt = WSETransferReceipt(
@@ -1313,10 +1465,12 @@ final class WSEWatchEngine {
         let existing = state.audioDownloads.first { $0.itemID == itemID }
         let audioDirectory = store.audioURL
         let filePath = record.filePath
-        let available = LWCapabilitiesDetector.availableStorage()
+        let measurement = LWCapabilitiesDetector.storageMeasurement(capacityOf: audioDirectory)
+        let available = measurement.availableBytes ?? 0
+        let capacityReliable = measurement.isReliable
         let storagePreferences = state.preferences.storage
         Task.detached(priority: .utility) { [weak self] in
-            func store(available availableBytes: Int64) -> Result<WSEWatchAudioOutcome, Error> {
+            func store(available availableBytes: Int64, reliable: Bool) -> Result<WSEWatchAudioOutcome, Error> {
                 do {
                     let outcome = try WSEWatchProcessing.storeAudio(
                         filePath: filePath,
@@ -1326,6 +1480,7 @@ final class WSEWatchEngine {
                         audioDirectory: audioDirectory,
                         existingFileName: existing?.fileName,
                         availableBytes: availableBytes,
+                        capacityReliable: reliable,
                         limitBytes: storagePreferences.audioLimitBytes
                     )
                     return .success(outcome)
@@ -1333,12 +1488,16 @@ final class WSEWatchEngine {
                     return .failure(error)
                 }
             }
-            var result = store(available: available)
+            var result = store(available: available, reliable: capacityReliable)
             if case .failure(let error) = result,
                case WSEWatchProcessingError.insufficientStorage = error {
                 // Artwork cache is evicted before audio is refused.
                 await MainActor.run { [weak self] in self?.artwork.purge() }
-                result = store(available: LWCapabilitiesDetector.availableStorage())
+                let refreshed = LWCapabilitiesDetector.storageMeasurement(capacityOf: audioDirectory)
+                result = store(
+                    available: refreshed.availableBytes ?? 0,
+                    reliable: refreshed.isReliable
+                )
             }
             await MainActor.run {
                 self?.finishAudio(record, transferID: transferID, itemID: itemID, offer: offer, result: result)

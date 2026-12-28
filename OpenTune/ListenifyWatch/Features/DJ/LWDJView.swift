@@ -20,7 +20,7 @@ struct LWDJView: View {
                         .font(.system(size: 16))
                         .foregroundStyle(isDJOn ? LWPalette.accent : LWPalette.secondaryText)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("AX DJ")
+                        Text("DJ")
                             .font(.system(.body, design: .rounded).weight(.semibold))
                         LWStatusDot(isOn: isDJOn, onLabel: "On", offLabel: "Off")
                     }
@@ -39,12 +39,19 @@ struct LWDJView: View {
                 .buttonStyle(.borderedProminent)
                 .tint(isDJOn ? LWPalette.card : LWPalette.accent)
                 .foregroundStyle(isDJOn ? LWPalette.primaryText : .black)
+                .disabled(app.playback.isIndependent)
                 .listRowBackground(Color.clear)
                 .accessibilityLabel(isDJOn ? "Turn off the DJ" : "Turn on the DJ")
+            } header: {
+                if app.playback.isIndependent {
+                    Text("DJ unavailable")
+                }
             } footer: {
-                Text(isDJOn
-                     ? "The DJ is choosing and introducing songs on \(authority)."
-                     : "The DJ is not running.")
+                Text(app.playback.isIndependent
+                     ? "The DJ runs on your iPhone and can't take over playback while this Apple Watch is playing music itself."
+                     : (isDJOn
+                        ? "The DJ is choosing and introducing songs on your iPhone."
+                        : "The DJ is not running."))
                     .font(.system(.caption2, design: .rounded))
                     .foregroundStyle(LWPalette.secondaryText)
             }
@@ -74,7 +81,7 @@ struct LWDJView: View {
             } header: {
                 Text("How often the DJ speaks")
             } footer: {
-                Text("Saved on this Apple Watch. DJ playback runs on \(authority).")
+                Text("Saved on this Apple Watch. The DJ chooses songs on your iPhone.")
                     .font(.system(.caption2, design: .rounded))
                     .foregroundStyle(LWPalette.secondaryText)
             }
@@ -119,14 +126,10 @@ struct LWDJView: View {
             }
         }
         .listStyle(.carousel)
-        .navigationTitle("AX DJ")
+        .navigationTitle("DJ")
     }
 
     private var isDJOn: Bool { app.playback.snapshot?.djEnabled == true }
 
     private var isSmartShuffleOn: Bool { app.playback.snapshot?.smartShuffleEnabled == true }
-
-    private var authority: String {
-        app.playback.isIndependent ? "this Apple Watch" : "your iPhone"
-    }
 }

@@ -204,6 +204,27 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
         }
     }
 
+    /// Immediate binary payload when the watch is reachable. Used by the
+    /// inline snapshot fast path; anything durable must use queued transports.
+    func sendMessageDataInteractive(_ data: Data, timeout: TimeInterval = 15) async throws {
+        guard let session else { throw WSETransportError.notActivated }
+        guard session.activationState == .activated else { throw WSETransportError.notActivated }
+        guard session.isReachable else { throw WSETransportError.notReachable }
+        lastSentAt = Date()
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            let resumer = WSEOnceResumer(continuation)
+            session.sendMessageData(data, replyHandler: { _ in
+                resumer.resume(.success(()))
+            }, errorHandler: { error in
+                resumer.resume(.failure(WSETransportError.sendFailed(error.localizedDescription)))
+            })
+            Task {
+                try? await Task.sleep(for: .seconds(timeout))
+                resumer.resume(.failure(WSETransportError.timeout))
+            }
+        }
+    }
+
     /// Durable queued message. Delivered by the system later when needed.
     func sendUserInfo(_ envelope: WSEEnvelope) throws {
         guard let session else { throw WSETransportError.notActivated }

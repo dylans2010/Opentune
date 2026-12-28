@@ -15,14 +15,15 @@ enum LWCapabilitiesDetector {
         // watchOS exposes no public check for cellular hardware. The watch app
         // asks the iPhone to decide what to send; it never claims a radio.
         capabilities.isCellular = false
-        // Listenify resolves every provider stream on the iPhone (Innertube and
-        // the AVPlayer pipeline live there). The watch therefore never streams
-        // on its own and never pretends it played something.
-        capabilities.supportsIndependentPlayback = false
+        // The watch plays downloaded audio through its own WPEPlaybackEngine
+        // (AVPlayer + AVAudioSession), so independent and offline playback are
+        // real. Provider streams are still resolved on the iPhone — the watch
+        // never claims it can stream.
+        capabilities.supportsIndependentPlayback = true
         capabilities.supportsStreaming = false
-        capabilities.supportsOfflinePlayback = false
-        // The Digital Crown is public through SwiftUI's digitalCrownRotation;
-        // it adjusts companion volume only, never system volume directly.
+        capabilities.supportsOfflinePlayback = true
+        // The Digital Crown drives system volume during local playback and
+        // companion volume through SwiftUI's digitalCrownRotation otherwise.
         capabilities.supportsCrownVolume = true
         return capabilities
     }
@@ -37,15 +38,17 @@ enum LWCapabilitiesDetector {
         return identifier.isEmpty ? nil : identifier
     }
 
-    /// Free space the volume reports. watchOS has no important-usage estimate,
-    /// so this is the plain free capacity.
+    /// Free space on the watch's data volume, measured through
+    /// `WSEStorageCapacityManager`. Returns 0 only when every capacity API
+    /// failed — callers that make keep/discard decisions must use
+    /// `storageMeasurement()` and treat nil as *unknown*, not empty.
     static func availableStorage() -> Int64 {
-        let url = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
-        let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityKey])
-        if let capacity = values?.volumeAvailableCapacity, capacity > 0 {
-            return Int64(capacity)
-        }
-        return 0
+        storageMeasurement().availableBytes ?? 0
+    }
+
+    /// Full capacity reading for the volume holding the app's stores.
+    static func storageMeasurement(capacityOf url: URL? = nil) -> WSEStorageMeasurement {
+        WSEStorageCapacityManager.shared.measure(capacityOf: url)
     }
 
     static func deviceName() -> String {

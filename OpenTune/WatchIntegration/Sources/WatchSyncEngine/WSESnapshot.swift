@@ -24,7 +24,73 @@ public enum WSESnapshotBuilder {
             throw WSEError.snapshotTooLarge(Int64(json.count))
         }
         let compressed = try WSECompression.compressData(json, algorithm: compression)
+        return try materialize(
+            compressed: compressed,
+            compression: compression,
+            uncompressedSize: Int64(json.count),
+            baseRevision: clean.revision,
+            recordCounts: clean.recordCounts,
+            accountScope: accountScope,
+            sourceDeviceID: sourceDeviceID,
+            destinationDeviceID: destinationDeviceID,
+            createdAt: createdAt,
+            segmentBytes: segmentBytes,
+            snapshotID: snapshotID,
+            capabilities: capabilities
+        )
+    }
+
+    /// Builds a snapshot bundle from an already-encoded, already-compressed
+    /// payload — the precomputed-snapshot fast path. Skips JSON encoding and
+    /// compression entirely; only manifest/segment bookkeeping runs.
+    public static func buildFromCompressed(
+        compressed: Data,
+        compression: WSECompressionAlgorithm,
+        uncompressedSize: Int64,
+        baseRevision: Int64,
+        recordCounts: WSERecordCounts,
+        accountScope: String,
+        sourceDeviceID: String,
+        destinationDeviceID: String,
+        createdAt: Date = Date(),
+        segmentBytes: Int = WSEConstants.snapshotSegmentBytes,
+        snapshotID: String = UUID().uuidString,
+        capabilities: [String] = []
+    ) throws -> WSESnapshotBundle {
         let checksum = WSESecurity.sha256Hex(compressed)
+        return try materialize(
+            compressed: compressed,
+            compression: compression,
+            checksum: checksum,
+            uncompressedSize: uncompressedSize,
+            baseRevision: baseRevision,
+            recordCounts: recordCounts,
+            accountScope: accountScope,
+            sourceDeviceID: sourceDeviceID,
+            destinationDeviceID: destinationDeviceID,
+            createdAt: createdAt,
+            segmentBytes: segmentBytes,
+            snapshotID: snapshotID,
+            capabilities: capabilities
+        )
+    }
+
+    private static func materialize(
+        compressed: Data,
+        compression: WSECompressionAlgorithm,
+        checksum: String? = nil,
+        uncompressedSize: Int64? = nil,
+        baseRevision: Int64,
+        recordCounts: WSERecordCounts,
+        accountScope: String,
+        sourceDeviceID: String,
+        destinationDeviceID: String,
+        createdAt: Date,
+        segmentBytes: Int,
+        snapshotID: String,
+        capabilities: [String]
+    ) throws -> WSESnapshotBundle {
+        let checksum = checksum ?? WSESecurity.sha256Hex(compressed)
         let chunkSize = max(1, segmentBytes)
         var segments: [WSESnapshotSegment] = []
         if compressed.isEmpty {
@@ -34,10 +100,10 @@ public enum WSESnapshotBuilder {
                 sourceDeviceID: sourceDeviceID,
                 destinationDeviceID: destinationDeviceID,
                 createdAt: createdAt,
-                baseRevision: clean.revision,
-                recordCounts: clean.recordCounts,
+                baseRevision: baseRevision,
+                recordCounts: recordCounts,
                 compressedSize: 0,
-                uncompressedSize: Int64(json.count),
+                uncompressedSize: uncompressedSize ?? 0,
                 checksum: checksum,
                 compression: compression,
                 segmentCount: 1,
@@ -64,10 +130,10 @@ public enum WSESnapshotBuilder {
                 sourceDeviceID: sourceDeviceID,
                 destinationDeviceID: destinationDeviceID,
                 createdAt: createdAt,
-                baseRevision: clean.revision,
-                recordCounts: clean.recordCounts,
+                baseRevision: baseRevision,
+                recordCounts: recordCounts,
                 compressedSize: Int64(compressed.count),
-                uncompressedSize: Int64(json.count),
+                uncompressedSize: uncompressedSize ?? 0,
                 checksum: checksum,
                 compression: compression,
                 segmentCount: segmentCount,
@@ -134,6 +200,9 @@ public struct WSESnapshotImportPolicy: Sendable {
     public var expectedSourceDeviceID: String?
     public var expectedDestinationDeviceID: String?
     public var availableBytes: Int64
+    /// False when the capacity APIs returned nothing usable. Unknown capacity
+    /// never rejects an import; real filesystem errors surface during staging.
+    public var availableBytesReliable: Bool
     public var maximumUncompressedBytes: Int64
 
     public init(
@@ -143,6 +212,7 @@ public struct WSESnapshotImportPolicy: Sendable {
         expectedSourceDeviceID: String? = nil,
         expectedDestinationDeviceID: String? = nil,
         availableBytes: Int64 = Int64.max,
+        availableBytesReliable: Bool = true,
         maximumUncompressedBytes: Int64 = WSEConstants.maximumSnapshotBytes
     ) {
         self.supportedProtocolVersion = supportedProtocolVersion
@@ -151,6 +221,7 @@ public struct WSESnapshotImportPolicy: Sendable {
         self.expectedSourceDeviceID = expectedSourceDeviceID
         self.expectedDestinationDeviceID = expectedDestinationDeviceID
         self.availableBytes = availableBytes
+        self.availableBytesReliable = availableBytesReliable
         self.maximumUncompressedBytes = maximumUncompressedBytes
     }
 }
@@ -199,8 +270,10 @@ public enum WSESnapshotImporter {
             throw WSEError.snapshotChecksumMismatch
         }
         // Rough storage precondition: the decompressed library plus a margin
-        // must fit. The caller still checks exact staging space.
-        if policy.availableBytes < manifest.uncompressedSize {
+        // must fit. Only enforced when capacity was actually measured — an
+        // unknown reading must not reject a valid snapshot. The caller still
+        // checks exact staging space during commit.
+        if policy.availableBytesReliable, policy.availableBytes < manifest.uncompressedSize {
             throw WSEError.insufficientStorage(needed: manifest.uncompressedSize, available: policy.availableBytes)
         }
     }

@@ -193,6 +193,8 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
     var onLCWEnvelope: (@Sendable (LCWEnvelope) -> Void)?
     var onFile: (@Sendable (WSEIncomingFileRecord) -> Void)?
     var onConnectionChange: (@Sendable (WSEWatchConnectionFacts) -> Void)?
+    /// Inline snapshot fast path: manifest + compressed payload in one blob.
+    var onInlineSnapshot: (@Sendable (WSESnapshotManifest, Data) -> Void)?
 
     func configure(incomingDirectory: URL) {
         WSEWatchIncomingBox.shared.setDirectory(incomingDirectory)
@@ -500,12 +502,24 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
     }
 
     func session(_ session: WCSession, didReceiveMessageData messageData: Data) {
-        LWDiagnostics.shared.increment("messageData")
+        deliverInlineSnapshot(messageData)
     }
 
     func session(_ session: WCSession, didReceiveMessageData messageData: Data, replyHandler: @escaping (Data) -> Void) {
-        LWDiagnostics.shared.increment("messageData")
+        deliverInlineSnapshot(messageData)
         replyHandler(Data())
+    }
+
+    private func deliverInlineSnapshot(_ messageData: Data) {
+        LWDiagnostics.shared.increment("messageData")
+        guard let (manifest, compressedData) = try? WSEInlineSnapshot.unpack(messageData) else {
+            LWDiagnostics.shared.increment("inlineSnapshotMalformed")
+            return
+        }
+        let handler = onInlineSnapshot
+        DispatchQueue.main.async {
+            handler?(manifest, compressedData)
+        }
     }
 
     func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {

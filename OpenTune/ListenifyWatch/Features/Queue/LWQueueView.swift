@@ -37,7 +37,7 @@ struct LWQueueView: View {
                     ForEach(Array(snapshot.upcoming.enumerated()), id: \.element.id) { index, track in
                         Button {
                             LWHaptics.tap()
-                            app.send(command: .playSong(id: track.id))
+                            app.playSong(songID: track.id, queueIDs: app.playback.localQueueSongIDs)
                         } label: {
                             HStack(spacing: 8) {
                                 Text("\(index + 1)")
@@ -71,7 +71,9 @@ struct LWQueueView: View {
                 } header: {
                     Text("Up Next · \(snapshot.upcoming.count)")
                 } footer: {
-                    Text("Move, reorder or clear songs in Listenify on your iPhone. Tapping a song here plays it.")
+                    Text(app.playback.isIndependent
+                        ? "This queue plays on this Apple Watch."
+                        : "Move, reorder or clear songs in Listenify on your iPhone. Tapping a song here plays it.")
                         .font(.system(.caption2, design: .rounded))
                         .foregroundStyle(LWPalette.secondaryText)
                 }

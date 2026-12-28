@@ -23,7 +23,9 @@
 	<key>NSAppleMusicUsageDescription</key>
 	<string>Listenify plays the music in your Listenify library on this Apple Watch.</string>
 	<key>UIBackgroundModes</key>
-	<array/>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>WKApplication</key>
 	<true/>
 	<key>WKCompanionAppBundleIdentifier</key>
