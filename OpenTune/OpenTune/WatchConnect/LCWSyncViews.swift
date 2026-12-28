@@ -12,40 +12,48 @@ struct LCWSyncPreparationView: View {
     @State private var summaryLine: String?
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: AppSpacing.lg) {
-                LCWStepHeader(step: 10, total: 11, title: "Preparing Your Music", subtitle: "Listenify checks your selection before anything is sent.")
-
-                VStack(spacing: AppSpacing.sm) {
-                    if isWorking {
-                        ProgressView()
-                        Text(step)
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.subtle)
-                    } else if let summaryLine {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(AppTheme.accent)
-                        Text(summaryLine)
-                            .font(.caption)
-                            .multilineTextAlignment(.center)
-                    }
+        LCWSetupPage(
+            stage: .sync,
+            title: "Preparing your music",
+            subtitle: "Listenify checks your selection before anything is sent."
+        ) {
+            VStack(spacing: AppSpacing.sm) {
+                if isWorking {
+                    ProgressView()
+                    Text(step)
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                } else if let summaryLine {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 34))
+                        .foregroundStyle(AppTheme.accent)
+                    Text(summaryLine)
+                        .font(.subheadline)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(maxWidth: .infinity, minHeight: 120)
-
-                if !isWorking {
-                    Button {
-                        if let input { onPrepared(input) }
-                    } label: {
-                        Text("Start Sync").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-
-                Text("Preparation reads your library and the watch's reported storage. It never asks watchOS for a time estimate it cannot give.")
-                    .font(.caption2)
-                    .foregroundStyle(AppTheme.subtle)
-                    .multilineTextAlignment(.center)
             }
-            .padding(AppSpacing.md)
+            .frame(maxWidth: .infinity, minHeight: 160)
+            .lcwCard()
+
+            Text("Preparation reads your library and the watch's reported storage. It never asks watchOS for a time estimate it cannot give.")
+                .font(.caption2)
+                .foregroundStyle(AppTheme.subtle)
+                .fixedSize(horizontal: false, vertical: true)
+        } footer: {
+            if !isWorking {
+                Button {
+                    if let input { onPrepared(input) }
+                } label: {
+                    Label("Start Sync", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .buttonStyle(LCWProminentButtonStyle())
+            } else {
+                Text("Checking your selection…")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.subtle)
+                    .frame(height: 52)
+            }
         }
         .task {
             isWorking = true
@@ -75,24 +83,27 @@ struct LCWSyncProgressView: View {
     @State private var registry = LCWDeviceRegistry.shared
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: AppSpacing.lg) {
-                LCWStepHeader(step: 11, total: 11, title: "Syncing Apple Watch", subtitle: "Keep the watch near this iPhone.")
-
+        LCWSetupPage(
+            stage: .sync,
+            title: "Syncing Apple Watch",
+            subtitle: "Keep the watch near this iPhone."
+        ) {
+            VStack(spacing: AppSpacing.md) {
                 HStack(spacing: AppSpacing.lg) {
                     Image(systemName: "iphone")
-                        .font(.system(size: 40))
+                        .font(.system(size: 34))
                         .foregroundStyle(AppTheme.subtle)
                     Image(systemName: "arrow.right")
-                        .foregroundStyle(AppTheme.textAccent)
+                        .foregroundStyle(AppTheme.accent)
                     Image(systemName: "applewatch")
-                        .font(.system(size: 44))
+                        .font(.system(size: 38))
                         .foregroundStyle(AppTheme.textAccent)
                 }
 
                 if let job = coordinator.syncJob, job.expectedBytes > 0 {
                     VStack(spacing: AppSpacing.xs) {
                         ProgressView(value: job.progress)
+                            .tint(AppTheme.accent)
                         Text("\(job.completedIDs.count) done · \(job.pendingIDs.count) pending · \(job.failedIDs.count) failed")
                             .font(.caption)
                             .foregroundStyle(AppTheme.subtle)
@@ -109,35 +120,35 @@ struct LCWSyncProgressView: View {
                             .multilineTextAlignment(.center)
                     }
                 }
-
-                if let watch = registry.watch {
-                    VStack(spacing: 4) {
-                        LCWInfoRow(title: "Registrations", value: watch.pairingState.title)
-                        LCWInfoRow(title: "Items Verified", value: "\(watch.syncedItemCount)")
-                        LCWInfoRow(title: "Pending", value: "\(watch.pendingItemCount)")
-                        LCWInfoRow(title: "Failed", value: "\(watch.failedItemCount)")
-                    }
-                    .padding(AppSpacing.sm)
-                    .background(AppTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                }
-
-                Text("Pairing is complete once authorization and registration succeed. Music sync continues in the background and may finish later.")
-                    .font(.caption2)
-                    .foregroundStyle(AppTheme.subtle)
-                    .multilineTextAlignment(.center)
-
-                VStack(spacing: AppSpacing.xs) {
-                    Button("Continue in Background", action: onContinueInBackground)
-                        .buttonStyle(.borderedProminent)
-                    Button("Retry Failed Items") { coordinator.retrySync() }
-                        .buttonStyle(.bordered)
-                        .disabled((registry.watch?.failedItemCount ?? 0) == 0)
-                    Button("Close", action: onCancel)
-                        .buttonStyle(.plain)
-                        .foregroundStyle(AppTheme.subtle)
-                }
             }
-            .padding(AppSpacing.md)
+            .frame(maxWidth: .infinity)
+            .lcwCard()
+
+            if let watch = registry.watch {
+                VStack(spacing: AppSpacing.xs) {
+                    LCWInfoRow(title: "State", value: watch.pairingState.title)
+                    LCWInfoRow(title: "Items verified", value: "\(watch.syncedItemCount)")
+                    LCWInfoRow(title: "Pending", value: "\(watch.pendingItemCount)")
+                    LCWInfoRow(title: "Failed", value: "\(watch.failedItemCount)")
+                }
+                .lcwCard()
+            }
+
+            Text("Pairing is complete once authorization and registration succeed. Music sync continues in the background and may finish later.")
+                .font(.caption2)
+                .foregroundStyle(AppTheme.subtle)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        } footer: {
+            Button("Continue in Background", action: onContinueInBackground)
+                .buttonStyle(LCWProminentButtonStyle())
+
+            Button("Retry Failed Items") { coordinator.retrySync() }
+                .buttonStyle(LCWQuietButtonStyle())
+                .disabled((registry.watch?.failedItemCount ?? 0) == 0)
+
+            Button("Close", action: onCancel)
+                .buttonStyle(LCWQuietButtonStyle())
         }
     }
 }
@@ -152,44 +163,48 @@ struct LCWSetupFinishedView: View {
     @State private var coordinator = LCWPairingCoordinator.shared
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: AppSpacing.lg) {
-                Image(systemName: "checkmark.seal.fill")
-                    .font(.system(size: 54))
-                    .foregroundStyle(AppTheme.accent)
+        LCWSetupPage(
+            stage: .sync,
+            title: "You're ready to listen",
+            subtitle: "Your Apple Watch is now connected to Listenify."
+        ) {
+            LCWGlowSymbol(symbol: "applewatch", secondarySymbol: "checkmark", size: 92)
 
-                LCWStepHeader(step: 11, total: 11, title: "You're Ready to Listen", subtitle: "Your Apple Watch is now connected to Listenify.")
-
-                if let watch = registry.watch {
-                    VStack(spacing: 4) {
-                        LCWInfoRow(title: "Apple Watch", value: watch.device.deviceName)
-                        LCWInfoRow(title: "Playback Mode", value: watch.playbackMode.title)
-                        LCWInfoRow(title: "Library Sync", value: "\(watch.syncedItemCount) Items")
-                        LCWInfoRow(title: "Offline Audio", value: watch.storage.map { LCWFormatters.bytes($0.audioBytes) } ?? "Not reported yet")
-                        LCWInfoRow(title: "Automatic Sync", value: watch.preferences.automatic.automaticEnabled ? "On" : "Off")
-                        LCWInfoRow(title: "Pending Transfers", value: "\(watch.pendingItemCount)")
-                    }
-                    .padding(AppSpacing.sm)
-                    .background(AppTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-                    if watch.pendingItemCount > 0 {
-                        Text("Pairing is complete. \(watch.pendingItemCount) item(s) are still transferring and continue in the background.")
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.subtle)
-                            .multilineTextAlignment(.center)
-                    }
+            if let watch = registry.watch {
+                VStack(spacing: AppSpacing.xs) {
+                    LCWInfoRow(title: "Apple Watch", value: watch.device.deviceName)
+                    rowDivider
+                    LCWInfoRow(title: "Playback mode", value: watch.playbackMode.title)
+                    rowDivider
+                    LCWInfoRow(title: "Library sync", value: "\(watch.syncedItemCount) items")
+                    rowDivider
+                    LCWInfoRow(title: "Offline audio", value: watch.storage.map { LCWFormatters.bytes($0.audioBytes) } ?? "Not reported yet")
+                    rowDivider
+                    LCWInfoRow(title: "Automatic sync", value: watch.preferences.automatic.automaticEnabled ? "On" : "Off")
                 }
+                .lcwCard()
 
-                Button(action: onDone) {
-                    Text("Done").frame(maxWidth: .infinity)
+                if watch.pendingItemCount > 0 {
+                    Text("Pairing is complete. \(watch.pendingItemCount) item(s) are still transferring and continue in the background.")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .buttonStyle(.borderedProminent)
             }
-            .padding(AppSpacing.md)
+        } footer: {
+            Button("Done", action: onDone)
+                .buttonStyle(LCWProminentButtonStyle())
         }
         .task {
             coordinator.setAccountID(accountID)
         }
+    }
+
+    private var rowDivider: some View {
+        Rectangle()
+            .fill(AppTheme.subtle.opacity(0.14))
+            .frame(height: 0.5)
     }
 }
 
@@ -202,45 +217,51 @@ struct LCWSetupErrorView: View {
     @State private var coordinator = LCWPairingCoordinator.shared
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: AppSpacing.lg) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 42))
-                    .foregroundStyle(.orange)
+        LCWSetupPage(
+            stage: LCWSetupStage.from(step: coordinator.state.setupStep ?? 1),
+            title: coordinator.state.title,
+            subtitle: coordinator.errorMessage ?? reason
+        ) {
+            LCWGlowSymbol(symbol: "exclamationmark.triangle.fill", size: 80)
 
-                LCWStepHeader(
-                    step: coordinator.state.setupStep ?? 1,
-                    total: 11,
-                    title: coordinator.state.title,
-                    subtitle: coordinator.errorMessage ?? reason
-                )
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                Text("What you can do")
+                    .font(.subheadline.weight(.semibold))
 
                 VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                    Text("What you can do").font(.caption.weight(.semibold))
-                    Text("• Keep the watch and iPhone close, with both Listenify apps open.\n• Check that the watch is paired in Apple's Watch app.\n• Make sure you are signed in to Listenify on this iPhone.\n• If the watch was reset, set it up again — your library stays on your account.")
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.subtle)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(AppSpacing.sm)
-                .background(AppTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-                if coordinator.state == .disconnected || coordinator.isPaired {
-                    Text("Your Apple Watch stays paired. A temporary disconnection never removes it.")
-                        .font(.caption2)
-                        .foregroundStyle(AppTheme.subtle)
-                        .multilineTextAlignment(.center)
-                }
-
-                VStack(spacing: AppSpacing.xs) {
-                    Button("Retry", action: onRetry)
-                        .buttonStyle(.borderedProminent)
-                    Button("Close", action: onClose)
-                        .buttonStyle(.plain)
-                        .foregroundStyle(AppTheme.subtle)
+                    tip("Keep the watch and iPhone close, with both Listenify apps open.")
+                    tip("Check that the watch is paired in Apple's Watch app.")
+                    tip("Make sure you are signed in to Listenify on this iPhone.")
+                    tip("If the watch was reset, set it up again — your library stays on your account.")
                 }
             }
-            .padding(AppSpacing.md)
+            .lcwCard()
+
+            if coordinator.state == .disconnected || coordinator.isPaired {
+                Text("Your Apple Watch stays paired. A temporary disconnection never removes it.")
+                    .font(.caption2)
+                    .foregroundStyle(AppTheme.subtle)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+            }
+        } footer: {
+            Button("Try Again", action: onRetry)
+                .buttonStyle(LCWProminentButtonStyle())
+            Button("Close", action: onClose)
+                .buttonStyle(LCWQuietButtonStyle())
+        }
+    }
+
+    private func tip(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: AppSpacing.xs) {
+            Circle()
+                .fill(AppTheme.accent.opacity(0.6))
+                .frame(width: 5, height: 5)
+                .padding(.top, 6)
+            Text(text)
+                .font(.caption)
+                .foregroundStyle(AppTheme.subtle)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

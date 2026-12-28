@@ -9,67 +9,78 @@ struct LCWAccountAuthorizationView: View {
 
     @State private var coordinator = LCWPairingCoordinator.shared
 
-    var body: some View {
-        ScrollView {
-            VStack(spacing: AppSpacing.lg) {
-                LCWStepHeader(
-                    step: coordinator.state == .registeringDevice ? 5 : 4,
-                    total: 11,
-                    title: coordinator.state == .registeringDevice ? "Registering Your Apple Watch" : "Connect Your Account",
-                    subtitle: coordinator.state == .registeringDevice
-                        ? "Linking this watch to your Listenify devices."
-                        : "Your watch uses your existing Listenify account."
-                )
+    private var isRegistering: Bool { coordinator.state == .registeringDevice }
 
-                VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                    Label {
+    var body: some View {
+        LCWSetupPage(
+            stage: .confirm,
+            title: isRegistering ? "Registering your watch" : "Connect your account",
+            subtitle: isRegistering
+                ? "Linking the watch to your Listenify devices."
+                : "The watch uses the account you already have."
+        ) {
+            LCWGlowSymbol(symbol: "person.badge.key.fill", size: 76)
+
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                HStack(spacing: AppSpacing.sm) {
+                    Image(systemName: accountID == nil ? "person.crop.circle.badge.exclamationmark" : "person.crop.circle.badge.checkmark")
+                        .font(.system(size: 22))
+                        .foregroundStyle(accountID == nil ? .orange : AppTheme.textAccent)
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(accountID == nil ? "Not signed in" : "Signed in to Listenify")
                             .font(.subheadline.weight(.semibold))
-                    } icon: {
-                        Image(systemName: accountID == nil ? "person.crop.circle.badge.exclamationmark" : "person.crop.circle.badge.checkmark")
-                            .foregroundStyle(accountID == nil ? .orange : AppTheme.textAccent)
+                        Text(accountID == nil ? "Sign in on this iPhone to continue." : "This account is shared with the watch.")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.subtle)
                     }
-
-                    Text("Listenify sends a short-lived authorization to the watch. It contains a hashed account reference and the watch scopes only — never your password, your session cookie or a long-lived token.")
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.subtle)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(AppSpacing.sm)
-                .background(AppTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-                if coordinator.state == .authorizingAccount {
-                    HStack(spacing: AppSpacing.xs) {
-                        ProgressView()
-                        Text("Authorizing…").font(.caption).foregroundStyle(AppTheme.subtle)
-                    }
+                    Spacer(minLength: 0)
                 }
 
-                if accountID == nil {
-                    Text("Sign in to Listenify on this iPhone, then return here. The watch cannot be registered without an account.")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                        .multilineTextAlignment(.center)
-                }
+                Rectangle()
+                    .fill(AppTheme.subtle.opacity(0.14))
+                    .frame(height: 0.5)
 
-                if let message = coordinator.errorMessage {
-                    Text(message).font(.caption).foregroundStyle(.orange).multilineTextAlignment(.center)
-                }
-
-                VStack(spacing: AppSpacing.xs) {
-                    Button {
-                        coordinator.authorizeAccount(accountID: accountID)
-                    } label: {
-                        Text("Authorize Apple Watch").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(accountID == nil)
-                    Button("Cancel", action: onCancel)
-                        .buttonStyle(.plain)
-                        .foregroundStyle(AppTheme.subtle)
-                }
+                Text("Listenify sends a short-lived authorization to the watch. It holds a hashed account reference and watch scopes only — never your password, session cookie or a long-lived token.")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.subtle)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(AppSpacing.md)
+            .lcwCard()
+
+            if coordinator.state == .authorizingAccount {
+                HStack(spacing: AppSpacing.xs) {
+                    ProgressView()
+                    Text("Authorizing…")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                }
+                .frame(maxWidth: .infinity)
+            }
+
+            if accountID == nil {
+                Text("The watch cannot be registered without an account.")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .frame(maxWidth: .infinity, alignment: .center)
+            }
+
+            if let message = coordinator.errorMessage {
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .multilineTextAlignment(.center)
+            }
+        } footer: {
+            Button {
+                coordinator.authorizeAccount(accountID: accountID)
+            } label: {
+                Label("Authorize Apple Watch", systemImage: "lock.shield.fill")
+            }
+            .buttonStyle(LCWProminentButtonStyle())
+            .disabled(accountID == nil)
+
+            Button("Cancel", action: onCancel)
+                .buttonStyle(LCWQuietButtonStyle())
         }
     }
 }
@@ -87,30 +98,31 @@ struct LCWPlaybackModeSelectionView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: AppSpacing.md) {
-                LCWStepHeader(step: 6, total: 11, title: "How Do You Want to Listen?", subtitle: "You can change this later.")
-
+        LCWSetupPage(
+            stage: .personalize,
+            title: "How do you want to listen?",
+            subtitle: "Choose where the audio plays. You can change this later."
+        ) {
+            VStack(spacing: AppSpacing.xs) {
                 ForEach(LCWPlaybackMode.allCases) { mode in
                     modeRow(mode)
                 }
-
-                if !independentAvailable {
-                    Text("Independent playback is not available for your library right now. Audio from streaming providers may not be stored on the watch, so those songs play through your iPhone. Imported files and Listenify downloads of your own files can play on the watch.")
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.subtle)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                Button {
-                    onChoose(selection)
-                } label: {
-                    Text("Continue").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(selection == .independent && !independentAvailable)
             }
-            .padding(AppSpacing.md)
+
+            if !independentAvailable {
+                Text("Independent playback is not available for your library right now. Provider songs may not be stored on the watch, so they play through your iPhone. Your own files can play on the watch.")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.subtle)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } footer: {
+            Button {
+                onChoose(selection)
+            } label: {
+                Text("Continue").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(LCWProminentButtonStyle())
+            .disabled(selection == .independent && !independentAvailable)
         }
         .task {
             capabilities = LCWPairingCoordinator.shared.watchCapabilities
@@ -119,25 +131,45 @@ struct LCWPlaybackModeSelectionView: View {
 
     private func modeRow(_ mode: LCWPlaybackMode) -> some View {
         let disabled = mode == .independent && !independentAvailable
+        let isSelected = selection == mode
+
         return Button {
             selection = mode
         } label: {
             HStack(alignment: .top, spacing: AppSpacing.sm) {
-                Image(systemName: selection == mode ? "largecircle.fill.circle" : "circle")
-                    .foregroundStyle(disabled ? AppTheme.subtle : AppTheme.textAccent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(mode.title).font(.subheadline.weight(.semibold))
-                    Text(description(mode)).font(.caption).foregroundStyle(AppTheme.subtle)
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 20))
+                    .foregroundStyle(isSelected ? AppTheme.accent : AppTheme.subtle.opacity(0.6))
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(mode.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppTheme.primaryText)
+                    Text(description(mode))
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                        .fixedSize(horizontal: false, vertical: true)
                     if disabled {
                         Text("Unavailable: no eligible audio for this watch")
-                            .font(.caption2)
+                            .font(.caption2.weight(.medium))
                             .foregroundStyle(.orange)
                     }
                 }
-                Spacer()
+                Spacer(minLength: 0)
             }
             .padding(AppSpacing.sm)
-            .background(AppTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                isSelected ? AppTheme.accent.opacity(0.10) : AppTheme.card.opacity(0.85),
+                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(
+                        isSelected ? AppTheme.accent.opacity(0.45) : AppTheme.primaryText.opacity(0.06),
+                        lineWidth: isSelected ? 1.5 : 1
+                    )
+            }
             .opacity(disabled ? 0.55 : 1)
         }
         .buttonStyle(.plain)
@@ -147,11 +179,11 @@ struct LCWPlaybackModeSelectionView: View {
     private func description(_ mode: LCWPlaybackMode) -> String {
         switch mode {
         case .companion:
-            return "Control music playing on your iPhone directly from your Apple Watch."
+            return "Control music playing on your iPhone from your wrist."
         case .independent:
-            return "Listen directly from your Apple Watch when the content allows it."
+            return "Play directly on the watch when the content allows it."
         case .automatic:
-            return "Listenify chooses an available experience. It never switches audio output without asking."
+            return "Listenify picks an available experience. It never changes the audio output without asking."
         }
     }
 }
@@ -169,23 +201,17 @@ struct LCWMusicSelectionView: View {
     @State private var selectedPlaylists: Set<String> = []
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: AppSpacing.md) {
-                LCWStepHeader(step: 7, total: 11, title: "Choose Your Music", subtitle: "Select what you want available on your Apple Watch.")
+        LCWSetupPage(
+            stage: .personalize,
+            title: "Choose your music",
+            subtitle: "Pick what you want available on your Apple Watch."
+        ) {
+            searchField
 
-                HStack {
-                    TextField("Search your library", text: $query)
-                        .textFieldStyle(.roundedBorder)
-                    Button("Select Favorites") {
-                        selectedTracks.formUnion(library.likedIds)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-
-                if !library.playlists.isEmpty {
-                    VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                        Text("Playlists").font(.caption.weight(.semibold)).foregroundStyle(AppTheme.subtle)
+            if !library.playlists.isEmpty {
+                VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                    sectionLabel("Playlists")
+                    VStack(spacing: 0) {
                         ForEach(library.playlists) { playlist in
                             selectionRow(
                                 title: playlist.name,
@@ -196,11 +222,13 @@ struct LCWMusicSelectionView: View {
                             }
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .lcwCard(padding: 0)
                 }
+            }
 
-                VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                    Text("Songs").font(.caption.weight(.semibold)).foregroundStyle(AppTheme.subtle)
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                sectionLabel("Songs")
+                VStack(spacing: 0) {
                     ForEach(filteredSongs.prefix(300)) { song in
                         selectionRow(
                             title: song.title,
@@ -210,34 +238,65 @@ struct LCWMusicSelectionView: View {
                             toggle(song.videoId, in: &selectedTracks)
                         }
                     }
-                    if filteredSongs.count > 300 {
-                        Text("Showing the first 300 matches. Search to narrow the list.")
-                            .font(.caption2)
-                            .foregroundStyle(AppTheme.subtle)
-                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .lcwCard(padding: 0)
 
-                summary
-
-                VStack(spacing: AppSpacing.xs) {
-                    Button {
-                        onCommit(selectedTracks, selectedPlaylists)
-                    } label: {
-                        Text("Continue").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    Button("Skip for Now", action: onSkip)
-                        .buttonStyle(.plain)
+                if filteredSongs.count > 300 {
+                    Text("Showing the first 300 matches. Search to narrow the list.")
+                        .font(.caption2)
                         .foregroundStyle(AppTheme.subtle)
                 }
             }
-            .padding(AppSpacing.md)
+
+            summary
+        } footer: {
+            Button {
+                onCommit(selectedTracks, selectedPlaylists)
+            } label: {
+                Text("Continue").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(LCWProminentButtonStyle())
+
+            Button("Skip for Now", action: onSkip)
+                .buttonStyle(LCWQuietButtonStyle())
         }
         .task {
             selectedTracks = coordinator.selectedTrackIDs
             selectedPlaylists = coordinator.selectedPlaylistIDs
         }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: AppSpacing.xs) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(AppTheme.subtle)
+            TextField("Search your library", text: $query)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(AppTheme.subtle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .font(.subheadline)
+        .padding(.horizontal, AppSpacing.sm)
+        .frame(height: 44)
+        .background(AppTheme.card.opacity(0.85), in: Capsule())
+        .overlay { Capsule().strokeBorder(AppTheme.primaryText.opacity(0.06), lineWidth: 1) }
+    }
+
+    private func sectionLabel(_ text: String) -> some View {
+        Text(text)
+            .font(.caption.weight(.semibold))
+            .textCase(.uppercase)
+            .foregroundStyle(AppTheme.subtle)
+            .padding(.leading, AppSpacing.xxs)
     }
 
     private var filteredSongs: [Song] {
@@ -249,14 +308,27 @@ struct LCWMusicSelectionView: View {
     }
 
     private var summary: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: AppSpacing.sm) {
+            Button {
+                selectedTracks.formUnion(library.likedIds)
+            } label: {
+                Label("Select Favorites", systemImage: "heart.fill")
+                    .font(.caption.weight(.semibold))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(AppTheme.textAccent)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(AppTheme.accent.opacity(0.14), in: Capsule())
+
+            Spacer(minLength: 0)
+
             Text("\(selectedTracks.count) songs · \(selectedPlaylists.count) playlists")
-                .font(.caption.weight(.semibold))
-            Text("Metadata and artwork always fit easily. Only files you own locally can be stored on the watch; provider songs stay on this iPhone.")
-                .font(.caption2)
+                .font(.caption)
                 .foregroundStyle(AppTheme.subtle)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func eligibilitySuffix(_ song: Song) -> String {
@@ -269,13 +341,22 @@ struct LCWMusicSelectionView: View {
         Button(action: action) {
             HStack(spacing: AppSpacing.sm) {
                 Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(isOn ? AppTheme.textAccent : AppTheme.subtle)
+                    .font(.system(size: 19))
+                    .foregroundStyle(isOn ? AppTheme.accent : AppTheme.subtle.opacity(0.55))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.subheadline).lineLimit(1)
-                    Text(detail).font(.caption2).foregroundStyle(AppTheme.subtle).lineLimit(1)
+                    Text(title)
+                        .font(.subheadline)
+                        .foregroundStyle(AppTheme.primaryText)
+                        .lineLimit(1)
+                    Text(detail)
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.subtle)
+                        .lineLimit(1)
                 }
-                Spacer()
+                Spacer(minLength: 0)
             }
+            .padding(.horizontal, AppSpacing.md)
+            .padding(.vertical, 10)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -294,62 +375,78 @@ struct LCWAutomaticSyncView: View {
     @State private var prefs = LCWAutoSyncPreferences()
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: AppSpacing.md) {
-                LCWStepHeader(step: 8, total: 11, title: "Keep Your Music in Sync", subtitle: "Choose what Listenify keeps up to date on the watch.")
-
-                sectionContent("Content") {
-                    toggle("Favorite songs", $prefs.syncFavorites)
-                    toggle("Selected playlists", $prefs.syncSelectedPlaylists)
-                    toggle("Recently played", $prefs.syncRecentlyPlayed)
-                    toggle("Frequently played", $prefs.syncFrequentlyPlayed)
-                    toggle("New music in selected playlists", $prefs.syncNewMusicInPlaylists)
-                    toggle("Remove songs taken out of playlists", $prefs.removeDeletedFromPlaylists)
-                }
-
-                sectionContent("Details") {
-                    toggle("Artwork", $prefs.syncArtwork)
-                    toggle("Lyrics", $prefs.syncLyrics)
-                    toggle("Refresh library metadata", $prefs.refreshMetadata)
-                    toggle("Download new eligible music", $prefs.downloadNewEligibleMusic)
-                }
-
-                sectionContent("When to sync") {
-                    toggle("Automatically sync when possible", $prefs.automaticEnabled)
-                    toggle("Prefer Wi-Fi", $prefs.preferWiFi)
-                    toggle("Prefer charging", $prefs.preferCharging)
-                    toggle("Allow cellular", $prefs.allowCellular)
-                }
-
-                Text("watchOS decides when background work runs. Listenify asks for the best moment; it cannot promise an exact time.")
-                    .font(.caption2)
-                    .foregroundStyle(AppTheme.subtle)
-
-                Button {
-                    onCommit(prefs)
-                } label: {
-                    Text("Continue").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
+        LCWSetupPage(
+            stage: .personalize,
+            title: "Keep music in sync",
+            subtitle: "Choose what Listenify keeps up to date on the watch."
+        ) {
+            group("Content", symbol: "square.stack.3d.up.fill") {
+                toggle("Favorite songs", $prefs.syncFavorites)
+                toggle("Selected playlists", $prefs.syncSelectedPlaylists)
+                toggle("Recently played", $prefs.syncRecentlyPlayed)
+                toggle("Frequently played", $prefs.syncFrequentlyPlayed)
+                toggle("New music in selected playlists", $prefs.syncNewMusicInPlaylists)
+                toggle("Remove songs taken out of playlists", $prefs.removeDeletedFromPlaylists)
             }
-            .padding(AppSpacing.md)
+
+            group("Details", symbol: "sparkles") {
+                toggle("Artwork", $prefs.syncArtwork)
+                toggle("Lyrics", $prefs.syncLyrics)
+                toggle("Refresh library metadata", $prefs.refreshMetadata)
+                toggle("Download new eligible music", $prefs.downloadNewEligibleMusic)
+            }
+
+            group("When to sync", symbol: "clock.arrow.circlepath") {
+                toggle("Automatically sync when possible", $prefs.automaticEnabled)
+                toggle("Prefer Wi-Fi", $prefs.preferWiFi)
+                toggle("Prefer charging", $prefs.preferCharging)
+                toggle("Allow cellular", $prefs.allowCellular)
+            }
+
+            HStack(alignment: .top, spacing: 6) {
+                Image(systemName: "info.circle")
+                Text("watchOS decides when background work runs. Listenify asks for the best moment; it cannot promise an exact time.")
+            }
+            .font(.caption2)
+            .foregroundStyle(AppTheme.subtle)
+        } footer: {
+            Button {
+                onCommit(prefs)
+            } label: {
+                Text("Continue").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(LCWProminentButtonStyle())
         }
         .task { prefs = LCWPairingCoordinator.shared.preferences.automatic }
     }
 
-    private func sectionContent<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+    private func group<Content: View>(
+        _ title: String,
+        symbol: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
         VStack(alignment: .leading, spacing: AppSpacing.xs) {
-            Text(title).font(.caption.weight(.semibold)).foregroundStyle(AppTheme.subtle)
-            VStack(spacing: AppSpacing.xs) { content() }
-                .padding(AppSpacing.sm)
-                .background(AppTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            HStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.caption.weight(.semibold))
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                    .textCase(.uppercase)
+            }
+            .foregroundStyle(AppTheme.subtle)
+            .padding(.leading, AppSpacing.xxs)
+
+            VStack(spacing: AppSpacing.xs) {
+                content()
+            }
+            .lcwCard()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func toggle(_ title: String, _ binding: Binding<Bool>) -> some View {
         Toggle(title, isOn: binding)
             .font(.subheadline)
+            .tint(AppTheme.accent)
     }
 }
 
@@ -365,53 +462,78 @@ struct LCWStorageConfigurationView: View {
     private var maxAudioGB: Double { max(1, Double(availableBytes) / 1_000_000_000) }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: AppSpacing.md) {
-                LCWStepHeader(step: 9, total: 11, title: "Manage Your Watch Storage", subtitle: "Keep room for watchOS and your other apps.")
+        LCWSetupPage(
+            stage: .personalize,
+            title: "Watch storage",
+            subtitle: "Keep room for watchOS and your other apps."
+        ) {
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                HStack(spacing: AppSpacing.sm) {
+                    LCWIconTile(symbol: "internaldrive.fill", size: 38)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(availableBytes > 0 ? LCWFormatters.bytes(availableBytes) : "Not reported yet")
+                            .font(.headline)
+                        Text("Available on watch")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.subtle)
+                    }
+                    Spacer(minLength: 0)
+                }
 
-                VStack(spacing: 4) {
-                    LCWInfoRow(title: "Available on watch", value: availableBytes > 0 ? LCWFormatters.bytes(availableBytes) : "Not reported yet")
+                VStack(spacing: AppSpacing.xs) {
                     LCWInfoRow(title: "Usable for Listenify", value: usable > 0 ? LCWFormatters.bytes(usable) : "Not reported yet")
                     LCWInfoRow(title: "Music limit", value: LCWFormatters.bytes(prefs.audioLimitBytes))
                     LCWInfoRow(title: "Artwork cache limit", value: LCWFormatters.bytes(prefs.artworkLimitBytes))
                 }
-                .padding(AppSpacing.sm)
-                .background(AppTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .lcwInnerSurface()
+            }
+            .lcwCard()
 
-                VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                    Text("Offline music limit").font(.caption.weight(.semibold))
-                    Slider(
-                        value: Binding(
-                            get: { Double(prefs.audioLimitBytes) / 1_000_000_000 },
-                            set: { prefs.audioLimitBytes = Int64($0 * 1_000_000_000) }
-                        ),
-                        in: 0.5...maxAudioGB,
-                        step: 0.5
-                    )
-                    Text("Listenify keeps a safety margin of \(LCWFormatters.bytes(LCWStorageMath.safetyMargin(forAvailableBytes: availableBytes))).")
-                        .font(.caption2)
-                        .foregroundStyle(AppTheme.subtle)
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                HStack {
+                    Text("Offline music limit")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Text(LCWFormatters.bytes(prefs.audioLimitBytes))
+                        .font(.subheadline)
+                        .foregroundStyle(AppTheme.textAccent)
+                        .monospacedDigit()
                 }
-                .padding(AppSpacing.sm)
-                .background(AppTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
 
-                Toggle("Automatically remove the oldest downloads", isOn: $prefs.removeOldDownloads)
-                    .font(.subheadline)
+                Slider(
+                    value: Binding(
+                        get: { Double(prefs.audioLimitBytes) / 1_000_000_000 },
+                        set: { prefs.audioLimitBytes = Int64($0 * 1_000_000_000) }
+                    ),
+                    in: 0.5...maxAudioGB,
+                    step: 0.5
+                )
+                .tint(AppTheme.accent)
 
-                Text(availableBytes == 0
-                     ? "The Apple Watch has not reported its storage yet. Listenify only shows what the watch measures — nothing is estimated here."
-                     : "These limits are estimates until the watch reports the real sizes after its first sync.")
+                Text("Listenify keeps a safety margin of \(LCWFormatters.bytes(LCWStorageMath.safetyMargin(forAvailableBytes: availableBytes))).")
                     .font(.caption2)
                     .foregroundStyle(AppTheme.subtle)
-
-                Button {
-                    onCommit(prefs)
-                } label: {
-                    Text("Continue").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
             }
-            .padding(AppSpacing.md)
+            .lcwCard()
+
+            Toggle("Automatically remove the oldest downloads", isOn: $prefs.removeOldDownloads)
+                .font(.subheadline)
+                .tint(AppTheme.accent)
+                .lcwCard()
+
+            Text(availableBytes == 0
+                 ? "The Apple Watch has not reported its storage yet. Listenify only shows what the watch measures — nothing is estimated here."
+                 : "These limits are estimates until the watch reports the real sizes after its first sync.")
+                .font(.caption2)
+                .foregroundStyle(AppTheme.subtle)
+                .fixedSize(horizontal: false, vertical: true)
+        } footer: {
+            Button {
+                onCommit(prefs)
+            } label: {
+                Text("Continue").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(LCWProminentButtonStyle())
         }
         .task { prefs = LCWPairingCoordinator.shared.preferences.storage }
     }

@@ -61,12 +61,19 @@ struct LCWPairingSetupView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") {
+                    Button {
                         if coordinator.state.needsSetup {
                             coordinator.cancelSetup()
                         }
                         dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(AppTheme.subtle)
+                            .frame(width: 30, height: 30)
+                            .background(.ultraThinMaterial, in: Circle())
                     }
+                    .accessibilityLabel("Close")
                 }
             }
         }
@@ -85,60 +92,57 @@ struct LCWWelcomeView: View {
     let onNotNow: () -> Void
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: AppSpacing.lg) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .fill(AppTheme.accent.opacity(0.16))
-                        .frame(height: 150)
-                    HStack(spacing: AppSpacing.lg) {
-                        Image(systemName: "iphone")
-                            .font(.system(size: 44))
-                            .foregroundStyle(AppTheme.subtle)
-                        Image(systemName: "applewatch")
-                            .font(.system(size: 52))
-                            .foregroundStyle(AppTheme.textAccent)
-                        Image(systemName: "music.note")
-                            .font(.system(size: 30))
-                            .foregroundStyle(AppTheme.textAccent)
-                    }
-                }
+        LCWSetupPage(
+            stage: .connect,
+            title: "Listenify, on your wrist",
+            subtitle: "Bring your library, your playlists and your playback controls to Apple Watch."
+        ) {
+            LCWGlowSymbol(symbol: "applewatch", secondarySymbol: "music.note", size: 92)
 
-                LCWStepHeader(step: 1, total: 11, title: "Listenify on Apple Watch", subtitle: "Your music. Your wrist. Wherever you go.")
-
-                VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                    benefit("play.circle", "Control music playing on your iPhone")
-                    benefit("square.stack", "Browse your library, playlists and favorites")
-                    benefit("quote.bubble", "View synchronized lyrics")
-                    benefit("wand.and.stars", "Use DJ and Smart Shuffle")
-                    benefit("arrow.down.circle", "Sync eligible music for listening without your iPhone")
-                    benefit("appletvremote.gen4", "Manage your listening devices")
-                }
-
-                Text("Independent playback is offered only when the content may legally live on the watch. Otherwise the watch plays through your iPhone.")
-                    .font(.caption)
-                    .foregroundStyle(AppTheme.subtle)
-
-                VStack(spacing: AppSpacing.xs) {
-                    Button(action: onStart) {
-                        Text("Get Started").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    Button("Not Now", action: onNotNow)
-                        .buttonStyle(.plain)
-                        .foregroundStyle(AppTheme.subtle)
-                }
+            VStack(spacing: 0) {
+                LCWFeatureRow(
+                    symbol: "play.circle.fill",
+                    title: "Control playback",
+                    detail: "Play, pause and skip what is playing on your iPhone."
+                )
+                featureDivider
+                LCWFeatureRow(
+                    symbol: "square.stack.fill",
+                    title: "Browse your library",
+                    detail: "Playlists, liked songs and your queue."
+                )
+                featureDivider
+                LCWFeatureRow(
+                    symbol: "quote.bubble.fill",
+                    title: "Read lyrics",
+                    detail: "Synchronized lyrics, line by line."
+                )
+                featureDivider
+                LCWFeatureRow(
+                    symbol: "arrow.down.circle.fill",
+                    title: "Listen offline",
+                    detail: "Keep eligible music on the watch for when the iPhone is away."
+                )
             }
-            .padding(AppSpacing.md)
+            .lcwCard(padding: 0)
+
+            Text("Independent playback is offered only when the content may legally live on the watch. Otherwise the watch plays through your iPhone.")
+                .font(.caption)
+                .foregroundStyle(AppTheme.subtle)
+                .fixedSize(horizontal: false, vertical: true)
+        } footer: {
+            Button("Get Started", action: onStart)
+                .buttonStyle(LCWProminentButtonStyle())
+            Button("Not Now", action: onNotNow)
+                .buttonStyle(LCWQuietButtonStyle())
         }
     }
 
-    private func benefit(_ symbol: String, _ text: String) -> some View {
-        Label {
-            Text(text).font(.subheadline)
-        } icon: {
-            Image(systemName: symbol).foregroundStyle(AppTheme.textAccent)
-        }
+    private var featureDivider: some View {
+        Rectangle()
+            .fill(AppTheme.subtle.opacity(0.12))
+            .frame(height: 0.5)
+            .padding(.leading, 50)
     }
 }
 
@@ -150,56 +154,93 @@ struct LCWDeviceDiscoveryView: View {
     @State private var coordinator = LCWPairingCoordinator.shared
     @State private var connectivity = LCWConnectivityManager.shared
 
+    private var isReady: Bool {
+        connectivity.activation == .active
+            && connectivity.isWatchPaired
+            && connectivity.isWatchAppInstalled
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: AppSpacing.lg) {
-                LCWStepHeader(step: 1, total: 11, title: "Find Your Apple Watch", subtitle: "Make sure your Apple Watch is paired with this iPhone.")
+        LCWSetupPage(
+            stage: .connect,
+            title: isReady ? "Watch found" : "Find your Apple Watch",
+            subtitle: isReady
+                ? "Listenify and the watch are ready to connect."
+                : "Pair your watch in Apple's Watch app, then install Listenify on it."
+        ) {
+            statusCard
 
-                statusCard
-
-                if connectivity.isWatchPaired && !connectivity.isWatchAppInstalled {
-                    LCWInstallationView()
-                }
-
-                VStack(spacing: AppSpacing.xs) {
-                    Button("Check Again") {
-                        coordinator.refreshSystemPairing()
-                    }
-                    .buttonStyle(.bordered)
-                    Button("Continue") { onContinue() }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(AppTheme.subtle)
-                }
+            if connectivity.isWatchPaired && !connectivity.isWatchAppInstalled {
+                LCWInstallationView()
             }
-            .padding(AppSpacing.md)
+
+            Text("Listenify cannot install the watch app for you. iOS decides when a watch app is installed.")
+                .font(.caption2)
+                .foregroundStyle(AppTheme.subtle)
+                .fixedSize(horizontal: false, vertical: true)
+        } footer: {
+            Button("Check Again") {
+                coordinator.refreshSystemPairing()
+            }
+            .buttonStyle(LCWProminentButtonStyle())
+
+            Button("Done", action: onContinue)
+                .buttonStyle(LCWQuietButtonStyle())
         }
         .task { coordinator.refreshSystemPairing() }
     }
 
     private var statusCard: some View {
-        VStack(spacing: AppSpacing.sm) {
-            HStack(spacing: AppSpacing.md) {
-                if connectivity.activation == .active && connectivity.isWatchPaired && connectivity.isWatchAppInstalled {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(AppTheme.accent)
-                } else if connectivity.activation == .unknown || connectivity.activation == .notActivated {
-                    ProgressView()
-                } else {
-                    Image(systemName: "exclamationmark.circle")
-                        .foregroundStyle(.orange)
-                }
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            HStack(spacing: AppSpacing.sm) {
+                statusSymbol
                 VStack(alignment: .leading, spacing: 2) {
                     Text(connectivity.connectionSummary)
                         .font(.subheadline.weight(.semibold))
                     Text(hint)
                         .font(.caption)
                         .foregroundStyle(AppTheme.subtle)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer()
+                Spacer(minLength: 0)
+            }
+
+            HStack(spacing: AppSpacing.sm) {
+                checkRow("Paired in Watch app", isOn: connectivity.isWatchPaired)
+                checkRow("Listenify installed", isOn: connectivity.isWatchAppInstalled)
             }
         }
-        .padding(AppSpacing.sm)
-        .background(AppTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .lcwCard()
+    }
+
+    @ViewBuilder private var statusSymbol: some View {
+        if isReady {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 26))
+                .foregroundStyle(AppTheme.accent)
+        } else if connectivity.activation == .unknown || connectivity.activation == .notActivated {
+            ProgressView()
+                .frame(width: 26, height: 26)
+        } else {
+            Image(systemName: "exclamationmark.circle.fill")
+                .font(.system(size: 26))
+                .foregroundStyle(.orange)
+        }
+    }
+
+    private func checkRow(_ title: String, isOn: Bool) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: isOn ? "checkmark" : "circle.dashed")
+                .font(.caption2.weight(.bold))
+            Text(title)
+                .font(.caption2)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+        }
+        .foregroundStyle(isOn ? AppTheme.textAccent : AppTheme.subtle)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .background((isOn ? AppTheme.accent : AppTheme.subtle).opacity(0.12), in: Capsule())
     }
 
     private var hint: String {
@@ -225,18 +266,33 @@ struct LCWDeviceDiscoveryView: View {
 struct LCWInstallationView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            Text("Install Listenify on Apple Watch")
-                .font(.headline)
-            Text("1. Open the Apple Watch app on this iPhone.\n2. Tap Available Apps, then Install next to Listenify.\n3. Keep the watch on its charger until the install finishes.")
+            HStack(spacing: AppSpacing.sm) {
+                LCWIconTile(symbol: "square.and.arrow.down", size: 34)
+                Text("Install Listenify on Apple Watch")
+                    .font(.subheadline.weight(.semibold))
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                instruction(1, "Open the Apple Watch app on this iPhone.")
+                instruction(2, "Tap Available Apps, then Install next to Listenify.")
+                instruction(3, "Keep the watch on its charger until the install finishes.")
+            }
+        }
+        .lcwCard()
+    }
+
+    private func instruction(_ number: Int, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: AppSpacing.xs) {
+            Text("\(number)")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(AppTheme.accent)
+                .frame(width: 18, height: 18)
+                .background(AppTheme.accent.opacity(0.14), in: Circle())
+            Text(text)
                 .font(.caption)
                 .foregroundStyle(AppTheme.subtle)
-            Text("Listenify cannot install the watch app for you; iOS decides when an app is installed.")
-                .font(.caption2)
-                .foregroundStyle(AppTheme.subtle)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(AppSpacing.sm)
-        .background(AppTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 
@@ -247,29 +303,35 @@ struct LCWPairingConnectingView: View {
     @State private var coordinator = LCWPairingCoordinator.shared
 
     var body: some View {
-        VStack(spacing: AppSpacing.lg) {
-            LCWStepHeader(step: 2, total: 11, title: "Connecting", subtitle: "Open Listenify on your Apple Watch.")
-            ProgressView()
-            Text("Waiting for the Apple Watch to answer. Keep both apps open.")
-                .font(.caption)
-                .foregroundStyle(AppTheme.subtle)
-                .multilineTextAlignment(.center)
-            if let message = coordinator.errorMessage {
-                Text(message)
+        LCWSetupPage(
+            stage: .connect,
+            title: "Connecting",
+            subtitle: "Open Listenify on your Apple Watch and keep both apps open."
+        ) {
+            LCWGlowSymbol(symbol: "dot.radiowaves.left.and.right", size: 84)
+
+            VStack(spacing: AppSpacing.sm) {
+                ProgressView()
+                Text("Waiting for the Apple Watch to answer.")
                     .font(.caption)
-                    .foregroundStyle(.orange)
-                    .multilineTextAlignment(.center)
-            }
-            Spacer()
-            VStack(spacing: AppSpacing.xs) {
-                Button("Try Again") { coordinator.startHandshake() }
-                    .buttonStyle(.bordered)
-                Button("Cancel", action: onCancel)
-                    .buttonStyle(.plain)
                     .foregroundStyle(AppTheme.subtle)
+                    .multilineTextAlignment(.center)
+
+                if let message = coordinator.errorMessage {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .multilineTextAlignment(.center)
+                }
             }
+            .frame(maxWidth: .infinity)
+            .lcwCard()
+        } footer: {
+            Button("Try Again") { coordinator.startHandshake() }
+                .buttonStyle(LCWProminentButtonStyle())
+            Button("Cancel", action: onCancel)
+                .buttonStyle(LCWQuietButtonStyle())
         }
-        .padding(AppSpacing.md)
     }
 }
 
@@ -281,59 +343,71 @@ struct LCWDeviceConfirmationView: View {
     @State private var coordinator = LCWPairingCoordinator.shared
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: AppSpacing.lg) {
-                LCWStepHeader(step: 3, total: 11, title: "Connect Your Apple Watch", subtitle: "Confirm the code on both devices.")
+        LCWSetupPage(
+            stage: .confirm,
+            title: "Confirm your watch",
+            subtitle: "Check that the code on the watch matches this code."
+        ) {
+            codeCard
 
-                if let device = coordinator.discoveredDevice {
-                    VStack(spacing: 4) {
-                        LCWInfoRow(title: "Device", value: device.deviceName)
-                        LCWInfoRow(title: "Software", value: "watchOS \(device.systemVersion)")
-                        LCWInfoRow(title: "Listenify", value: device.appVersion.isEmpty ? "Unknown" : device.appVersion)
-                        LCWInfoRow(title: "Compatibility", value: coordinator.watchCapabilities == nil ? "Checking" : "Compatible")
-                    }
-                    .padding(AppSpacing.sm)
-                    .background(AppTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                } else {
-                    HStack {
-                        ProgressView()
-                        Text("Reading Apple Watch…")
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.subtle)
-                    }
-                }
-
+            if let device = coordinator.discoveredDevice {
                 VStack(spacing: AppSpacing.xs) {
-                    Text("Confirmation C    ode")
+                    LCWInfoRow(title: "Device", value: device.deviceName)
+                    LCWInfoRow(title: "Software", value: "watchOS \(device.systemVersion)")
+                    LCWInfoRow(title: "Listenify", value: device.appVersion.isEmpty ? "Unknown" : device.appVersion)
+                    LCWInfoRow(title: "Compatibility", value: coordinator.watchCapabilities == nil ? "Checking" : "Compatible")
+                }
+                .lcwCard()
+            } else {
+                HStack(spacing: AppSpacing.xs) {
+                    ProgressView()
+                    Text("Reading Apple Watch…")
                         .font(.caption)
                         .foregroundStyle(AppTheme.subtle)
-                    Text(coordinator.confirmationCode ?? "------")
-                        .font(.system(size: 34, weight: .semibold, design: .monospaced))
-                        .tracking(6)
-                    Text("The same code is shown on the watch. If it differs, stop this now.")
-                        .font(.caption2)
-                        .foregroundStyle(AppTheme.subtle)
-                        .multilineTextAlignment(.center)
                 }
-
-                if let message = coordinator.errorMessage {
-                    Text(message).font(.caption).foregroundStyle(.orange).multilineTextAlignment(.center)
-                }
-
-                VStack(spacing: AppSpacing.xs) {
-                    Button(action: onApprove) {
-                        Text("Connect Apple Watch").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    Button("Resend Code") { coordinator.sendConfirmationCode() }
-                        .buttonStyle(.bordered)
-                    Button("Cancel", action: onCancel)
-                        .buttonStyle(.plain)
-                        .foregroundStyle(AppTheme.subtle)
-                }
+                .frame(maxWidth: .infinity)
+                .lcwCard()
             }
-            .padding(AppSpacing.md)
+
+            if let message = coordinator.errorMessage {
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .multilineTextAlignment(.center)
+            }
+        } footer: {
+            Button(action: onApprove) {
+                Label("Connect Apple Watch", systemImage: "checkmark.circle.fill")
+            }
+            .buttonStyle(LCWProminentButtonStyle())
+
+            Button("Resend Code") { coordinator.sendConfirmationCode() }
+                .buttonStyle(LCWQuietButtonStyle())
+            Button("Cancel", action: onCancel)
+                .buttonStyle(LCWQuietButtonStyle())
         }
+    }
+
+    private var codeCard: some View {
+        VStack(spacing: AppSpacing.xs) {
+            Text("Confirmation code")
+                .font(.caption.weight(.semibold))
+                .textCase(.uppercase)
+                .foregroundStyle(AppTheme.subtle)
+
+            Text(coordinator.confirmationCode ?? "------")
+                .font(.system(size: 36, weight: .semibold, design: .monospaced))
+                .tracking(8)
+                .foregroundStyle(AppTheme.primaryText)
+                .minimumScaleFactor(0.7)
+                .lineLimit(1)
+
+            Label("The same code is shown on the watch", systemImage: "applewatch")
+                .font(.caption2)
+                .foregroundStyle(AppTheme.subtle)
+        }
+        .frame(maxWidth: .infinity)
+        .lcwCard()
     }
 }
 
