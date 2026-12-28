@@ -193,6 +193,21 @@ accessibility hints that say where playback will happen, and the DJ
 unavailable state. Dynamic backgrounds use the cached 6×6 dominant-color
 extraction — no full-resolution decode per frame.
 
+Haptics: `LWHaptics` covers per-control taps plus meaningful events —
+pairing success, sync completion, audio-download completion and favorite
+toggles (transition-detected in `LWAppCoordinator`/`LWPlaybackManager`,
+seeded once so existing downloads don't fire at launch).
+
+System integration: `MPNowPlayingInfoCenter` + remote commands are wired
+in `WPEPlaybackEngine` (lock-screen/Wrist Detection controls, Bluetooth
+route changes). App Intents/Siri phrases, WidgetKit complications and
+Smart Stack widgets were evaluated and intentionally not added: watchOS
+music apps get system Now Playing for free through the audio session,
+and the watch app is a companion surface — Siri/Intents would add
+surface area without a user-facing capability the iOS app doesn't
+already own. Revisit if a concrete watch-only intent (e.g. "play my
+watch downloads") is requested.
+
 ## Diagnostics
 
 - Watch: `LWDiagnosticsView` (DEBUG) — connection, pairing, sync phase,
