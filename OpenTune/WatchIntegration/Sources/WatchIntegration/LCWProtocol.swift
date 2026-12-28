@@ -191,6 +191,11 @@ public struct LCWValidationContext: Sendable {
 }
 
 extension LCWEnvelope {
+    static let pairingHandshakeTypes: Set<LCWMessageType> = [
+        .pairingRequest, .pairingChallenge, .pairingResponse,
+        .pairingApproved, .pairingRejected, .pairingCancelled,
+    ]
+
     /// Refuses messages this build cannot trust. Identity, scope and expiry are
     /// checked before any handler sees the payload.
     public func validate(_ context: LCWValidationContext) throws {
@@ -206,20 +211,21 @@ extension LCWEnvelope {
            destinationInstallationID != local {
             throw LCWValidationError.unexpectedDestination(destinationInstallationID)
         }
-        if let known = context.accountScope, !known.isEmpty {
-            guard let scope = accountScope, !scope.isEmpty else {
-                throw LCWValidationError.accountMismatch
+        // Pairing handshake messages travel before either side knows the other
+        // installation or the account scope; the code is what proves intent.
+        if !Self.pairingHandshakeTypes.contains(type) {
+            if let known = context.accountScope, !known.isEmpty {
+                guard let scope = accountScope, !scope.isEmpty else {
+                    throw LCWValidationError.accountMismatch
+                }
+                guard scope == known else {
+                    throw LCWValidationError.accountMismatch
+                }
             }
-            guard scope == known else {
-                throw LCWValidationError.accountMismatch
+            if !context.knownInstallations.isEmpty,
+               !context.knownInstallations.contains(originInstallationID) {
+                throw LCWValidationError.unknownOrigin(originInstallationID)
             }
-        }
-        if !context.knownInstallations.isEmpty,
-           type != .pairingRequest,
-           type != .pairingChallenge,
-           type != .pairingResponse,
-           !context.knownInstallations.contains(originInstallationID) {
-            throw LCWValidationError.unknownOrigin(originInstallationID)
         }
         guard payload.count <= LCWProtocol.maximumMessageBytes else {
             throw LCWValidationError.payloadTooLarge(payload.count)

@@ -675,6 +675,19 @@ public struct LCWPairingApproval: Codable, Sendable, Equatable {
     }
 }
 
+/// Settings and playback preferences, sent by the iPhone so both apps agree.
+public struct LCWSettingsUpdate: Codable, Sendable, Equatable {
+    public var preferences: LCWSyncPreferences
+    public var playbackMode: LCWPlaybackMode
+    public var updatedAt: Date
+
+    public init(preferences: LCWSyncPreferences, playbackMode: LCWPlaybackMode, updatedAt: Date = Date()) {
+        self.preferences = preferences
+        self.playbackMode = playbackMode
+        self.updatedAt = updatedAt
+    }
+}
+
 /// What the watch reports about its own sync state. The iPhone reads this to
 /// show real counts instead of an assumed progress.
 public struct LCWStateSummary: Codable, Sendable, Equatable {

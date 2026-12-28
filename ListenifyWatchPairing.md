@@ -147,3 +147,29 @@ were an approval; both bugs stopped pairing after the code screen.
 
 `isWatchAppInstalled` is still shown in diagnostics and guidance, but it never
 blocks setup.
+
+## Code entry on the watch (simplest flow)
+
+The watch now types the code; the iPhone only shows it.
+
+1. On the iPhone: Listenify Connect → **Generate Pairing Code**. A six-digit
+   code appears. Nothing checks whether the watch app is installed.
+2. On the watch: open Listenify → **Enter Pairing Code** → type the six digits →
+   **Connect**. The code travels to the iPhone as a queued `pairingResponse`
+   (`LCWPairingConfirmation`), so it arrives even when the iPhone app is in the
+   background.
+3. The iPhone compares the code with a constant-time check. A wrong code is
+   answered with `pairingRejected`, and the watch shows the reason.
+4. A right code completes pairing: the iPhone sends `pairingApproved` (shared
+   secret) and the account grant, then sends settings, the library snapshot, the
+   transfer manifest and the audio files, and asks the watch for its own state.
+   The watch asks for its content after it becomes paired, so a manifest that
+   arrives early is not lost.
+
+**Revoke Watch Access** (Manage Apple Watch, or the card's menu) sends
+`deviceRevocation` and `deviceRemoval`, clears the watch record on the iPhone and
+removes the stored code. The watch clears its pairing key, grant and state, and
+returns to **Enter Pairing Code**. Apple's own watch pairing is never changed.
+
+The code is kept in the coordinator's own store (optional field, additive decode)
+so a code typed after the sheet was closed still works. `New Code` replaces it.

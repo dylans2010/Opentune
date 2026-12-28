@@ -285,6 +285,40 @@ final class LWPairingManager: ObservableObject {
         }
     }
 
+    /// The person typed the code shown on the iPhone. The watch sends it and
+    /// waits for the approval; the iPhone compares the code itself.
+    func submitPairingCode(_ code: String) {
+        let digits = code.filter(\.isNumber)
+        guard digits.count == 6 else {
+            lastError = "Type the six-digit code from your iPhone."
+            return
+        }
+        let confirmation = LCWPairingConfirmation(
+            sessionID: "",
+            code: digits,
+            installationID: installationID,
+            accepted: true,
+            device: LWAppCoordinator.shared.deviceInfo
+        )
+        guard let envelope = try? LCWEnvelope(
+            type: .pairingResponse,
+            originInstallationID: installationID,
+            accountScope: accountScope,
+            requiresAcknowledgement: true,
+            body: confirmation
+        ) else {
+            lastError = "The code could not be sent."
+            return
+        }
+        lastError = nil
+        state = .handshakeStarted
+        persist(state: .handshakeStarted)
+        Task { [weak self] in
+            guard let self, let sender = self.sender else { return }
+            await sender(envelope)
+        }
+    }
+
     // MARK: Confirmation
 
     func beginConfirmation(session: LCWPairingSession) {

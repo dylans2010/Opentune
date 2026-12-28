@@ -27,6 +27,10 @@ struct LWRootView: View {
     @ViewBuilder
     private var setupFlow: some View {
         switch app.pairingState {
+        case .notConfigured, .waitingForWatch, .watchNotPaired, .watchAppNotInstalled, .revoked:
+            LWEnterCodeView()
+        case .handshakeStarted:
+            LWWaitingForiPhoneView()
         case .awaitingConfirmation:
             LWPairingConfirmationView()
         case .authorizingAccount, .registeringDevice, .configuringPlayback,

@@ -445,13 +445,13 @@ struct LCWAppleWatchSection: View {
             NavigationStack { LCWDiagnosticsView() }
         }
         #endif
-        .confirmationDialog("Remove Apple Watch?", isPresented: $confirmRemoval, titleVisibility: .visible) {
-            Button("Remove Apple Watch", role: .destructive) {
-                integration.coordinator.removeWatch(removeLocalData: true)
+        .confirmationDialog("Revoke Watch Access?", isPresented: $confirmRemoval, titleVisibility: .visible) {
+            Button("Revoke Watch Access", role: .destructive) {
+                integration.coordinator.revokeWatchAccess()
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This ends the Listenify connection to the watch. Apple's own pairing is not changed.")
+            Text("This cuts the watch off and removes its synced music. To connect it again you must generate a new pairing code and type it on the watch. Apple's own watch pairing is not changed.")
         }
     }
 
@@ -465,7 +465,7 @@ struct LCWAppleWatchSection: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Listenify on Apple Watch")
                         .font(.headline)
-                    Text("Your music, playlists and playback controls on your wrist.")
+                    Text("Generate a code and type it in Listenify on your watch. Your music then syncs over Wi-Fi.")
                         .font(.footnote)
                         .foregroundStyle(AppTheme.subtle)
                         .fixedSize(horizontal: false, vertical: true)
@@ -481,7 +481,7 @@ struct LCWAppleWatchSection: View {
             Button {
                 showSetup = true
             } label: {
-                Label("Pair Apple Watch", systemImage: "plus.circle.fill")
+                Label("Generate Pairing Code", systemImage: "number.square.fill")
             }
             .buttonStyle(LCWProminentButtonStyle())
             .disabled(!integration.isWatchFeatureEnabled)
@@ -599,7 +599,7 @@ struct LCWAppleWatchSection: View {
             Button(role: .destructive) {
                 confirmRemoval = true
             } label: {
-                Label("Remove Apple Watch", systemImage: "applewatch.slash")
+                Label("Revoke Watch Access", systemImage: "applewatch.slash")
             }
         } label: {
             Image(systemName: "ellipsis")

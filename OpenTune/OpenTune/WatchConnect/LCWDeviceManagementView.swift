@@ -22,6 +22,7 @@ struct LCWDeviceManagementView: View {
                 automaticSyncSection(watch)
                 storageSection(watch)
                 connectionSection(watch)
+                watchAccessSection
             } else {
                 ContentUnavailableView(
                     "No Apple Watch Set Up",
@@ -50,16 +51,29 @@ struct LCWDeviceManagementView: View {
                 .environmentObject(library)
         }
         .confirmationDialog(
-            "Remove Apple Watch?",
+            "Revoke Watch Access?",
             isPresented: $confirmRemoval,
             titleVisibility: .visible
         ) {
-            Button("Remove Apple Watch", role: .destructive) {
-                integration.coordinator.removeWatch(removeLocalData: true)
+            Button("Revoke Watch Access", role: .destructive) {
+                integration.coordinator.revokeWatchAccess()
+                dismiss()
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This revokes the Listenify connection to the watch. Apple's own pairing in the Watch app is not changed. Offline music on the watch is removed the next time the watch connects; until then it is removed when the watch app next opens.")
+            Text("This cuts the watch off and removes the music Listenify synced to it. To connect it again you must generate a new pairing code and type it on the watch. Apple's own watch pairing is not changed.")
+        }
+    }
+
+    private var watchAccessSection: some View {
+        Section {
+            Button("Revoke Watch Access", role: .destructive) {
+                confirmRemoval = true
+            }
+        } header: {
+            Text("Watch Access")
+        } footer: {
+            Text("Revoking ends the Listenify connection. The watch must type a new pairing code to connect again.")
         }
     }
 

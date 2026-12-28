@@ -285,7 +285,17 @@ final class LWAppCoordinator: ObservableObject {
 
     @MainActor
     private func sendEnvelope(_ envelope: LCWEnvelope) {
-        let mode: LWTransportMode = envelope.type == .syncState ? .context : .interactive
+        let mode: LWTransportMode
+        switch envelope.type {
+        case .syncState:
+            mode = .context
+        case .pairingRequest, .pairingChallenge, .pairingResponse:
+            // The typed code must reach the iPhone even when its app is in the
+            // background, so it is queued instead of sent interactively.
+            mode = .durable
+        default:
+            mode = .interactive
+        }
         connectivity.sendSafely(envelope, mode: mode)
     }
 
@@ -533,6 +543,9 @@ final class LWAppCoordinator: ObservableObject {
             router.setPaired(paired, accountScope: accountScope, knownInstallations: router.knownInstallations)
             if paired {
                 scheduleHello()
+                // Ask for the library and music now; the iPhone answers with
+                // everything it holds.
+                requestSync()
             }
         }
         appState = resolvedAppState()
@@ -541,7 +554,7 @@ final class LWAppCoordinator: ObservableObject {
     private func resolvedAppState() -> LWAppState {
         if !started { return .launching }
         switch pairingState {
-        case .revoked, .authorizationExpired, .recoverableFailure:
+        case .authorizationExpired, .recoverableFailure:
             return .recovery
         case .paired, .pairedWithPendingSync, .disconnected:
             return .ready

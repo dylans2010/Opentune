@@ -142,7 +142,6 @@ final class LCWConnectivityManager: NSObject, WCSessionDelegate {
         case .inactive: return "Connection paused"
         case .active:
             if !isWatchPaired { return "No Apple Watch paired" }
-            if !isWatchAppInstalled { return "Listenify is not installed on the watch" }
             return isReachable ? "Apple Watch reachable" : "Apple Watch not reachable"
         }
     }

@@ -486,3 +486,75 @@ struct LWSetupRecoveryView: View {
         }
     }
 }
+
+// MARK: - Enter pairing code
+
+/// The only setup screen the watch needs: type the code the iPhone shows.
+@MainActor
+struct LWEnterCodeView: View {
+    @ObservedObject private var pairing = LWPairingManager.shared
+    @State private var code = ""
+    @FocusState private var codeFocused: Bool
+
+    private var digits: String { code.filter(\.isNumber) }
+    private var canConnect: Bool { digits.count == 6 }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 10) {
+                Image(systemName: "applewatch.radiowaves.left.and.right")
+                    .font(.title3)
+                    .foregroundStyle(.green)
+                    .accessibilityHidden(true)
+
+                Text("Enter Pairing Code")
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+
+                Text("On your iPhone, open Listenify, choose Listenify Connect and tap Generate Pairing Code. Type those six digits here.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+
+                TextField("000000", text: $code)
+                    .textContentType(.oneTimeCode)
+                    .multilineTextAlignment(.center)
+                    .font(.system(.title2, design: .rounded).monospacedDigit())
+                    .focused($codeFocused)
+                    .onChange(of: code) { newValue in
+                        let filtered = newValue.filter(\.isNumber)
+                        if filtered != newValue || filtered.count > 6 {
+                            code = String(filtered.prefix(6))
+                        }
+                    }
+                    .onSubmit { connect() }
+                    .accessibilityLabel("Six-digit pairing code")
+
+                Button {
+                    connect()
+                } label: {
+                    Text("Connect").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.green)
+                .disabled(!canConnect)
+
+                if let error = pairing.lastError {
+                    Text(error)
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .padding(.horizontal, 4)
+        }
+        .navigationTitle("Listenify")
+        .onAppear { codeFocused = true }
+    }
+
+    private func connect() {
+        guard canConnect else { return }
+        pairing.submitPairingCode(digits)
+        codeFocused = false
+    }
+}
