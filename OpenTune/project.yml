@@ -94,7 +94,11 @@ targets:
           - Performance/.build
           - SystemControls/Localizable.xcstrings
       - path: CloudShared
+      - path: WatchIntegration/Sources/WatchIntegration
     dependencies:
+      - target: ListenifyWatch
+        embed: true
+        platformFilter: watchOS
       - package: OpenTuneCore
       - package: AdKit
       - package: RecommendationKit
@@ -301,6 +305,35 @@ targets:
           - SKAdNetworkIdentifier: 3rd42ekr43.skadnetwork
           - SKAdNetworkIdentifier: 97r2b46745.skadnetwork
           - SKAdNetworkIdentifier: 3qcr597p9d.skadnetwork
+  ListenifyWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "9.0"
+    sources:
+      - path: ListenifyWatch
+        excludes:
+          - Info.plist
+          - ListenifyWatch.entitlements
+      - path: WatchIntegration/Sources/WatchIntegration
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.opentune.ios.watch
+        PRODUCT_NAME: ListenifyWatch
+        TARGETED_DEVICE_FAMILY: "4"
+        SKIP_INSTALL: NO
+        GENERATE_INFOPLIST_FILE: NO
+    info:
+      path: ListenifyWatch/Info.plist
+      properties:
+        CFBundleDisplayName: Listenify
+        CFBundleName: Listenify
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: com.opentune.ios
+        WKRunsIndependentlyOfCompanionApp: true
+        NSAppleMusicUsageDescription: "Listenify plays the music in your Listenify library on this Apple Watch."
+        UIBackgroundModes: []
   OpenTuneWidgets:
     type: app-extension
     platform: iOS
@@ -434,3 +467,7 @@ schemes:
     build:
       targets:
         OpenTuneMac: all
+  ListenifyWatch:
+    build:
+      targets:
+        ListenifyWatch: all

@@ -6,6 +6,7 @@ struct DeviceSyncView: View {
 
     var body: some View {
         List {
+            LCWAppleWatchSection()
             activePresenceSection
             pairedDevicesSection
             nearbyDevicesSection

@@ -1,0 +1,213 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+import os
+
+/// Watch-sized artwork only: one small image per request, a bounded memory
+/// cache and a bounded disk cache with least-recently-used eviction.
+@MainActor
+final class LWArtworkCache: ObservableObject {
+    static let shared = LWArtworkCache()
+
+    private static let logger = Logger(subsystem: "com.opentune.ios.watch", category: "artwork")
+
+    private struct IndexEntry: Codable, Sendable {
+        var artworkID: String
+        var fileName: String
+        var byteSize: Int64
+        var lastAccess: Date
+    }
+
+    private let directory: URL
+    private let indexURL: URL
+    private var index: [String: IndexEntry] = [:]
+    private var memory: [String: Data] = [:]
+    private var memoryOrder: [String] = []
+    private var memoryBytes: Int64 = 0
+    private var inFlight: Set<String> = []
+
+    private let memoryLimitBytes: Int64 = 4_000_000
+    private var diskLimitBytes: Int64 = 80_000_000
+
+    /// Asked when an artwork id is not cached. The coordinator sends a request
+    /// to the iPhone.
+    var onRequest: ((String) -> Void)?
+
+    @Published private(set) var lastError: String?
+
+    init(directory: URL = LWStorage.cacheRoot()) {
+        self.directory = directory
+        self.indexURL = directory.appendingPathComponent("index.json")
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        loadIndex()
+    }
+
+    // MARK: Reading
+
+    func data(for artworkID: String) -> Data? {
+        if let cached = memory[artworkID] {
+            touchMemory(artworkID)
+            return cached
+        }
+        guard let entry = index[artworkID] else { return nil }
+        let url = directory.appendingPathComponent(entry.fileName)
+        guard let data = try? Data(contentsOf: url) else {
+            index.removeValue(forKey: artworkID)
+            saveIndex()
+            return nil
+        }
+        storeInMemory(data, for: artworkID)
+        touchDisk(artworkID)
+        return data
+    }
+
+    /// Decoded image for SwiftUI `Image(decorative:scale:)`. Never UIKit.
+    func cgImage(for artworkID: String) -> CGImage? {
+        guard let data = data(for: artworkID) else { return nil }
+        return Self.decode(data)
+    }
+
+    func has(artworkID: String) -> Bool {
+        index[artworkID] != nil || memory[artworkID] != nil
+    }
+
+    /// Asks the iPhone for artwork that is not here yet. Repeated requests for
+    /// the same id are dropped.
+    func request(_ artworkID: String) {
+        guard !artworkID.isEmpty, !has(artworkID: artworkID), !inFlight.contains(artworkID) else { return }
+        inFlight.insert(artworkID)
+        onRequest?(artworkID)
+    }
+
+    // MARK: Writing
+
+    func store(_ transfer: LWArtworkTransfer) {
+        inFlight.remove(transfer.artworkID)
+        guard !transfer.data.isEmpty else { return }
+        let fileName = Self.fileName(for: transfer.artworkID)
+        let url = directory.appendingPathComponent(fileName)
+        do {
+            try transfer.data.write(to: url, options: .atomic)
+        } catch {
+            lastError = "Artwork could not be saved."
+            Self.logger.error("Artwork write failed: \(error.localizedDescription, privacy: .public)")
+            return
+        }
+        index[transfer.artworkID] = IndexEntry(
+            artworkID: transfer.artworkID,
+            fileName: fileName,
+            byteSize: Int64(transfer.data.count),
+            lastAccess: Date()
+        )
+        storeInMemory(transfer.data, for: transfer.artworkID)
+        evictDiskIfNeeded()
+        saveIndex()
+    }
+
+    func store(data: Data, for artworkID: String) {
+        store(LWArtworkTransfer(artworkID: artworkID, data: data, pixelSize: 200))
+    }
+
+    func markFailed(_ artworkID: String) {
+        inFlight.remove(artworkID)
+    }
+
+    func purge() {
+        memory.removeAll()
+        memoryOrder.removeAll()
+        memoryBytes = 0
+        for entry in index.values {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(entry.fileName))
+        }
+        index.removeAll()
+        saveIndex()
+    }
+
+    func usageBytes() -> Int64 {
+        index.values.reduce(0) { $0 + $1.byteSize }
+    }
+
+    func setDiskLimit(_ bytes: Int64) {
+        diskLimitBytes = max(5_000_000, bytes)
+        evictDiskIfNeeded()
+    }
+
+    // MARK: Memory
+
+    private func storeInMemory(_ data: Data, for artworkID: String) {
+        if memory[artworkID] != nil {
+            removeFromMemory(artworkID)
+        }
+        memory[artworkID] = data
+        memoryOrder.append(artworkID)
+        memoryBytes += Int64(data.count)
+        while memoryBytes > memoryLimitBytes, let oldest = memoryOrder.first {
+            removeFromMemory(oldest)
+        }
+    }
+
+    private func touchMemory(_ artworkID: String) {
+        guard memory[artworkID] != nil else { return }
+        memoryOrder.removeAll { $0 == artworkID }
+        memoryOrder.append(artworkID)
+    }
+
+    private func removeFromMemory(_ artworkID: String) {
+        if let data = memory.removeValue(forKey: artworkID) {
+            memoryBytes -= Int64(data.count)
+        }
+        memoryOrder.removeAll { $0 == artworkID }
+    }
+
+    // MARK: Disk
+
+    private func touchDisk(_ artworkID: String) {
+        guard var entry = index[artworkID] else { return }
+        entry.lastAccess = Date()
+        index[artworkID] = entry
+    }
+
+    private func evictDiskIfNeeded() {
+        var total = usageBytes()
+        guard total > diskLimitBytes else { return }
+        let ordered = index.values.sorted { $0.lastAccess < $1.lastAccess }
+        for entry in ordered where total > diskLimitBytes {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(entry.fileName))
+            index.removeValue(forKey: entry.artworkID)
+            removeFromMemory(entry.artworkID)
+            total -= entry.byteSize
+        }
+    }
+
+    private func loadIndex() {
+        guard let data = try? Data(contentsOf: indexURL),
+              let entries = try? LCWCodec.decode([IndexEntry].self, from: data) else {
+            index = [:]
+            return
+        }
+        index = Dictionary(uniqueKeysWithValues: entries.map { ($0.artworkID, $0) })
+    }
+
+    private func saveIndex() {
+        do {
+            let data = try LCWCodec.encode(Array(index.values))
+            try data.write(to: indexURL, options: .atomic)
+        } catch {
+            Self.logger.error("Artwork index write failed")
+        }
+    }
+
+    // MARK: Utilities
+
+    static func fileName(for artworkID: String) -> String {
+        LCWSecurity.sha256Hex(artworkID) + ".img"
+    }
+
+    static func decode(_ data: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else {
+            return nil
+        }
+        return image
+    }
+}
