@@ -50,6 +50,11 @@ final class LWAppCoordinator: ObservableObject {
     private var libraryTrackByID: [String: LCWLibraryTrack] = [:]
     /// itemID → completed audio download, rebuilt on library/audio changes.
     private var downloadsByItemID: [String: WSEWatchAudioDownload] = [:]
+    /// Haptic transition tracking: pairing, sync completion, downloads.
+    private var wasPaired = false
+    private var wasSyncing = false
+    private var knownAudioDownloadIDs = Set<String>()
+    private var didSeedAudioHaptics = false
 
     private init(
         engine: WSEWatchEngine = WSEWatchEngine(),
@@ -363,12 +368,22 @@ final class LWAppCoordinator: ObservableObject {
 
     /// Rebuilds the songID/download lookup tables used by local playback.
     private func refreshLocalPlaybackIndex() {
+        let downloads = engine.audioDownloads()
+        let downloadIDs = Set(downloads.map(\.itemID))
+        if didSeedAudioHaptics {
+            if !downloadIDs.subtracting(knownAudioDownloadIDs).isEmpty, isPaired {
+                LWHaptics.success()
+            }
+        } else {
+            didSeedAudioHaptics = true
+        }
+        knownAudioDownloadIDs.formUnion(downloadIDs)
         libraryTrackByID = Dictionary(
             library.tracks.map { ($0.track.id, $0) },
             uniquingKeysWith: { first, _ in first }
         )
         downloadsByItemID = Dictionary(
-            engine.audioDownloads().map { ($0.itemID, $0) },
+            downloads.map { ($0.itemID, $0) },
             uniquingKeysWith: { first, _ in first }
         )
     }
@@ -544,6 +559,12 @@ final class LWAppCoordinator: ObservableObject {
     private func mirrorPairing() {
         let paired = engine.isPaired
         isPaired = paired
+        let syncing = engine.shouldShowSyncScreen
+        if paired, !wasPaired || wasSyncing && !syncing {
+            LWHaptics.success()
+        }
+        wasPaired = paired
+        wasSyncing = syncing
         pairingState = resolvedPairingState()
         preferences = engine.state.preferences
         lastError = engine.state.lastError ?? engine.state.pairingError

@@ -336,6 +336,7 @@ final class LWPlaybackManager: ObservableObject {
     }
 
     func setLiked(_ liked: Bool) {
+        LWHaptics.success()
         setLikedLocally(liked)
         if isIndependent, let songID = snapshot?.track?.id {
             likeOverrides[songID] = liked
