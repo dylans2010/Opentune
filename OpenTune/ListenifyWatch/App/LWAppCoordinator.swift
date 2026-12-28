@@ -356,6 +356,9 @@ final class LWAppCoordinator: ObservableObject {
         playback.onLocalFavoriteToggle = { [weak self] songID, liked in
             self?.engine.setFavorite(songID: songID, liked: liked)
         }
+        playback.onLocalTrackStarted = { [weak self] songID in
+            self?.engine.recordPlay(songID: songID)
+        }
     }
 
     /// Rebuilds the songID/download lookup tables used by local playback.

@@ -70,16 +70,7 @@ enum WSELibraryBridge {
         let albums = Array(Set(library.saved.map(\.title))).sorted()
         let artists = Array(Set(library.savedArtists.map(\.name))).sorted()
 
-        var recentRecords: [WSEPlayHistoryRecord] = []
-        var recentSeen = Set<String>()
-        for (index, song) in library.recent.enumerated() where songIDs.contains(song.videoId) && recentSeen.insert(song.videoId).inserted {
-            let playedAt = library.lastPlayed(for: song.videoId) ?? Date()
-            recentRecords.append(WSEPlayHistoryRecord(id: "\(song.videoId)-\(index)", songID: song.videoId, playedAt: playedAt))
-        }
-        recentRecords.sort { $0.playedAt > $1.playedAt }
-        if recentRecords.count > 100 {
-            recentRecords = Array(recentRecords.prefix(100))
-        }
+        let recentRecords = historyRecords(in: library, songIDs: songIDs)
 
         return WSESongLibrarySnapshot(
             revision: revision,
@@ -94,6 +85,20 @@ enum WSELibraryBridge {
             playbackPreferences: WSEPlaybackPreferences(),
             libraryPreferences: [:]
         ).normalized()
+    }
+
+    /// Recently-played records derived from the real play history, capped at
+    /// the same 100 entries the watch replica keeps.
+    static func historyRecords(in library: Library, songIDs: Set<String>? = nil) -> [WSEPlayHistoryRecord] {
+        let ids = songIDs ?? Set(allSongs(in: library).map(\.videoId))
+        var records: [WSEPlayHistoryRecord] = []
+        var seen = Set<String>()
+        for (index, song) in library.recent.enumerated() where ids.contains(song.videoId) && seen.insert(song.videoId).inserted {
+            let playedAt = library.lastPlayed(for: song.videoId) ?? Date()
+            records.append(WSEPlayHistoryRecord(id: "\(song.videoId)-\(index)", songID: song.videoId, playedAt: playedAt))
+        }
+        records.sort { $0.playedAt > $1.playedAt }
+        return records.count > 100 ? Array(records.prefix(100)) : records
     }
 
     /// Offline audio files Listenify owns on disk and may copy to the watch.

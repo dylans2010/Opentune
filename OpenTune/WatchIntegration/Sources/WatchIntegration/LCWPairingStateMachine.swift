@@ -217,7 +217,7 @@ public enum LCWPairingStateMachine {
         // Sync
         case (.preparingSync, .preparationFinished):
             return .syncing
-        case (.syncing, .syncProgressed):
+        case (.syncing, .syncProgressed), (.syncing, .syncStarted):
             return .syncing
         case (.syncing, .syncPending):
             return .verifying

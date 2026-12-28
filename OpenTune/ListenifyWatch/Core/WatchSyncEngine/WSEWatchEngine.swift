@@ -1368,6 +1368,42 @@ final class WSEWatchEngine {
         flushPendingMutationsIfNeeded()
     }
 
+    /// Records a track the watch played locally and queues a history mutation
+    /// for the iPhone. Only the new record travels; the iPhone merges it into
+    /// the authoritative history and returns the merged list in the delta.
+    func recordPlay(songID: String) {
+        guard isPaired, var snapshot = librarySnapshot, WSEWatchProcessing.isSafeItemID(songID),
+              snapshot.songs.contains(where: { $0.id == songID }) else { return }
+        let playedAt = Date()
+        // Same ten-minute same-song window as LibraryStore.recordPlay.
+        snapshot.recentlyPlayed.removeAll { $0.songID == songID && playedAt.timeIntervalSince($0.playedAt) < 600 }
+        let record = WSEPlayHistoryRecord(songID: songID, playedAt: playedAt)
+        snapshot.recentlyPlayed.insert(record, at: 0)
+        if snapshot.recentlyPlayed.count > 100 {
+            snapshot.recentlyPlayed.removeLast(snapshot.recentlyPlayed.count - 100)
+        }
+        snapshot = snapshot.normalized()
+        librarySnapshot = snapshot
+        state.logicalClock += 1
+        let mutation = WSEChangeRecord(
+            entityID: songID,
+            entityType: .history,
+            kind: .historyUpdated,
+            sourceDeviceID: watchID,
+            accountScope: accountScope,
+            baseRevision: localRevision,
+            logicalClock: state.logicalClock,
+            payload: WSEChangePayload(history: [record])
+        )
+        state.pendingMutations.append(mutation)
+        log("mutation", "historyUpdated")
+        store.save(snapshot, to: store.libraryURL)
+        persistOnly()
+        onLibraryChanged?(snapshot)
+        onChange?()
+        flushPendingMutationsIfNeeded()
+    }
+
     private func flushPendingMutationsIfNeeded() {
         guard isPaired, !state.pendingMutations.isEmpty else { return }
         var mutations = state.pendingMutations

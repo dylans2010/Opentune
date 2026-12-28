@@ -1309,7 +1309,7 @@ final class WSEEngineCoordinator {
         }
         let supported: Set<WSEChangeKind> = [
             .favoriteAdded, .favoriteRemoved, .playlistRenamed, .playlistReordered,
-            .songAddedToPlaylist, .songRemovedFromPlaylist,
+            .songAddedToPlaylist, .songRemovedFromPlaylist, .historyUpdated,
         ]
         var supportedMutations: [WSEChangeRecord] = []
         var rejected: [WSEMutationRejection] = []
@@ -1342,11 +1342,28 @@ final class WSEEngineCoordinator {
         // with a safe, existing Library API are accepted above.
         applyAcceptedMutations(newlyAccepted, to: library)
         snapshot = outcome.snapshot
+        var delta = outcome.delta
+        if newlyAccepted.contains(where: { $0.kind == .historyUpdated }) {
+            // The delta engine replaced recentlyPlayed with only the records
+            // the watch submitted; rebuild the authoritative list from the
+            // library and send the merged result back in the journal delta.
+            snapshot.recentlyPlayed = WSELibraryBridge.historyRecords(
+                in: library,
+                songIDs: Set(snapshot.songs.map(\.id))
+            )
+            snapshot = snapshot.normalized()
+            if var patched = delta {
+                for index in patched.changes.indices where patched.changes[index].kind == .historyUpdated {
+                    patched.changes[index].payload.history = snapshot.recentlyPlayed
+                }
+                delta = patched
+            }
+        }
         authoritativeSnapshot = snapshot
         state.appliedMutations = applied
         state.tombstones = tombstones
         state.logicalClock = context.logicalClock
-        if let delta = outcome.delta, !newlyAccepted.isEmpty {
+        if let delta, !newlyAccepted.isEmpty {
             state.journal.append(contentsOf: delta.changes)
             state.syncStatus.libraryRevision = max(context.nextRevision, delta.targetRevision)
             updateState(.changesApplied, fallback: .applyingPendingChanges)
@@ -1414,6 +1431,11 @@ final class WSEEngineCoordinator {
             case .songRemovedFromPlaylist:
                 guard let playlistID = payload.playlistID, let songID = payload.songID else { continue }
                 library.remove(songID, from: playlistID)
+            case .historyUpdated:
+                for record in payload.history ?? [] {
+                    guard let song = WSELibraryBridge.findSong(id: record.songID, in: library) else { continue }
+                    library.recordPlay(song, at: record.playedAt)
+                }
             case .playlistReordered:
                 guard let playlistID = payload.playlistID ?? Optional(mutation.entityID),
                       let songIDs = payload.songIDs,

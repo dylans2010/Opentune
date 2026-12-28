@@ -149,6 +149,14 @@ final class Library: ObservableObject {
         refresh()
     }
 
+    /// Records a play that happened on another device (e.g. the watch) at the
+    /// time it actually occurred rather than the sync arrival time.
+    func recordPlay(_ song: Song, at date: Date, durationListenedMs: Int64? = nil, completed: Bool? = nil) {
+        guard isRecordingHistory else { return }
+        store.recordPlay(song, at: date, durationListenedMs: durationListenedMs, completed: completed)
+        refresh()
+    }
+
     func recordSkip(_ song: Song, at positionMs: Int64) {
         guard isRecordingHistory else { return }
         store.recordSkip(song, at: positionMs)

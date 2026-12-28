@@ -525,4 +525,124 @@ final class WatchSyncEngineTests: XCTestCase {
         let report = WSEHealthReport(recentEvents: [WSEEventLogRecord(category: "sync", name: "done", textValue: String(repeating: "x", count: 100))])
         XCTAssertEqual(report.redactedEventLog.first?.textValue, "redacted")
     }
+
+    // MARK: - Storage capacity
+
+    func testStorageDecisionDistinguishesUnknownFromEmpty() {
+        let manager = WSEStorageCapacityManager.shared
+        let unknown = WSEStorageMeasurement(availableBytes: nil, totalBytes: nil, isReliable: false, samples: [])
+        // Unknown capacity must never look like "0 bytes free".
+        XCTAssertEqual(manager.decide(requiredBytes: 1_000_000_000, measurement: unknown), .unknownCapacity)
+        let empty = WSEStorageMeasurement(availableBytes: 0, totalBytes: 1000, isReliable: false, samples: [])
+        XCTAssertEqual(manager.decide(requiredBytes: 1, measurement: empty), .unknownCapacity)
+
+        let roomy = WSEStorageMeasurement(availableBytes: 1_000_000, totalBytes: 2_000_000, isReliable: true, samples: [])
+        XCTAssertEqual(manager.decide(requiredBytes: 500_000, reserveBytes: 0, measurement: roomy), .sufficient)
+
+        let tight = WSEStorageMeasurement(availableBytes: 100_000, totalBytes: 2_000_000, isReliable: true, samples: [])
+        XCTAssertEqual(
+            manager.decide(requiredBytes: 200_000, reserveBytes: 0, measurement: tight),
+            .insufficient(needed: 200_000, available: 100_000)
+        )
+        // Reclaimable math with no reserve: 100k + 50k reclaim = 150k usable.
+        XCTAssertEqual(
+            manager.decide(requiredBytes: 200_000, reclaimableBytes: 50_000, reserveBytes: 0, measurement: tight),
+            .insufficient(needed: 200_000, available: 100_000)
+        )
+        XCTAssertEqual(
+            manager.decide(requiredBytes: 80_000, reclaimableBytes: 50_000, reserveBytes: 0, measurement: tight),
+            .sufficient
+        )
+    }
+
+    func testManifestStorageGuardHonorsReliability() throws {
+        let library = sampleLibrary()
+        let bundle = try WSESnapshotBuilder.build(
+            snapshot: library,
+            accountScope: "scope-1",
+            sourceDeviceID: "iphone",
+            destinationDeviceID: "watch"
+        )
+        var unreliable = policy()
+        unreliable.availableBytes = 0
+        unreliable.availableBytesReliable = false
+        // Zero "available" with unreliable capacity must not reject the import.
+        XCTAssertNoThrow(try WSESnapshotImporter.validateManifest(bundle.manifest, policy: unreliable))
+
+        var reliable = policy()
+        reliable.availableBytes = 0
+        reliable.availableBytesReliable = true
+        XCTAssertThrowsError(try WSESnapshotImporter.validateManifest(bundle.manifest, policy: reliable)) { error in
+            guard case WSEError.insufficientStorage = error else {
+                return XCTFail("expected insufficientStorage, got \(error)")
+            }
+        }
+    }
+
+    // MARK: - Inline snapshots
+
+    func testInlineSnapshotPackUnpackRoundTrip() throws {
+        let library = sampleLibrary()
+        let bundle = try WSESnapshotBuilder.build(
+            snapshot: library,
+            accountScope: "scope-1",
+            sourceDeviceID: "iphone",
+            destinationDeviceID: "watch"
+        )
+        let blob = try WSEInlineSnapshot.pack(manifest: bundle.manifest, compressedData: bundle.compressedData)
+        let (manifest, compressed) = try WSEInlineSnapshot.unpack(blob)
+        XCTAssertEqual(manifest.snapshotID, bundle.manifest.snapshotID)
+        XCTAssertEqual(manifest.checksum, bundle.manifest.checksum)
+        XCTAssertEqual(compressed, bundle.compressedData)
+        XCTAssertThrowsError(try WSEInlineSnapshot.unpack(Data([0x01, 0x02, 0x03])))
+        // A corrupted magic or truncated blob is rejected structurally; the
+        // compressed payload's checksum is verified later by the importer.
+        var badMagic = blob
+        badMagic[0] = 0x00
+        XCTAssertThrowsError(try WSEInlineSnapshot.unpack(badMagic))
+        XCTAssertThrowsError(try WSEInlineSnapshot.unpack(blob.prefix(4)))
+    }
+
+    func testBuildFromCompressedMatchesDirectBuild() throws {
+        let library = sampleLibrary()
+        let direct = try WSESnapshotBuilder.build(
+            snapshot: library,
+            accountScope: "scope-1",
+            sourceDeviceID: "iphone",
+            destinationDeviceID: "watch",
+            segmentBytes: 64
+        )
+        let rebuilt = try WSESnapshotBuilder.buildFromCompressed(
+            compressed: direct.compressedData,
+            compression: direct.manifest.compression,
+            uncompressedSize: direct.manifest.uncompressedSize,
+            baseRevision: direct.manifest.baseRevision,
+            recordCounts: direct.manifest.recordCounts,
+            accountScope: "scope-1",
+            sourceDeviceID: "iphone",
+            destinationDeviceID: "watch",
+            segmentBytes: 64
+        )
+        XCTAssertEqual(rebuilt.compressedData, direct.compressedData)
+        XCTAssertEqual(rebuilt.manifest.checksum, direct.manifest.checksum)
+        XCTAssertEqual(rebuilt.manifest.compressedSize, direct.manifest.compressedSize)
+        XCTAssertEqual(rebuilt.manifest.uncompressedSize, direct.manifest.uncompressedSize)
+        XCTAssertEqual(rebuilt.manifest.recordCounts, direct.manifest.recordCounts)
+    }
+
+    func testInlineSnapshotNegotiationRequiresBothPeers() throws {
+        let both = WSECapabilities(supportsInlineSnapshots: true)
+        let negotiated = try WSECapabilities.negotiate(local: both, remote: both)
+        XCTAssertEqual(negotiated.supportsInlineSnapshots, true)
+
+        let oneSided = try WSECapabilities.negotiate(
+            local: both,
+            remote: WSECapabilities(supportsInlineSnapshots: false)
+        )
+        XCTAssertEqual(oneSided.supportsInlineSnapshots, false)
+
+        // Older builds persisted nil; nil must negotiate to false.
+        let legacy = try WSECapabilities.negotiate(local: WSECapabilities(), remote: both)
+        XCTAssertEqual(legacy.supportsInlineSnapshots, false)
+    }
 }
