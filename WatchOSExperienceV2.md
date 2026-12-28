@@ -165,8 +165,14 @@ Taps try local playback first (`playSong`, `playPlaylist`, `playCollection`,
 commands. Queue context is preserved (playlist/album/artist/queue order).
 Favorites toggled during local playback go through `engine.setFavorite`
 (WSE mutation → iOS sync) with a short-lived UI override so the heart doesn't
-flicker before sync lands. The Digital Crown drives system volume during
-local playback; the companion volume control only appears in companion mode.
+flicker before sync lands. Tracks the watch plays locally are recorded via
+`engine.recordPlay` → `.historyUpdated` mutation carrying only the new
+record; the iPhone merges it into `Library` at the original timestamp,
+rebuilds the authoritative `recentlyPlayed` list, and returns the merged
+list in the journal delta so both replicas converge (the same 10-minute
+same-song window as `LibraryStore.recordPlay` applies). The Digital Crown
+drives system volume during local playback; the companion volume control
+only appears in companion mode.
 
 DJ cannot run on the watch (selection/intelligence lives on iPhone): the DJ
 toggle is disabled during independent playback with an explicit explanation
