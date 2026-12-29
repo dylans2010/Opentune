@@ -261,6 +261,23 @@ final class WSEEngineCoordinator {
         for task in state.queue.tasks where outstanding.contains(task.transferID) && (task.state == .pending || task.state == .queued) {
             state.queue.update(transferID: task.transferID) { $0.state = .transferring }
         }
+        // WCSession keeps every queued file until the peer takes it, in strict
+        // FIFO order. Transfers left over from earlier runs — thousands of
+        // stale audio files were observed on a real device — sit in front of
+        // new work and can starve a ~100 KB snapshot indefinitely. Drop any
+        // outstanding transfer our persisted queue no longer owns.
+        let liveIDs = Set(state.queue.tasks
+            .filter { $0.state == .pending || $0.state == .queued || $0.state == .transferring || $0.state == .awaitingAck }
+            .map(\.transferID))
+        let stale = session.cancelFileTransfers { transferID, _ in
+            guard let transferID else { return true }
+            return !liveIDs.contains(transferID)
+        }
+        deliberatelyCancelledTransferIDs.formUnion(stale)
+        if !stale.isEmpty {
+            log("transfer", "prunedStaleFileTransfers", number: Double(stale.count))
+        }
+        prioritizeSnapshotTransfers()
         persist()
     }
 
@@ -800,12 +817,68 @@ final class WSEEngineCoordinator {
     /// stops. Matches the watch-side retry budget; Sync Now resets it.
     private static let maximumSnapshotFailureStreak = 3
 
+    /// True when snapshot work built from the current library revision is
+    /// already queued, transferring or awaiting acknowledgement. A fresh
+    /// `full` snapshot request should reuse it rather than restart the
+    /// watch's assembly with a new snapshotID.
+    private func inFlightSnapshotMatchesCurrentLibrary() -> Bool {
+        if bootstrapInFlight { return true }
+        guard let current = authoritativeSnapshot?.revision else { return false }
+        let kinds: Set<WSETransferKind> = [.snapshot, .snapshotSegment]
+        return state.queue.tasks.contains { task in
+            kinds.contains(task.kind)
+                && task.baseRevision == current
+                && (task.state == .pending || task.state == .queued || task.state == .transferring || task.state == .awaitingAck)
+        }
+    }
+
+    /// Re-sends the manifest envelope for the in-flight snapshot so a watch
+    /// that missed the original announcement can start assembling.
+    private func resendInFlightSnapshotManifest() {
+        guard let credential = pairing.credential else { return }
+        let kinds: Set<WSETransferKind> = [.snapshot, .snapshotSegment]
+        let active = state.queue.tasks.filter { task in
+            kinds.contains(task.kind)
+                && (task.state == .pending || task.state == .queued || task.state == .transferring || task.state == .awaitingAck)
+        }
+        guard let task = active.first(where: { $0.itemID == "0" }) ?? active.sorted(by: { ($0.itemID ?? "") < ($1.itemID ?? "") }).first,
+              let manifestString = task.metadata["manifest"],
+              let manifestData = manifestString.data(using: .utf8),
+              let manifest = try? WSECodec.decode(WSESnapshotManifest.self, from: manifestData),
+              let snapshotID = task.snapshotID,
+              state.syncStatus.lastSnapshotID == snapshotID || active.allSatisfy({ $0.snapshotID == snapshotID }) else { return }
+        guard let envelope = try? WSEEnvelope(
+            type: .snapshotManifest,
+            originDeviceID: WSEKeychain.installationID,
+            destinationDeviceID: credential.peerDeviceID,
+            accountScope: credential.accountScope,
+            requiresAcknowledgement: true,
+            body: manifest
+        ) else { return }
+        sendDurable(envelope)
+        log("sync", "snapshotManifestResent")
+    }
+
     /// Reconciles the watch's reported revision with the authoritative state.
     private func reconcileFromWatch() {
         guard pairing.isPaired, let snapshot = authoritativeSnapshot else { return }
         guard let watch = state.watchState else {
             sendHello()
             return
+        }
+        // A snapshot file that has shown no sign of life for a while is stuck
+        // in the transport (dropped, or wedged behind other transfers). Queue
+        // it again with backoff instead of waiting forever; the bounded
+        // failure budget still applies if every attempt dies.
+        let staleCutoff = Date().addingTimeInterval(-60)
+        let snapshotKinds: Set<WSETransferKind> = [.snapshot, .snapshotSegment]
+        for task in state.queue.tasks where snapshotKinds.contains(task.kind) && task.state == .transferring && task.updatedAt < staleCutoff {
+            // Drop the wedged WCSession transfer so the retry queues a fresh one.
+            let dropped = session.cancelFileTransfers { transferID, _ in transferID == task.transferID }
+            deliberatelyCancelledTransferIDs.formUnion(dropped)
+            let willRetry = state.queue.markFailed(transferID: task.transferID, reason: "Snapshot transfer timed out.")
+            if !willRetry { state.snapshotFailureStreak += 1 }
+            scheduleRetry(for: task.transferID)
         }
         let watchRevision = watch.watchRevision
         if watchRevision == snapshot.revision {
@@ -923,6 +996,36 @@ final class WSEEngineCoordinator {
         sendDurable(envelope)
     }
 
+    /// Transfer ids cancelled on purpose (stale pruning, snapshot priority,
+    /// stuck-transfer timeout). `didFinish fileTransfer` still reports them
+    /// as failed; those callbacks must not count as real transfer failures.
+    private var deliberatelyCancelledTransferIDs = Set<String>()
+
+    /// WCSession delivers files in strict FIFO order. When snapshot work is
+    /// outstanding, bulk audio/artwork/lyrics transfers queued ahead of it
+    /// can hold a ~100 KB snapshot hostage for hours — cancel them and let
+    /// their tasks re-queue once the snapshot lands.
+    private func prioritizeSnapshotTransfers() {
+        let snapshotActive = state.queue.tasks.contains {
+            ($0.kind == .snapshot || $0.kind == .snapshotSegment) &&
+            ($0.state == .pending || $0.state == .queued || $0.state == .transferring || $0.state == .awaitingAck)
+        }
+        guard snapshotActive else { return }
+        let cancelled = session.cancelFileTransfers { _, kind in
+            guard let kind else { return false }
+            return kind != WSETransferKind.snapshot.rawValue && kind != WSETransferKind.snapshotSegment.rawValue
+        }
+        deliberatelyCancelledTransferIDs.formUnion(cancelled)
+        for transferID in cancelled {
+            state.queue.update(transferID: transferID) { task in
+                if task.state == .transferring {
+                    task.state = .pending
+                    task.nextAttemptAt = nil
+                }
+            }
+        }
+    }
+
     /// Sends ready tasks in priority order. Snapshots always go first; audio
     /// and artwork wait while a snapshot is pending and respect power/thermal.
     private func pumpQueue() {
@@ -931,6 +1034,11 @@ final class WSEEngineCoordinator {
         let snapshotKinds: Set<WSETransferKind> = [.snapshot, .snapshotSegment]
         let snapshotWaiting = state.queue.tasks.contains { snapshotKinds.contains($0.kind) && ($0.state == .pending || $0.state == .queued || $0.state == .transferring || $0.state == .awaitingAck) }
         let ready = state.queue.readyTasks()
+        // WCSession delivers files in strict FIFO order; keep bulk transfers
+        // from queueing ahead of an outgoing snapshot.
+        if ready.contains(where: { $0.kind == .snapshot || $0.kind == .snapshotSegment }) {
+            prioritizeSnapshotTransfers()
+        }
         var audioInFlight = state.queue.tasks.filter { $0.kind == .audio && ($0.state == .transferring || $0.state == .awaitingAck) }.count
         var artworkInFlight = state.queue.tasks.filter { $0.kind == .artwork && ($0.state == .transferring || $0.state == .awaitingAck) }.count
 
@@ -942,7 +1050,7 @@ final class WSEEngineCoordinator {
             case .audio:
                 guard !snapshotWaiting else { continue }
                 guard execution.allowsAudioTransfersNow else { continue }
-                guard audioInFlight < 1 else { continue }
+                guard audioInFlight < 2 else { continue }
                 guard let path = task.sourceFilePath else {
                     markTaskFailed(task, reason: "Audio file is missing.")
                     continue
@@ -959,7 +1067,7 @@ final class WSEEngineCoordinator {
                 }
             case .artwork, .lyrics:
                 guard !snapshotWaiting, execution.allowsArtworkTransfersNow else { continue }
-                guard artworkInFlight < 2 else { continue }
+                guard artworkInFlight < 3 else { continue }
                 guard let path = task.sourceFilePath, FileManager.default.fileExists(atPath: path) else {
                     markTaskFailed(task, reason: "Artwork file is missing.")
                     continue
@@ -1119,6 +1227,7 @@ final class WSEEngineCoordinator {
     }
 
     private func handleTransferFailure(transferID: String, message: String) {
+        if deliberatelyCancelledTransferIDs.remove(transferID) != nil { return }
         guard let task = state.queue.task(transferID: transferID) else { return }
         if task.state == .complete || task.state == .cancelled { return }
         if task.kind == .snapshot || task.kind == .snapshotSegment {
@@ -1249,7 +1358,16 @@ final class WSEEngineCoordinator {
         case .snapshotRequest:
             let request = (try? envelope.decodePayload(WSESnapshotRequestBody.self)) ?? WSESnapshotRequestBody(reason: "watch", full: false)
             if request.full {
-                rebuildWatchLibrary()
+                if inFlightSnapshotMatchesCurrentLibrary() {
+                    // A snapshot built from the current library is already on
+                    // its way. Minting a new snapshotID would reset the
+                    // watch's assembly to zero — re-send the manifest and
+                    // re-pump instead.
+                    resendInFlightSnapshotManifest()
+                    pumpQueue()
+                } else {
+                    rebuildWatchLibrary()
+                }
             } else if authoritativeSnapshot != nil {
                 if state.watchState != nil {
                     reconcileFromWatch()

@@ -195,6 +195,9 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
     var onConnectionChange: (@Sendable (WSEWatchConnectionFacts) -> Void)?
     /// Inline snapshot fast path: manifest + compressed payload in one blob.
     var onInlineSnapshot: (@Sendable (WSESnapshotManifest, Data) -> Void)?
+    /// An inline blob arrived but could not be decoded; the engine decides
+    /// whether to ask the iPhone for a fresh snapshot.
+    var onMalformedInlineSnapshot: (@Sendable () -> Void)?
 
     func configure(incomingDirectory: URL) {
         WSEWatchIncomingBox.shared.setDirectory(incomingDirectory)
@@ -514,6 +517,10 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
         LWDiagnostics.shared.increment("messageData")
         guard let (manifest, compressedData) = try? WSEInlineSnapshot.unpack(messageData) else {
             LWDiagnostics.shared.increment("inlineSnapshotMalformed")
+            let handler = onMalformedInlineSnapshot
+            DispatchQueue.main.async {
+                handler?()
+            }
             return
         }
         let handler = onInlineSnapshot

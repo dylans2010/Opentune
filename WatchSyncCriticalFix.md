@@ -219,3 +219,91 @@ Crash logs and persisted engine state pulled from both devices via
 
 No new synchronization engine or retry layer was added; the existing
 transfer queue, journal, delta engine and transaction manager are reused.
+
+## 12. Field evidence round 2 — the real delivery blocker (3:16 PM window)
+
+Fresh pulls after the user re-paired at 2026-12-28T23:15:17Z (3:15 PM local)
+and watched the sync stall/crash at ~3:16 PM:
+
+- **Watch `state.json`**: `syncStatus.state = transferringSnapshot`,
+  `snapshotProgress.received = {}` — the watch received the manifest
+  (snapshotID `19FD2238…`, 1 segment, 98,730 B compressed / 460,801 B
+  uncompressed, 1,116 songs) at 23:15:41Z and then waited forever. No
+  failure, no retry — a partial transfer is a waiting state by design.
+- **No `.ips` on either device** for the window (latest iPhone report is
+  the pre-fix 14:24 cpu_resource kill; the watch produced none). The
+  perceived "crash" is the sync wedging with no path forward.
+- **iPhone `com.apple.watchconnectivity/…/FileTransfers/`**: **3,263
+  file-transfer records, every one stuck in `transferring`**, all
+  `kind=audio:<videoID>` pointing at `Application Support/OpenTune/
+  Downloads/*.m4a`, queued 2026-12-27 ~22:44. WCSession delivers files in
+  strict FIFO order, so the ~96 KB snapshot file transfer was parked
+  behind ~13 GB of audio that can never drain in reasonable time.
+
+### Root cause
+
+Two cooperating defects:
+
+1. `enqueueOfflineAudioIfNeeded` + the pump had already queued the entire
+   offline audio library as individual `WCSession.transferFile` calls.
+   Nothing ever cancelled or reordered them; the system queue only grows.
+2. The snapshot fast path (`sendMessageData` inline blob) only engages
+   when `session.isReachable` is true at send time; otherwise the file
+   fallback went to the **tail** of the clogged FIFO — behind every audio
+   file — so the watch never received segment 0.
+
+A secondary defect made recovery impossible: `.snapshotRequest(full:)`
+called `rebuildWatchLibrary()` unconditionally, minting a new snapshotID
+and wiping the watch's in-flight assembly on every request — the same
+class of loop fixed for reconcile in the previous revision, still open
+on the request path.
+
+## 13. Fixes (this revision)
+
+- **`WSESessionManager.cancelFileTransfers(where:)`** — cancels queued
+  `WCSessionFileTransfer`s selected by (transferID, kind) metadata and
+  returns the cancelled IDs.
+- **Stale-transfer pruning** (`reconcileOutstandingOnLaunch`): any
+  outstanding file transfer whose transferID is not owned by a live queue
+  task is cancelled — clears the 3,263-transfer backlog on next launch.
+- **`prioritizeSnapshotTransfers()`** — while any snapshot task is
+  pending/queued/transferring/awaitingAck, all outstanding non-snapshot
+  file transfers are cancelled and their tasks reset to `.pending` so they
+  re-queue after the snapshot lands. Called from `pumpQueue` (when a
+  snapshot task is ready) and launch reconcile (covers a snapshot already
+  wedged `.transferring` mid-FIFO).
+- **`inFlightSnapshotMatchesCurrentLibrary()` +
+  `resendInFlightSnapshotManifest()`** — `.snapshotRequest(full:)` now
+  reuses an in-flight snapshot built from the current revision: re-sends
+  the manifest envelope (segment-0 manifest == prototype) and re-pumps
+  instead of restarting assembly. A genuinely changed library still
+  rebuilds.
+- **Stuck-transfer timeout** — a snapshot task sitting `.transferring`
+  for >60 s with no receipt is treated as wedged: its WCSession transfer
+  is cancelled, the task is re-queued with the existing bounded backoff,
+  and terminal failure still counts toward `snapshotFailureStreak`.
+- **Malformed inline recovery (watch)** — an undecodable
+  `sendMessageData` blob previously vanished silently. It now reports
+  `inline-malformed` → bounded `snapshotRequest(full:)` (≤3, then a
+  terminal error) instead of an infinite wait.
+- **Transfer concurrency** — audio in-flight 1→2, artwork 2→3. WCSession
+  remains the bottleneck for bulk audio; the snapshot no longer queues
+  behind it.
+
+## 14. Verification
+
+- `ListenifyWatch` scheme (watchOS Simulator): BUILD SUCCEEDED.
+- `OpenTune` device build for `00008150-001A39AE2293401C`: see delivery.
+- Field check: after install, watch Diagnostics `bootstrap/*` should show
+  one manifest → one import → one ack; iOS log `transfer
+  prunedStaleFileTransfers` should record the backlog cleanup.
+
+## 15. Honest limitation
+
+WCSession file transfer is the only bulk-audio transport available to a
+watchOS companion app. The full offline audio library (hundreds of MB to
+GBs) cannot move "fast" — it trickles in the background after the
+~100 KB metadata snapshot completes in seconds. The snapshot is what
+makes the watch usable; audio continues in order of the queue. A
+pull-on-demand model would be the next architectural step if instant
+full-library audio is required.

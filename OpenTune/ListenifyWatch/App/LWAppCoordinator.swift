@@ -318,6 +318,11 @@ final class LWAppCoordinator: ObservableObject {
                 self?.engine.handleInlineSnapshot(manifest: manifest, compressedData: compressedData)
             }
         }
+        session.onMalformedInlineSnapshot = { [weak self] in
+            Task { @MainActor in
+                self?.engine.reportMalformedInlineSnapshot()
+            }
+        }
         session.onConnectionChange = { [weak self] facts in
             Task { @MainActor in
                 self?.handleConnectionFacts(facts)

@@ -288,6 +288,27 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
         return ids
     }
 
+    /// Cancels queued file transfers selected by `shouldCancel`, which sees the
+    /// transfer's WSE transferID and file kind (nil when the metadata lacks
+    /// them). WCSession delivers files strictly in queue order, so stale
+    /// transfers — thousands of old audio files, for example — can hold a small
+    /// snapshot hostage forever. Returns the cancelled transferIDs so the
+    /// caller can reconcile its own queue state.
+    @discardableResult
+    func cancelFileTransfers(where shouldCancel: (_ transferID: String?, _ kind: String?) -> Bool) -> Set<String> {
+        guard let session else { return [] }
+        var cancelled = Set<String>()
+        for transfer in session.outstandingFileTransfers {
+            let metadata = transfer.file.metadata ?? [:]
+            let transferID = metadata[WSEConstants.transferIDKey] as? String
+            let kind = metadata[WSEConstants.fileKindKey] as? String
+            guard shouldCancel(transferID, kind) else { continue }
+            transfer.cancel()
+            if let transferID { cancelled.insert(transferID) }
+        }
+        return cancelled
+    }
+
     var outstandingTransferCount: Int {
         guard let session else { return 0 }
         return session.outstandingFileTransfers.count + session.outstandingUserInfoTransfers.count

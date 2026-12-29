@@ -607,6 +607,21 @@ final class WSEWatchEngine {
         log("sync", "snapshotRequest", text: full ? "full" : "delta")
     }
 
+    /// The iPhone sent an inline snapshot blob that could not be decoded.
+    /// Ask for a fresh snapshot through the durable path — bounded by the
+    /// same retry budget as import failures so a deterministic codec bug
+    /// cannot loop forever.
+    func reportMalformedInlineSnapshot() {
+        guard isPaired else { return }
+        state.retryCount += 1
+        if state.retryCount <= 3 {
+            sendSnapshotRequest(reason: "inline-malformed", full: true)
+        } else {
+            fail("The library snapshot arrived damaged.", state: .failed)
+        }
+        publish()
+    }
+
     /// Manual "Sync Now": ask for reconciliation rather than a full resend.
     func requestSync() {
         guard isPaired else { return }
