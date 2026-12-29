@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import Foundation
 import OpenTuneCore
 import UIKit
@@ -114,7 +115,10 @@ final class Library: ObservableObject {
         let liked = store.toggleLike(song)
         ListeningEventBus.shared.publish(.likeChanged(song: song, liked: liked, at: Date()))
         refresh()
-        if liked { downloadAdded([song]) }
+        if liked {
+            downloadAdded([song])
+            SongAddToastCenter.shared.addedToLibrary(song, collectionName: "Liked Songs")
+        }
     }
 
     func isSavedSong(_ song: Song) -> Bool { savedSongIds.contains(song.videoId) }
@@ -122,7 +126,10 @@ final class Library: ObservableObject {
     func toggleSavedSong(_ song: Song) {
         let saved = store.toggleSavedSong(song)
         refresh()
-        if saved { downloadAdded([song]) }
+        if saved {
+            downloadAdded([song])
+            SongAddToastCenter.shared.addedToLibrary(song)
+        }
     }
 
     static let downloadAddedSongsKey = "downloads.downloadAddedSongs"
@@ -194,7 +201,10 @@ final class Library: ObservableObject {
         let id = store.createPlaylist(name)
         if let song { store.addToPlaylist(id, song) }
         refresh()
-        if let song { downloadAdded([song], toPlaylist: id) }
+        if let song {
+            downloadAdded([song], toPlaylist: id)
+            SongAddToastCenter.shared.addedToPlaylist(song, playlistID: id, playlistName: name)
+        }
         return id
     }
 
@@ -293,7 +303,14 @@ final class Library: ObservableObject {
     func add(_ song: Song, to playlist: String) -> Bool {
         let added = store.addToPlaylist(playlist, song)
         refresh()
-        if added { downloadAdded([song], toPlaylist: playlist) }
+        if added {
+            downloadAdded([song], toPlaylist: playlist)
+            SongAddToastCenter.shared.addedToPlaylist(
+                song,
+                playlistID: playlist,
+                playlistName: self.playlist(playlist)?.name ?? "Playlist"
+            )
+        }
         return added
     }
 
@@ -313,7 +330,15 @@ final class Library: ObservableObject {
     func add(_ songs: [Song], to playlist: String) -> Int {
         let added = store.addToPlaylist(playlist, songs: songs)
         refresh()
-        if added > 0 { downloadAdded(songs, toPlaylist: playlist) }
+        if added > 0 {
+            downloadAdded(songs, toPlaylist: playlist)
+            let addedSongs = Array((self.playlist(playlist)?.songs ?? []).suffix(added))
+            SongAddToastCenter.shared.addedSongsToPlaylist(
+                addedSongs,
+                playlistID: playlist,
+                playlistName: self.playlist(playlist)?.name ?? "Playlist"
+            )
+        }
         return added
     }
 
@@ -329,6 +354,9 @@ final class Library: ObservableObject {
         let id = store.createPlaylist(name, description: description, songs: unique, folderId: nil, transferID: nil)
         MusicIntelligenceRuntime.shared.notePlaylistCreated(unique)
         refresh()
+        if !unique.isEmpty {
+            SongAddToastCenter.shared.addedSongsToPlaylist(unique, playlistID: id, playlistName: name)
+        }
         return id
     }
 

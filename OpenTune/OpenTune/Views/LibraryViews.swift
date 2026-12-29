@@ -3802,6 +3802,7 @@ struct LocalPlaylistView: View {
     @EnvironmentObject private var authManager: OpenAuthManager
     @Environment(\.openSocial) private var openSocial
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var addToastCenter = SongAddToastCenter.shared
 
     let id: String
     @State private var confirmDelete = false
@@ -3858,6 +3859,7 @@ struct LocalPlaylistView: View {
                     if let description = p.description, !description.isEmpty { return description }
                     return "You"
                 }()
+                ScrollViewReader { proxy in
                 List {
                     PlaylistHeroHeader(
                         playlist: p,
@@ -3935,7 +3937,20 @@ struct LocalPlaylistView: View {
                                 player.play(visibleSongs, from: i, source: .route(title: p.name, icon: "music.note.list", route: .playlist(id: id)))
                             }
                         }
-                        .listRowInsets(EdgeInsets(top: 0, leading: AppSpacing.md, bottom: 0, trailing: AppSpacing.md))
+                        .background {
+                            if addToastCenter.highlightPlaylistID == id, addToastCenter.highlightedSongID == song.videoId {
+                                RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous)
+                                    .fill(AppTheme.accent.opacity(0.22))
+                            }
+                        }
+                        .overlay {
+                            if addToastCenter.highlightPlaylistID == id, addToastCenter.highlightedSongID == song.videoId {
+                                RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous)
+                                    .strokeBorder(AppTheme.accent, lineWidth: 2)
+                            }
+                        }
+                        .animation(.easeInOut(duration: 0.35), value: addToastCenter.highlightedSongID)
+                        .listRowInsets(EdgeInsets(top: 2, leading: AppSpacing.md, bottom: 2, trailing: AppSpacing.md))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .id(song.videoId)
@@ -4127,6 +4142,11 @@ struct LocalPlaylistView: View {
                         }
                     }
                 }
+                .onAppear { focusAddedSongIfNeeded(using: proxy) }
+                .onChange(of: addToastCenter.highlightedSongID) { _, _ in focusAddedSongIfNeeded(using: proxy) }
+                .onChange(of: addToastCenter.highlightPlaylistID) { _, _ in focusAddedSongIfNeeded(using: proxy) }
+                .onChange(of: library.playlist(id)?.songs.count) { _, _ in focusAddedSongIfNeeded(using: proxy) }
+                }
             } else {
                 EmptyState(
                     systemImage: "music.note.list",
@@ -4178,6 +4198,19 @@ struct LocalPlaylistView: View {
         guard !searchText.isEmpty else { return songs }
         return songs.filter {
             FuzzyMatcher.matches(query: searchText, in: [$0.title, $0.artist, $0.albumName ?? ""])
+        }
+    }
+
+    private func focusAddedSongIfNeeded(using proxy: ScrollViewProxy) {
+        guard addToastCenter.highlightPlaylistID == id,
+              let songID = addToastCenter.highlightedSongID,
+              library.playlist(id)?.songs.contains(where: { $0.videoId == songID }) == true else { return }
+        if !searchText.isEmpty { searchText = "" }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(250))
+            withAnimation(.easeInOut(duration: 0.35)) {
+                proxy.scrollTo(songID, anchor: .center)
+            }
         }
     }
 

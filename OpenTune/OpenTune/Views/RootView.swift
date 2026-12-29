@@ -92,6 +92,7 @@ struct RootView: View {
     @EnvironmentObject private var rootPlayer: Player
     @EnvironmentObject private var nowPlayingStatus: NowPlayingStatus
     @ObservedObject private var radioPlayback = RadioPlaybackManager.shared
+    @ObservedObject private var addToastCenter = SongAddToastCenter.shared
 
     private var activeSheetID: String? { activeSheet?.id }
 
@@ -223,6 +224,15 @@ struct RootView: View {
         PlayerTransitionCoordinator.shared.open(cover)
     }
 
+    private func openAddedSongPlaylist(playlistID: String, songID: String) {
+        addToastCenter.focus(playlistID: playlistID, songID: songID)
+        addToastCenter.dismissToast()
+        if playerCover != nil {
+            PlayerTransitionCoordinator.shared.dismissImmediately()
+        }
+        activeSheet = .playlist(id: playlistID)
+    }
+
     /// "View Offline Options" on the offline banner — Library, straight to Downloads.
     private func showOfflineOptions() {
         libraryTab = LibraryView.Tab.downloads.rawValue
@@ -267,6 +277,19 @@ struct RootView: View {
                 AdKitPresentationHostView()
             }
         }
+        .overlay(alignment: .bottom) {
+            if let toast = addToastCenter.toast {
+                SongAddToastBanner(
+                    toast: toast,
+                    onOpenPlaylist: openAddedSongPlaylist,
+                    onDismiss: { addToastCenter.dismissToast() }
+                )
+                .padding(.horizontal, AppSpacing.md)
+                .padding(.bottom, showsBottomAccessory ? 124 : 76)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(duration: 0.35, bounce: 0.15), value: addToastCenter.toast?.id)
         .sheet(item: playerPairingPresentation) { sheet in rootSheet(sheet) }
         .onChange(of: openShare.presentation?.id) { _, newID in
             if newID != nil, let presentation = openShare.presentation {

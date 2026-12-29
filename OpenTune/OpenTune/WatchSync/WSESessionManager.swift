@@ -255,19 +255,11 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
         lastSentAt = Date()
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             let resumer = WSEOnceResumer(continuation)
-            session.sendMessage(dictionary, replyHandler: { reply in
-                if let replyData = reply[WSEConstants.envelopeKey] as? Data,
-                   let replyEnvelope = try? WSECodec.decode(WSEEnvelope.self, from: replyData),
-                   let reason = replyEnvelope.rejectReason {
-                    let failure = WSETransportError.rejected(reason)
-                    Task { @MainActor in resumer.resume(.failure(failure)) }
-                    return
-                }
-                Task { @MainActor in resumer.resume(.success(())) }
-            }, errorHandler: { error in
-                let failure = WSETransportError.sendFailed(error.localizedDescription)
-                Task { @MainActor in resumer.resume(.failure(failure)) }
-            })
+            session.sendMessage(
+                dictionary,
+                replyHandler: Self.interactiveReplyHandler(resumer),
+                errorHandler: Self.interactiveErrorHandler(resumer)
+            )
             Task {
                 try? await Task.sleep(for: .seconds(timeout))
                 resumer.resume(.failure(WSETransportError.timeout))
@@ -290,18 +282,46 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
         lastSentAt = Date()
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             let resumer = WSEOnceResumer(continuation)
-            session.sendMessageData(data, replyHandler: { _ in
-                Task { @MainActor in resumer.resume(.success(())) }
-            }, errorHandler: { error in
-                let failure = WSETransportError.sendFailed(error.localizedDescription)
-                Task { @MainActor in resumer.resume(.failure(failure)) }
-            })
+            session.sendMessageData(
+                data,
+                replyHandler: Self.interactiveDataReplyHandler(resumer),
+                errorHandler: Self.interactiveErrorHandler(resumer)
+            )
             Task {
                 try? await Task.sleep(for: .seconds(timeout))
                 resumer.resume(.failure(WSETransportError.timeout))
             }
         }
         #endif
+    }
+
+    // WatchConnectivity calls reply and error handlers on a background queue.
+    // These factories are nonisolated so Swift 6 does not infer @MainActor
+    // isolation for the closures and trap when WatchConnectivity invokes them.
+    nonisolated private static func interactiveReplyHandler(_ resumer: WSEOnceResumer) -> @Sendable ([String: Any]) -> Void {
+        { reply in
+            if let replyData = reply[WSEConstants.envelopeKey] as? Data,
+               let replyEnvelope = try? WSECodec.decode(WSEEnvelope.self, from: replyData),
+               let reason = replyEnvelope.rejectReason {
+                let failure = WSETransportError.rejected(reason)
+                Task { @MainActor in resumer.resume(.failure(failure)) }
+                return
+            }
+            Task { @MainActor in resumer.resume(.success(())) }
+        }
+    }
+
+    nonisolated private static func interactiveDataReplyHandler(_ resumer: WSEOnceResumer) -> @Sendable (Data) -> Void {
+        { _ in
+            Task { @MainActor in resumer.resume(.success(())) }
+        }
+    }
+
+    nonisolated private static func interactiveErrorHandler(_ resumer: WSEOnceResumer) -> @Sendable (Error) -> Void {
+        { error in
+            let failure = WSETransportError.sendFailed(error.localizedDescription)
+            Task { @MainActor in resumer.resume(.failure(failure)) }
+        }
     }
 
     /// Durable queued message. Delivered by the system later when needed.

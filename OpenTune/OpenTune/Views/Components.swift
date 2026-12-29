@@ -1202,6 +1202,170 @@ enum LibraryDestination: Hashable {
     case localCollection(title: String, subtitle: String, songs: [Song])
 }
 
+// MARK: - Add to Library / Playlist toast
+
+struct SongAddToast: Identifiable, Equatable {
+    enum Destination: Equatable {
+        case library
+        case playlist(id: String, name: String, songID: String)
+    }
+
+    let id = UUID()
+    let title: String
+    let message: String
+    let destination: Destination
+}
+
+@MainActor
+final class SongAddToastCenter: ObservableObject {
+    static let shared = SongAddToastCenter()
+
+    @Published private(set) var toast: SongAddToast?
+    @Published private(set) var highlightedSongID: String?
+    @Published private(set) var highlightPlaylistID: String?
+
+    private var dismissTask: Task<Void, Never>?
+    private var highlightTask: Task<Void, Never>?
+
+    private init() {}
+
+    func addedToLibrary(_ song: Song, collectionName: String = "Library") {
+        show(SongAddToast(
+            title: "Added to \(collectionName)",
+            message: "“\(song.title)” is now in your \(collectionName).",
+            destination: .library
+        ))
+    }
+
+    func addedToPlaylist(_ song: Song, playlistID: String, playlistName: String) {
+        show(SongAddToast(
+            title: "Added to \(playlistName)",
+            message: "“\(song.title)” was added to the playlist.",
+            destination: .playlist(id: playlistID, name: playlistName, songID: song.videoId)
+        ))
+    }
+
+    func addedSongsToPlaylist(_ songs: [Song], playlistID: String, playlistName: String) {
+        guard let first = songs.first else { return }
+        let title = songs.count == 1 ? "Added to \(playlistName)" : "Added \(songs.count) Songs"
+        let message = songs.count == 1
+            ? "“\(first.title)” was added to the playlist."
+            : "\(songs.count) songs were added to \(playlistName)."
+        show(SongAddToast(
+            title: title,
+            message: message,
+            destination: .playlist(id: playlistID, name: playlistName, songID: first.videoId)
+        ))
+    }
+
+    func show(_ newToast: SongAddToast) {
+        dismissTask?.cancel()
+        withAnimation(.spring(duration: 0.35, bounce: 0.15)) {
+            toast = newToast
+        }
+        dismissTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            self?.dismissToast()
+        }
+    }
+
+    func dismissToast() {
+        dismissTask?.cancel()
+        dismissTask = nil
+        withAnimation(.easeOut(duration: 0.2)) {
+            toast = nil
+        }
+    }
+
+    func focus(playlistID: String, songID: String) {
+        highlightTask?.cancel()
+        highlightPlaylistID = playlistID
+        highlightedSongID = songID
+        highlightTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled else { return }
+            guard self?.highlightedSongID == songID else { return }
+            self?.clearHighlight()
+        }
+    }
+
+    func clearHighlight() {
+        highlightTask?.cancel()
+        highlightTask = nil
+        highlightedSongID = nil
+        highlightPlaylistID = nil
+    }
+}
+
+struct SongAddToastBanner: View {
+    let toast: SongAddToast
+    let onOpenPlaylist: (String, String) -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        Group {
+            if case .playlist(let playlistID, _, let songID) = toast.destination {
+                Button {
+                    onOpenPlaylist(playlistID, songID)
+                } label: {
+                    content(showsAction: true)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens the playlist and highlights the song")
+            } else {
+                content(showsAction: false)
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private func content(showsAction: Bool) -> some View {
+        HStack(spacing: AppSpacing.sm) {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(AppTheme.textAccent)
+                .font(.title3)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(toast.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppTheme.primaryText)
+                    .lineLimit(1)
+                Text(toast.message)
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.subtle)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 0)
+            if showsAction {
+                HStack(spacing: 2) {
+                    Text("View")
+                    Image(systemName: "chevron.right")
+                }
+                .font(.caption.weight(.bold))
+                .foregroundStyle(AppTheme.textAccent)
+            } else {
+                Button(action: onDismiss) {
+                    Image(systemName: "xmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(AppTheme.subtle)
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss")
+            }
+        }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.vertical, AppSpacing.sm)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
+                .strokeBorder(AppTheme.accent.opacity(0.35), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.22), radius: 12, y: 4)
+    }
+}
+
 /// Keeps the UIKit edge-swipe back gesture alive inside `NavigationStack`: any pushed
 /// page that hides the navigation bar (`.navigationBarBackButtonHidden(true)` with a
 /// custom back control) would otherwise disable `interactivePopGestureRecognizer`
