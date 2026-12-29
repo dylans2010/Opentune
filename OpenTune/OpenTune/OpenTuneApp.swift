@@ -111,8 +111,18 @@ struct OpenTuneApp: App {
         // playlist through the real library, starts the watch engine and
         // prints a fresh pairing code for the automated run.
         if ProcessInfo.processInfo.arguments.contains("-WSETestFixture") {
+            let args = ProcessInfo.processInfo.arguments
+            var bigCount: Int?
+            if let index = args.firstIndex(of: "-WSEFixtureSongs"), index + 1 < args.count {
+                bigCount = Int(args[index + 1])
+            }
             Task { @MainActor in
-                let inserted = WatchSyncTestKit.insertFixture(into: library)
+                let inserted: Int
+                if let bigCount {
+                    inserted = WatchSyncTestKit.insertBigFixture(into: library, songCount: bigCount)
+                } else {
+                    inserted = WatchSyncTestKit.insertFixture(into: library)
+                }
                 LCWIntegrationCenter.shared.start(library: library)
                 let code = WSEEngineCoordinator.shared.generatePairingCode()
                 NSLog("WSE_TESTKIT inserted=\(inserted) pairingCode=\(code)")

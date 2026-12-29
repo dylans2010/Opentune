@@ -147,8 +147,8 @@ and relaunched 5 times in a row with the iPhone running:
   app targets; validation was done by the simulator runs above plus the package tests.
 - Stand-alone play/pause/seek/next/previous/queue/shuffle/repeat/interruption/
   persistence tests with real audio and iPhone terminated were not run.
-- Benchmark runs for 100 / 500 / 1,000 / 5,000 / 10,000-song libraries were not run;
-  the fixture generator supports them but only the 25-song fixture was exercised.
+- Benchmark runs for 100 / 500-song libraries were not run; 1,000 / 5,000 / 10,000 /
+  15,000-song multi-playlist libraries were exercised (section 10).
 - Streaming stays unavailable by design (`supportsStreaming = false`); DJ naming was
   already "DJ" and was not changed.
 - Not tested on physical devices.
@@ -171,3 +171,45 @@ and relaunched 5 times in a row with the iPhone running:
 8. Favourite a song unpaired, then pair: local favourite appears in iPhone library.
 9. Try an un-downloaded provider song unpaired: expect the honest notice, no redirect,
    no crash.
+
+## 10. Large-library multi-playlist stress runs (2026-12-29)
+
+The iPhone was launched with `-WSETestFixture -WSEFixtureSongs <N>` (DEBUG),
+which calls `WatchSyncTestKit.insertBigFixture`: `N` songs in one main playlist
+`Watch Sync Integration Test` plus 3 overlapping playlists (`Watch Sync Overlap
+Test 1...3`, 2,520 songs each at N=10,000), 20 favourites and 9 recent plays.
+Songs carry per-song pseudo-random title/artist/album text so the compressed
+snapshot has realistic entropy. The watch was then launched with
+`-WSEPairingCode <code>` after a clean uninstall/reinstall of both apps.
+
+| Songs | Playlists | Path | From watch launch to `synchronized` | `snapshotImport` | Snapshot bytes | `library.json` | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1,000 | 4 | inline | 5.76 s | 0.0328 s | 5,464 | 314,861 B | 1,000/4, 20 fav, `importedSongCount=1000` |
+| 5,000 | 4 | inline | 4.08 s | 0.1157 s | 100,488 | 1,899,671 B | 5,000/4, 20 fav, `importedSongCount=5000` |
+| 5,000 (low entropy fixture) | 4 | inline | 3.41 s | 0.0805 s | 36,395 | 1,573,672 B | 5,000/4 |
+| 10,000 | 4 | inline | 6.06 s / 6.67 s (two runs) | 0.1568 s / 0.1641 s | 198,889 / 194,185 | 3,798,423 B | 10,000/4, 20 fav, 9 recent, `importedSongCount=10000` |
+| 15,000 | 4 | segmented file (over 256 KB) | 10.86 s | 0.2275 s | 312,522 | 5,708,444 B | 15,000/4, `importedSongCount=15000` |
+
+Checks on the 10,000-song run:
+
+- Watch event log: `codeSubmitted -> approved -> hello -> settings -> stateReport ->
+  manifest -> inlineImported -> ackComplete -> stateReport` all within the same or
+  next second; `lastError = nil`, `pairingError = nil`, `retryCount = 0`.
+- Phone engine: `snapshotInlineSent` for N<=10,000, `snapshotFileQueued` for N=15,000;
+  `watchState = {importedSongCount: 10000, importedPlaylistCount: 4, syncState:
+  synchronized, watchRevision: 1, lastError: nil}`.
+- Watch `library.json`: 10,000 unique songs in source order, all 4 playlists present
+  with exact song counts and order (`Watch Sync Integration Test` 10,000; each overlap
+  playlist 2,520), 20 favourites, 9 recent plays, 0 dangling playlist references.
+- Terminate + relaunch watch with no reset: stays `synchronized`, no re-import
+  events, library intact; watch UI rendered the 10k-song library (`/tmp/shots/watch_10k.png`).
+- No crash reports for either process; no WSE/sync errors in either unified log
+  (only simulator system noise such as CoreUI theme and CoreTelephony XPC).
+
+Bug found and fixed during these runs: with a 5,000-song library, pairing approval
+took 10-18 s because `HomeFeedSectionResolver.Builder.albumGroups(fromSongs:)`
+appended into a dictionary value copied out of the dictionary, copying the growing
+song array on every append (quadratic) on the main thread. It now mutates the
+dictionary entry in place; the same 5,000-song run dropped from ~18 s to 3.4 s from
+watch launch to synchronized. Runs N<=10,000 are at 3.4-6.7 s end to end from watch
+launch, with the actual transfer/import under 1 s.

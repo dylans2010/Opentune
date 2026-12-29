@@ -789,10 +789,9 @@ private struct Builder {
             let albumName = song.albumName?.trimmingCharacters(in: .whitespacesAndNewlines)
             guard song.albumId != nil || (albumName?.isEmpty == false) else { continue }
             let key = song.albumId ?? "lib:\(song.artist.lowercased())|\(albumName?.lowercased() ?? "")"
-            if var existing = groups[key] {
-                existing.songs.append(song)
-                if existing.name == nil { existing.name = albumName }
-                groups[key] = existing
+            if groups[key] != nil {
+                groups[key]?.songs.append(song)
+                if groups[key]?.name == nil { groups[key]?.name = albumName }
             } else {
                 groups[key] = AlbumGroup(
                     albumId: song.albumId,
