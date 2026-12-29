@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OpenTuneCore
 import OSLog
 import UIKit
 
@@ -38,12 +39,13 @@ final class WSEArtworkManager {
             .appendingPathComponent("WatchArtwork", isDirectory: true)
     }
 
-    static func cacheKey(for artworkID: String) -> String {
-        WSESecurity.sha256Hex(artworkID)
+    static func cacheKey(for artworkID: String, pixelSize: Int = 200) -> String {
+        let bucket = pixelSize >= 400 ? artworkID + "#cover" : artworkID
+        return WSESecurity.sha256Hex(bucket)
     }
 
-    func cachedData(for artworkID: String) -> Data? {
-        let url = fileURL(for: artworkID)
+    func cachedData(for artworkID: String, pixelSize: Int = 200) -> Data? {
+        let url = fileURL(for: artworkID, pixelSize: pixelSize)
         guard let data = try? Data(contentsOf: url) else { return nil }
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
         return data
@@ -51,35 +53,47 @@ final class WSEArtworkManager {
 
     /// Returns a downscaled JPEG for the given artwork URL/identifier, fetching
     /// it once when missing. Returns nil when no artwork can be loaded; nothing
-    /// is invented.
+    /// is invented. Cover requests keep a separate high-resolution cache slot.
     func thumbnail(for artworkID: String, pixelSize: Int = 200) async -> Data? {
         guard !artworkID.isEmpty else { return nil }
-        if let cached = cachedData(for: artworkID) {
+        let target = max(64, min(pixelSize, 600))
+        if let cached = cachedData(for: artworkID, pixelSize: target) {
             return cached
         }
-        guard !inFlight.contains(artworkID) else { return nil }
-        guard let url = URL(string: artworkID), let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else {
-            return nil
+        let key = Self.cacheKey(for: artworkID, pixelSize: target)
+        guard !inFlight.contains(key) else { return nil }
+        let rewritten = ArtworkURL.rewrite(artworkID, pixels: target)
+        var candidates: [URL] = []
+        if let url = URL(string: rewritten) { candidates.append(url) }
+        if rewritten != artworkID, let url = URL(string: artworkID), !candidates.contains(url) {
+            candidates.append(url)
         }
-        inFlight.insert(artworkID)
-        defer { inFlight.remove(artworkID) }
-        do {
-            let (data, response) = try await URLSession.shared.data(from: url)
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
-            let target = max(64, min(pixelSize, 300))
-            guard let scaled = Self.downscale(data, maxPixel: target) else { return nil }
-            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try? scaled.write(to: fileURL(for: artworkID), options: .atomic)
-            refreshUsage()
-            enforceLimit()
-            return scaled
-        } catch {
-            logger.debug("artwork fetch failed")
-            return nil
+        let validURLs = candidates.filter { url in
+            let scheme = url.scheme?.lowercased()
+            return scheme == "https" || scheme == "http"
         }
+        guard !validURLs.isEmpty else { return nil }
+        inFlight.insert(key)
+        defer { inFlight.remove(key) }
+        for url in validURLs {
+            do {
+                let (data, response) = try await URLSession.shared.data(from: url)
+                guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { continue }
+                guard let scaled = Self.downscale(data, maxPixel: target, quality: target >= 400 ? 0.86 : 0.72) else { continue }
+                try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try? scaled.write(to: fileURL(for: artworkID, pixelSize: target), options: .atomic)
+                refreshUsage()
+                enforceLimit()
+                return scaled
+            } catch {
+                continue
+            }
+        }
+        logger.debug("artwork fetch failed")
+        return nil
     }
 
-    static func downscale(_ data: Data, maxPixel: Int) -> Data? {
+    static func downscale(_ data: Data, maxPixel: Int, quality: CGFloat = 0.72) -> Data? {
         guard let image = UIImage(data: data) else { return nil }
         let size = image.size
         let longest = max(size.width, size.height)
@@ -93,7 +107,7 @@ final class WSEArtworkManager {
         let resized = renderer.image { _ in
             image.draw(in: CGRect(origin: .zero, size: target))
         }
-        return resized.jpegData(compressionQuality: 0.72)
+        return resized.jpegData(compressionQuality: quality)
     }
 
     func clear() {
@@ -144,7 +158,7 @@ final class WSEArtworkManager {
         refreshUsage()
     }
 
-    private func fileURL(for artworkID: String) -> URL {
-        directory.appendingPathComponent(Self.cacheKey(for: artworkID)).appendingPathExtension("jpg")
+    private func fileURL(for artworkID: String, pixelSize: Int = 200) -> URL {
+        directory.appendingPathComponent(Self.cacheKey(for: artworkID, pixelSize: pixelSize)).appendingPathExtension("jpg")
     }
 }

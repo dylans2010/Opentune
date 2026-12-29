@@ -171,6 +171,10 @@ actor MacArtworkCache {
             if url.isFileURL {
                 return try? Data(contentsOf: url)
             }
+            if let recovered = LSSongworkElement.shared.cachedData(forArtworkKey: url.absoluteString) {
+                try? recovered.write(to: diskURL, options: .atomic)
+                return recovered
+            }
             var request = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 20)
             request.setValue("image/*", forHTTPHeaderField: "Accept")
             guard let (data, response) = try? await OpenTuneNetwork.artworkSession.data(for: request),

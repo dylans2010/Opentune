@@ -163,6 +163,38 @@ final class LWLibraryStore: ObservableObject {
 
     /// Applies a snapshot received from the paired iPhone. Local favourites and
     /// listening history are kept on top of it until the iPhone acknowledges.
+    // MARK: Songwork artwork recovery
+
+    /// Applies recovered artwork URLs to non-local library tracks. Local
+    /// imported files are skipped so they keep only their own artwork.
+    @discardableResult
+    func applySongworkArtwork(_ urlsBySongID: [String: String]) -> Int {
+        guard !urlsBySongID.isEmpty else { return 0 }
+        var updated = tracks
+        var changed = 0
+        for index in updated.indices where !updated[index].track.isLocal {
+            let songID = updated[index].id
+            guard let url = urlsBySongID[songID], !url.isEmpty else { continue }
+            if updated[index].track.artworkID != url {
+                updated[index].track.artworkID = url
+                tracksByID[songID] = updated[index]
+                changed += 1
+            }
+        }
+        guard changed > 0 else { return 0 }
+        tracks = updated
+        var updatedPlaylists = playlists
+        for index in updatedPlaylists.indices where (updatedPlaylists[index].artworkID ?? "").isEmpty {
+            let playlistID = updatedPlaylists[index].id
+            if let art = updated.first(where: { $0.playlists.contains(playlistID) && !($0.track.artworkID ?? "").isEmpty })?.track.artworkID {
+                updatedPlaylists[index].artworkID = art
+            }
+        }
+        playlists = updatedPlaylists
+        persist()
+        return changed
+    }
+
     func apply(_ snapshot: LCWLibrarySnapshot) {
         isLoading = false
         lastUpdated = snapshot.generatedAt

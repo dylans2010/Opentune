@@ -318,6 +318,7 @@ targets:
           - ListenifyWatch.entitlements
       - path: WatchIntegration/Sources/WatchIntegration
       - path: WatchIntegration/Sources/WatchSyncEngine
+      - path: Shared/Songwork/LSSongworkElement.swift
     dependencies:
       - target: ListenifyWatchWidgets
         embed: true
@@ -457,6 +458,7 @@ targets:
           - OpenTuneMac.entitlements
       - path: CloudShared
       - path: Shared/SearchKit
+      - path: Shared/Songwork/LSSongworkElement.swift
       - path: OpenTune/MusicBrainz/MusicBrainzModels.swift
     dependencies:
       - package: OpenTuneCore

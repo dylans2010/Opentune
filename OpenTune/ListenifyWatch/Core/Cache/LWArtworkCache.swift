@@ -30,8 +30,14 @@ final class LWArtworkCache: ObservableObject {
     private var diskLimitBytes: Int64 = 80_000_000
 
     /// Asked when an artwork id is not cached. The coordinator sends a request
-    /// to the iPhone.
-    var onRequest: ((String) -> Void)?
+    /// to the iPhone, including the requested pixel size.
+    var onRequest: ((String, Int) -> Void)?
+
+    /// Cover images use a separate slot from small row thumbnails so a blurry
+    /// thumbnail can never be shown full screen.
+    static func cacheKey(for artworkID: String, pixelSize: Int = 200) -> String {
+        pixelSize >= 400 ? artworkID + "#cover" : artworkID
+    }
 
     @Published private(set) var lastError: String?
     /// Bumped whenever artwork arrives, so views showing artwork colours redraw.
@@ -46,53 +52,58 @@ final class LWArtworkCache: ObservableObject {
 
     // MARK: Reading
 
-    func data(for artworkID: String) -> Data? {
-        if let cached = memory[artworkID] {
-            touchMemory(artworkID)
+    func data(for artworkID: String, pixelSize: Int = 200) -> Data? {
+        let key = Self.cacheKey(for: artworkID, pixelSize: pixelSize)
+        if let cached = memory[key] {
+            touchMemory(key)
             return cached
         }
-        guard let entry = index[artworkID] else { return nil }
+        guard let entry = index[key] else { return nil }
         let url = directory.appendingPathComponent(entry.fileName)
         guard let data = try? Data(contentsOf: url) else {
-            index.removeValue(forKey: artworkID)
+            index.removeValue(forKey: key)
             saveIndex()
             return nil
         }
-        storeInMemory(data, for: artworkID)
-        touchDisk(artworkID)
+        storeInMemory(data, for: key)
+        touchDisk(key)
         return data
     }
 
     /// Decoded image for SwiftUI `Image(decorative:scale:)`. Never UIKit.
-    func cgImage(for artworkID: String) -> CGImage? {
-        guard let data = data(for: artworkID) else { return nil }
+    func cgImage(for artworkID: String, pixelSize: Int = 200) -> CGImage? {
+        guard let data = data(for: artworkID, pixelSize: pixelSize) else { return nil }
         return Self.decode(data)
     }
 
-    func has(artworkID: String) -> Bool {
-        index[artworkID] != nil || memory[artworkID] != nil
+    func has(artworkID: String, pixelSize: Int = 200) -> Bool {
+        let key = Self.cacheKey(for: artworkID, pixelSize: pixelSize)
+        return index[key] != nil || memory[key] != nil
     }
 
     /// Asks the iPhone for artwork that is not here yet. Repeated requests for
-    /// the same id are dropped.
-    func request(_ artworkID: String) {
-        guard !artworkID.isEmpty, !has(artworkID: artworkID), !inFlight.contains(artworkID) else { return }
-        inFlight.insert(artworkID)
-        onRequest?(artworkID)
+    /// the same id and size are dropped.
+    func request(_ artworkID: String, pixelSize: Int = 200) {
+        guard !artworkID.isEmpty else { return }
+        let key = Self.cacheKey(for: artworkID, pixelSize: pixelSize)
+        guard !has(artworkID: artworkID, pixelSize: pixelSize), !inFlight.contains(key) else { return }
+        inFlight.insert(key)
+        onRequest?(artworkID, pixelSize)
         // A lost request must not block future attempts forever.
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(8))
-            guard let self, !self.has(artworkID: artworkID) else { return }
-            self.inFlight.remove(artworkID)
+            guard let self, !self.has(artworkID: artworkID, pixelSize: pixelSize) else { return }
+            self.inFlight.remove(key)
         }
     }
 
     // MARK: Writing
 
     func store(_ transfer: LWArtworkTransfer) {
-        inFlight.remove(transfer.artworkID)
+        let key = Self.cacheKey(for: transfer.artworkID, pixelSize: transfer.pixelSize)
+        inFlight.remove(key)
         guard !transfer.data.isEmpty else { return }
-        let fileName = Self.fileName(for: transfer.artworkID)
+        let fileName = Self.fileName(for: key)
         let url = directory.appendingPathComponent(fileName)
         do {
             try transfer.data.write(to: url, options: .atomic)
@@ -101,13 +112,13 @@ final class LWArtworkCache: ObservableObject {
             Self.logger.error("Artwork write failed: \(error.localizedDescription, privacy: .public)")
             return
         }
-        index[transfer.artworkID] = IndexEntry(
-            artworkID: transfer.artworkID,
+        index[key] = IndexEntry(
+            artworkID: key,
             fileName: fileName,
             byteSize: Int64(transfer.data.count),
             lastAccess: Date()
         )
-        storeInMemory(transfer.data, for: transfer.artworkID)
+        storeInMemory(transfer.data, for: key)
         evictDiskIfNeeded()
         saveIndex()
         updateToken = UUID()
@@ -117,8 +128,8 @@ final class LWArtworkCache: ObservableObject {
         store(LWArtworkTransfer(artworkID: artworkID, data: data, pixelSize: 200))
     }
 
-    func markFailed(_ artworkID: String) {
-        inFlight.remove(artworkID)
+    func markFailed(_ artworkID: String, pixelSize: Int = 200) {
+        inFlight.remove(Self.cacheKey(for: artworkID, pixelSize: pixelSize))
     }
 
     func purge() {

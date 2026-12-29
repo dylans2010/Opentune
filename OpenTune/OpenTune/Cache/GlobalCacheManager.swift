@@ -186,6 +186,10 @@ actor ArtworkCache {
                 if url.isFileURL {
                     return try? Data(contentsOf: url)
                 }
+                if let recovered = LSSongworkElement.shared.cachedData(forArtworkKey: url.absoluteString) {
+                    try? recovered.write(to: diskURL, options: .atomic)
+                    return recovered
+                }
                 do {
                     let (data, response) = try await OpenTuneNetwork.artworkSession.data(from: url)
                     if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {

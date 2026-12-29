@@ -334,6 +334,8 @@ struct OpenTuneApp: App {
                         openShareStorage: openShare.configuration.storage
                     )
                     LCWIntegrationCenter.shared.start(library: library)
+                    let songworkLibrary = library
+                    Task(priority: .utility) { await songworkLibrary.songworkFetchElement() }
                     await openShare.launch()
                     let social = socialCenter
                     authManager.onFirebaseTokenExchange = { @MainActor idToken in

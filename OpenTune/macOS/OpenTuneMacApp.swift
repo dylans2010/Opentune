@@ -183,6 +183,8 @@ struct OpenTuneMacApp: App {
                     syncManager.start()
                 }
                 .task {
+                    let songworkLibrary = library
+                    Task(priority: .utility) { await songworkLibrary.songworkFetchElement() }
                     let social = socialCenter
                     authManager.onFirebaseTokenExchange = { @MainActor idToken in
                         _ = try await social.ecosystem.authService.signInWithAuth0IDToken(idToken)

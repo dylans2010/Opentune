@@ -930,7 +930,57 @@ public final class LibraryStore: @unchecked Sendable {
         }
     }
 
+    /// Fills missing thumbnail URLs for non-local library songs. Local imported
+    /// tracks are never touched, so they keep only their own artwork.
     @discardableResult
+    public func updateArtworkURLs(_ urlsByVideoID: [String: String]) -> Int {
+        guard !urlsByVideoID.isEmpty else { return 0 }
+        return queue.sync {
+            var changed = 0
+            func apply(_ songs: inout [Song]) {
+                for index in songs.indices {
+                    let song = songs[index]
+                    guard !song.isLocalTrack, (song.thumbnailUrl ?? "").isEmpty,
+                          let url = urlsByVideoID[song.videoId], !url.isEmpty else { continue }
+                    songs[index].thumbnailUrl = url
+                    changed += 1
+                }
+            }
+            apply(&doc.liked)
+            apply(&doc.savedSongs)
+            apply(&doc.importedTracks)
+            for index in doc.downloads.indices {
+                let song = doc.downloads[index].song
+                guard !song.isLocalTrack, (song.thumbnailUrl ?? "").isEmpty,
+                      let url = urlsByVideoID[song.videoId], !url.isEmpty else { continue }
+                doc.downloads[index].song.thumbnailUrl = url
+                changed += 1
+            }
+            for index in doc.playlists.indices {
+                apply(&doc.playlists[index].songs)
+            }
+            for index in doc.history.indices {
+                let song = doc.history[index].song
+                guard !song.isLocalTrack, (song.thumbnailUrl ?? "").isEmpty,
+                      let url = urlsByVideoID[song.videoId], !url.isEmpty else { continue }
+                doc.history[index].song.thumbnailUrl = url
+                changed += 1
+            }
+            if var session = doc.playbackSession {
+                for index in session.queue.indices {
+                    let song = session.queue[index]
+                    guard !song.isLocalTrack, (song.thumbnailUrl ?? "").isEmpty,
+                          let url = urlsByVideoID[song.videoId], !url.isEmpty else { continue }
+                    session.queue[index].thumbnailUrl = url
+                    changed += 1
+                }
+                doc.playbackSession = session
+            }
+            if changed > 0 { save() }
+            return changed
+        }
+    }
+
     public func updateImportedTrack(_ song: Song) -> Bool {
         queue.sync {
             guard let i = doc.importedTracks.firstIndex(where: { $0.videoId == song.videoId }) else { return false }

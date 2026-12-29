@@ -1188,6 +1188,31 @@ final class Library: ObservableObject {
         refresh()
     }
 
+    /// Resolves missing artwork for non-local library songs on app start and
+    /// caches it in the shared Songwork element store. Local imports are skipped.
+    func songworkFetchElement() async {
+        let missing = allLibrarySongs.filter { !$0.isLocalTrack && ($0.thumbnailUrl ?? "").isEmpty }
+        guard !missing.isEmpty else { return }
+        let tracks = missing.map { song in
+            LSSongworkTrack(
+                id: song.videoId,
+                title: song.title,
+                artist: song.artist,
+                album: song.albumName ?? "",
+                durationSeconds: 0,
+                isLocal: song.isLocalTrack,
+                hasArtwork: !(song.thumbnailUrl ?? "").isEmpty
+            )
+        }
+        let resolved = await LSSongworkElement.shared.songworkFetchElement(for: tracks)
+        guard !resolved.isEmpty else { return }
+        let changed = store.updateArtworkURLs(resolved)
+        if changed > 0 {
+            refresh()
+            WSEEngineCoordinator.shared.syncToAvailableWatches()
+        }
+    }
+
     private func refresh(derivedDelay: Duration = .milliseconds(180), triggerSpotlight: Bool = true) {
         let snap = store.snapshot(recentLimit: 20)
         let downloadsFolder = store.downloadsFolder

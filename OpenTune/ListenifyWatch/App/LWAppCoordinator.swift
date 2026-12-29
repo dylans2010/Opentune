@@ -61,6 +61,7 @@ final class LWAppCoordinator: ObservableObject {
     private var wasSyncing = false
     private var knownAudioDownloadIDs = Set<String>()
     private var didSeedAudioHaptics = false
+    private var songworkTask: Task<Void, Never>?
 
     private init(
         engine: WSEWatchEngine = WSEWatchEngine(),
@@ -123,6 +124,7 @@ final class LWAppCoordinator: ObservableObject {
         session.activate()
         engine.start()
         applyLibrary(engine.librarySnapshot)
+        scheduleSongworkFetch()
 
         WSEWatchBackgroundCoordinator.shared.isEngineBusy = { [weak self] in
             self?.engine.isBusy ?? false
@@ -457,8 +459,8 @@ final class LWAppCoordinator: ObservableObject {
     }
 
     private func wirePlayback() {
-        artwork.onRequest = { [weak self] artworkID in
-            Task { @MainActor in self?.requestArtwork(artworkID) }
+        artwork.onRequest = { [weak self] artworkID, pixelSize in
+            Task { @MainActor in self?.requestArtwork(artworkID, pixelSize: pixelSize) }
         }
         playback.onCommand = { [weak self] command in
             Task { @MainActor in self?.send(command: command) }
@@ -513,8 +515,8 @@ final class LWAppCoordinator: ObservableObject {
         )
     }
 
-    private func requestArtwork(_ artworkID: String) {
-        let request = LWArtworkTransfer(artworkID: artworkID, data: Data(), pixelSize: 200)
+    private func requestArtwork(_ artworkID: String, pixelSize: Int = 200) {
+        let request = LWArtworkTransfer(artworkID: artworkID, data: Data(), pixelSize: pixelSize)
         guard let envelope = try? LCWEnvelope(
             type: .artworkRequest,
             originInstallationID: installationID,
@@ -576,8 +578,8 @@ final class LWAppCoordinator: ObservableObject {
         router.register([.artworkRequest]) { [weak self] envelope in
             guard let self,
                   let request = try? envelope.decodePayload(LWArtworkTransfer.self),
-                  let cached = self.artwork.data(for: request.artworkID) else { return }
-            let transfer = LWArtworkTransfer(artworkID: request.artworkID, data: cached, pixelSize: 200)
+                  let cached = self.artwork.data(for: request.artworkID, pixelSize: request.pixelSize) else { return }
+            let transfer = LWArtworkTransfer(artworkID: request.artworkID, data: cached, pixelSize: request.pixelSize)
             guard let reply = try? LCWEnvelope(
                 type: .artworkResponse,
                 originInstallationID: self.installationID,
@@ -672,6 +674,49 @@ final class LWAppCoordinator: ObservableObject {
         refreshLocalPlaybackIndex()
         prefetchArtwork(for: snapshot)
         objectWillChange.send()
+        scheduleSongworkFetch()
+    }
+
+    // MARK: Songwork artwork recovery
+
+    /// Resolves missing artwork for non-local library songs on app start and
+    /// caches it in the shared Songwork element store. Local imports are skipped.
+    func songworkFetchElement() async {
+        let missing = library.tracks.filter { track in
+            !track.track.isLocal && (track.track.artworkID ?? "").isEmpty
+        }
+        guard !missing.isEmpty else { return }
+        let descriptors = missing.map { item in
+            LSSongworkTrack(
+                id: item.id,
+                title: item.track.title,
+                artist: item.track.artist,
+                album: item.track.album,
+                durationSeconds: item.track.duration,
+                isLocal: item.track.isLocal,
+                hasArtwork: !(item.track.artworkID ?? "").isEmpty
+            )
+        }
+        let resolved = await LSSongworkElement.shared.songworkFetchElement(for: descriptors)
+        guard !resolved.isEmpty, !Task.isCancelled else { return }
+        let changed = library.applySongworkArtwork(resolved)
+        guard changed > 0 else { return }
+        refreshLocalPlaybackIndex()
+        LWWidgetBridge.update(app: self)
+        objectWillChange.send()
+    }
+
+    private func scheduleSongworkFetch() {
+        let hasMissing = library.tracks.contains { track in
+            !track.track.isLocal && (track.track.artworkID ?? "").isEmpty
+        }
+        guard hasMissing else { return }
+        songworkTask?.cancel()
+        songworkTask = Task(priority: .utility) { [weak self] in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard let self, !Task.isCancelled else { return }
+            await self.songworkFetchElement()
+        }
     }
 
     /// Asks the iPhone for small artwork thumbnails so colour cards render.

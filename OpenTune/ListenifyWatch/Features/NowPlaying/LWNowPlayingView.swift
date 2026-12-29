@@ -1,4 +1,5 @@
 import SwiftUI
+import WatchKit
 
 /// Full-screen Now Playing. The song cover fills the whole watch display, with
 /// controls layered on dark scrims so text stays readable on bright art.
@@ -12,25 +13,44 @@ struct LWNowPlayingView: View {
     @State private var scrubValue: Double = 0
     @State private var crownValue: Double = 0.5
 
+    private var screenSize: CGSize {
+        let bounds = WKInterfaceDevice.current().screenBounds.size
+        return bounds.width > 0 && bounds.height > 0 ? bounds : CGSize(width: 184, height: 224)
+    }
+
+    /// Uses the playing track artwork, or the synced library artwork when the
+    /// playback snapshot has none (for example after Songwork artwork recovery).
+    private var playbackArtworkID: String? {
+        if let id = app.playback.snapshot?.track?.artworkID, !id.isEmpty { return id }
+        if let trackID = app.playback.snapshot?.track?.id {
+            return app.library.tracks.first(where: { $0.id == trackID })?.track.artworkID
+        }
+        return nil
+    }
+
     var body: some View {
         GeometryReader { geometry in
             let _ = cache.updateToken
             ZStack {
+                let fullSize = CGSize(
+                    width: max(screenSize.width, geometry.size.width),
+                    height: max(screenSize.height, geometry.size.height)
+                )
                 if let track = app.playback.snapshot?.track {
-                    let fullSize = CGSize(width: geometry.size.width * 2, height: geometry.size.height * 2)
-                    fullCover(artworkID: track.artworkID, size: fullSize)
+                    fullCover(artworkID: playbackArtworkID, size: fullSize)
                     scrims.frame(width: fullSize.width, height: fullSize.height)
                     content(track: track)
-                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .frame(width: fullSize.width, height: fullSize.height)
                 } else {
                     backdrop
                     emptyContent
+                        .frame(width: fullSize.width, height: fullSize.height)
                 }
             }
-            .frame(width: geometry.size.width, height: geometry.size.height)
+            .frame(width: fullSizeWidth(geometry), height: fullSizeHeight(geometry), alignment: .center)
         }
         .ignoresSafeArea()
-        .background(LWPalette.background)
+        .background(LKSolariumBackdrop(tint: tint))
         .navigationTitle("")
         .task {
             app.playback.beginTicking()
@@ -42,29 +62,39 @@ struct LWNowPlayingView: View {
             requestPlaybackArtwork()
             Task { await loadTint() }
         }
+        .onChange(of: app.playback.snapshot?.track?.id) { _ in
+            requestPlaybackArtwork()
+            Task { await loadTint() }
+        }
         .onChange(of: app.playback.snapshot?.volume) { newValue in
             if let newValue, !isScrubbing { crownValue = newValue }
         }
+    }
+
+    private func fullSizeWidth(_ geometry: GeometryProxy) -> CGFloat {
+        max(screenSize.width, geometry.size.width)
+    }
+
+    private func fullSizeHeight(_ geometry: GeometryProxy) -> CGFloat {
+        max(screenSize.height, geometry.size.height)
     }
 
     // MARK: Full-bleed cover
 
     @ViewBuilder
     private func fullCover(artworkID: String?, size: CGSize) -> some View {
-        if let artworkID, let bitmap = LWArtworkStore.shared.bitmap(for: artworkID) {
+        if let artworkID, let bitmap = LWArtworkStore.shared.bitmap(for: artworkID, pixelSize: 600) {
             Image(decorative: bitmap.image, scale: 1)
                 .resizable()
+                .interpolation(.high)
+                .antialiased(true)
                 .scaledToFill()
                 .frame(width: size.width, height: size.height)
                 .clipped()
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: artworkID)
         } else {
             ZStack {
-                LinearGradient(
-                    colors: [tint.opacity(0.95), tint.opacity(0.55), LWPalette.background],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+                LKSolariumBackdrop(tint: tint)
                 Image(systemName: "music.note")
                     .font(.system(size: 72, weight: .medium))
                     .foregroundStyle(.white.opacity(0.16))
@@ -74,12 +104,8 @@ struct LWNowPlayingView: View {
     }
 
     private var backdrop: some View {
-        LinearGradient(
-            colors: [tint.opacity(0.85), tint.opacity(0.32), LWPalette.background],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-        .ignoresSafeArea()
+        LKSolariumBackdrop(tint: tint)
+            .ignoresSafeArea()
     }
 
     private var scrims: some View {
@@ -107,17 +133,9 @@ struct LWNowPlayingView: View {
     @ViewBuilder
     private func content(track: LCWTrackSnapshot) -> some View {
         VStack(spacing: 0) {
-            HStack(spacing: 4) {
-                LWScreenTitle(title: "Now Playing", tint: .black, alpha: 0.45, compact: true)
-                Spacer(minLength: 0)
-                LWRemoteStateBanner(isReachable: app.isReachable, isIndependent: app.playback.isIndependent)
-            }
-            .padding(.horizontal, 4)
-            .padding(.top, 52)
-
             Spacer(minLength: 0)
 
-            VStack(spacing: 3) {
+            VStack(spacing: 4) {
                 VStack(spacing: 0) {
                     Text(track.title)
                         .font(.system(.caption, design: .rounded).weight(.bold))
@@ -140,6 +158,13 @@ struct LWNowPlayingView: View {
                     volumeControl
                 }
             }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 8)
+            .lkLiquidGlass(
+                RoundedRectangle(cornerRadius: 24, style: .continuous),
+                tint: Color.black.opacity(0.28),
+                interactive: true
+            )
             .padding(.horizontal, 4)
             .padding(.bottom, 4)
         }
@@ -357,12 +382,12 @@ struct LWNowPlayingView: View {
     }
 
     private func loadTint() async {
-        tint = LWArtworkStore.shared.color(for: app.playback.snapshot?.track?.artworkID)
+        tint = LWArtworkStore.shared.color(for: playbackArtworkID)
     }
 
     private func requestPlaybackArtwork() {
-        if let artworkID = app.playback.snapshot?.track?.artworkID, !artworkID.isEmpty {
-            cache.request(artworkID)
+        if let artworkID = playbackArtworkID, !artworkID.isEmpty {
+            cache.request(artworkID, pixelSize: 600)
         }
     }
 }

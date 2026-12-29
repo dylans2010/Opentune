@@ -112,13 +112,7 @@ struct LWScreenTitle: View {
             .minimumScaleFactor(0.75)
             .padding(.horizontal, compact ? 8 : 10)
             .padding(.vertical, compact ? 3 : 4)
-            .background(
-                (dark ? Color.white.opacity(0.62) : Color.black.opacity(0.34)),
-                in: Capsule()
-            )
-            .overlay {
-                Capsule().strokeBorder(foreground.opacity(0.16), lineWidth: 0.5)
-            }
+            .lkLiquidGlassCapsule(tint: dark ? Color.white.opacity(0.42) : Color.black.opacity(0.26))
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -198,25 +192,25 @@ struct LWGradientBackground: View {
 
     var body: some View {
         ZStack {
-            LWPalette.background
             LinearGradient(
-                colors: [tint.opacity(0.72), tint.opacity(0.30), LWPalette.background],
+                colors: [tint.opacity(0.42), tint.opacity(0.14), .clear],
                 startPoint: .topLeading,
                 endPoint: .bottom
             )
             RadialGradient(
-                colors: [tint.opacity(0.55), .clear],
+                colors: [tint.opacity(0.34), .clear],
                 center: .topTrailing,
                 startRadius: 4,
-                endRadius: 190
+                endRadius: 200
             )
             LinearGradient(
-                colors: [.clear, .black.opacity(0.35)],
+                colors: [.clear, .black.opacity(0.20)],
                 startPoint: .center,
                 endPoint: .bottom
             )
         }
         .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 }
 
@@ -229,24 +223,10 @@ struct LWColorCard<Content: View>: View {
 
     var body: some View {
         content()
-            .background(
-                ZStack {
-                    LinearGradient(
-                        colors: [tint.opacity(0.92), tint.opacity(0.48)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    LinearGradient(
-                        colors: [.white.opacity(0.10), .clear, .black.opacity(0.22)],
-                        startPoint: .topLeading,
-                        endPoint: .bottom
-                    )
-                }
-                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(.white.opacity(0.16), lineWidth: 0.5)
+            .lkLiquidGlass(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous),
+                tint: tint.opacity(0.58),
+                interactive: true
             )
     }
 }
@@ -299,14 +279,30 @@ final class LWArtworkStore {
         images.countLimit = 48
     }
 
-    func bitmap(for artworkID: String?) -> LWBitmapBox? {
+    func bitmap(for artworkID: String?, pixelSize: Int = 200) -> LWBitmapBox? {
         guard let artworkID, !artworkID.isEmpty else { return nil }
-        if let cached = images.object(forKey: artworkID as NSString) { return cached }
-        guard let data = LWArtworkCache.shared.data(for: artworkID),
-              let image = LWArtworkCache.decode(data) else { return nil }
-        let box = LWBitmapBox(image: image, color: Self.averageColor(of: image))
-        images.setObject(box, forKey: artworkID as NSString)
-        return box
+        let key = LWArtworkCache.cacheKey(for: artworkID, pixelSize: pixelSize)
+        if let cached = images.object(forKey: key as NSString) { return cached }
+        if let data = LWArtworkCache.shared.data(for: artworkID, pixelSize: pixelSize),
+           let image = LWArtworkCache.decode(data) {
+            let box = LWBitmapBox(image: image, color: Self.averageColor(of: image))
+            images.setObject(box, forKey: key as NSString)
+            return box
+        }
+        if let recovered = LSSongworkElement.shared.cachedData(forArtworkKey: artworkID),
+           let image = LWArtworkCache.decode(recovered) {
+            let box = LWBitmapBox(image: image, color: Self.averageColor(of: image))
+            images.setObject(box, forKey: key as NSString)
+            return box
+        }
+        // Cover art can show the cached thumbnail while its high-resolution
+        // copy downloads, but that small image is never stored in the cover slot.
+        if pixelSize >= 400,
+           let small = LWArtworkCache.shared.data(for: artworkID),
+           let image = LWArtworkCache.decode(small) {
+            return LWBitmapBox(image: image, color: Self.averageColor(of: image))
+        }
+        return nil
     }
 
     /// Colour for a card. Neutral purple when the artwork is absent.
@@ -555,7 +551,7 @@ struct LWRemoteStateBanner: View {
         .foregroundStyle(isReachable || isIndependent ? LWPalette.secondaryText : LWPalette.warning)
         .padding(.horizontal, 7)
         .padding(.vertical, 3)
-        .background(LWPalette.card, in: Capsule())
+        .lkLiquidGlassCapsule(tint: Color.black.opacity(0.22))
         .accessibilityLabel(label)
     }
 
@@ -582,11 +578,12 @@ struct LWPrimaryButton: View {
                     .font(.system(.body, design: .rounded).weight(.semibold))
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
+            .padding(.vertical, 7)
+            .padding(.horizontal, 10)
+            .lkLiquidGlassCapsule(tint: LWPalette.accent.opacity(0.55), interactive: true)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(LWPalette.accent)
-        .foregroundStyle(.black)
+        .buttonStyle(.plain)
+        .foregroundStyle(.white)
         .disabled(isDisabled)
         .accessibilityLabel(title)
     }
