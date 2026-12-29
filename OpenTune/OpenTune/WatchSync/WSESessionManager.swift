@@ -259,12 +259,14 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
                 if let replyData = reply[WSEConstants.envelopeKey] as? Data,
                    let replyEnvelope = try? WSECodec.decode(WSEEnvelope.self, from: replyData),
                    let reason = replyEnvelope.rejectReason {
-                    resumer.resume(.failure(WSETransportError.rejected(reason)))
+                    let failure = WSETransportError.rejected(reason)
+                    Task { @MainActor in resumer.resume(.failure(failure)) }
                     return
                 }
-                resumer.resume(.success(()))
+                Task { @MainActor in resumer.resume(.success(())) }
             }, errorHandler: { error in
-                resumer.resume(.failure(WSETransportError.sendFailed(error.localizedDescription)))
+                let failure = WSETransportError.sendFailed(error.localizedDescription)
+                Task { @MainActor in resumer.resume(.failure(failure)) }
             })
             Task {
                 try? await Task.sleep(for: .seconds(timeout))
@@ -289,9 +291,10 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             let resumer = WSEOnceResumer(continuation)
             session.sendMessageData(data, replyHandler: { _ in
-                resumer.resume(.success(()))
+                Task { @MainActor in resumer.resume(.success(())) }
             }, errorHandler: { error in
-                resumer.resume(.failure(WSETransportError.sendFailed(error.localizedDescription)))
+                let failure = WSETransportError.sendFailed(error.localizedDescription)
+                Task { @MainActor in resumer.resume(.failure(failure)) }
             })
             Task {
                 try? await Task.sleep(for: .seconds(timeout))
