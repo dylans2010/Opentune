@@ -5,6 +5,11 @@ import AdKit
 import SwiftUI
 import UIKit
 
+extension Notification.Name {
+    /// DEBUG automation: opens the real pairing screen after songs are loaded.
+    static let wseOpenPairing = Notification.Name("wse.openPairing")
+}
+
 enum AppTab: String, CaseIterable, Identifiable {
     case home
     case search
@@ -80,7 +85,7 @@ struct RootView: View {
     }
     @State private var showsOnboarding = !OnLaunchBoardState.hasSeenOnboarding
     #if DEBUG
-    @State private var debugPairingOpen = ProcessInfo.processInfo.arguments.contains("-WSEOpenPairing")
+    @State private var debugPairingOpen = ProcessInfo.processInfo.arguments.contains("-WSEOpenPairing") && !ProcessInfo.processInfo.arguments.contains("-WSERealSongs")
     #endif
     @State private var connection = ConnectionStatusMonitor.shared
     @State private var videoPlayback = VideoPlayback.shared
@@ -125,6 +130,9 @@ struct RootView: View {
         }
         .onChange(of: WSEEngineCoordinator.shared.isPaired) { _, paired in
             if paired { debugPairingOpen = false }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .wseOpenPairing)) { _ in
+            debugPairingOpen = true
         }
         #endif
         .appCrashAlert { _ in activeSheet = .crashDiagnostics }

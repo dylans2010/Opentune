@@ -117,6 +117,17 @@ struct OpenTuneApp: App {
                 bigCount = Int(args[index + 1])
             }
             Task { @MainActor in
+                if args.contains("-WSERealSongs") {
+                    let result = await WatchSyncTestKit.insertRealPlaylists(into: library)
+                    LCWIntegrationCenter.shared.start(library: library)
+                    let code = WSEEngineCoordinator.shared.generatePairingCode()
+                    NSLog("WSE_TESTKIT real inserted=\(result.songs) playlists=\(result.playlists) pairingCode=\(code)")
+                    if args.contains("-WSEOpenPairing") {
+                        SiriNavigator.shared.open(tab: .home, [.settings(.deviceSync)])
+                        NotificationCenter.default.post(name: .wseOpenPairing, object: nil)
+                    }
+                    return
+                }
                 let inserted: Int
                 if let bigCount {
                     inserted = WatchSyncTestKit.insertBigFixture(into: library, songCount: bigCount)

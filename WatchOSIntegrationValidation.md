@@ -233,3 +233,19 @@ The pairing and 5,000-song / 4-playlist transfer were captured live in
   drive the simulator screens; the pairing UI, code validation and transfer are
   the normal product paths.
 - Details and limits: `WatchSyncLiveProof/README.md` and `summary.txt`.
+
+## 12. Real-song proof run (2026-12-29)
+
+The synthetic 5,000-song run above was repeated with **real songs only**
+(`WatchSyncLiveProof/WatchSync_LiveProof_RealSongs_SideBySide.mp4`):
+
+- 150 playlist entries / 148 unique real songs in 6 playlists: Drake and The
+  Weeknd from the app's `MusicCatalogSearch` (YouTube Music), Kendrick Lamar,
+  Travis Scott, Rihanna and Future from Apple's public iTunes Search API
+  (YouTube Music answered HTTP 403 for those queries). DEBUG hook
+  `-WSERealSongs` fetches them and adds them through `Library.createPlaylist`.
+- Phone showed code `386800`; watch synchronized at 40.14 s, 7.17 s after its
+  launcher call (cold watch app start); `snapshotImport` 0.0223 s for 12,078
+  compressed bytes. Both engines reported 148 songs, 6 playlists,
+  `synchronized`, no errors, no retries.
+- Full song list: `WatchSyncLiveProof/real_songs_on_watch.txt`.

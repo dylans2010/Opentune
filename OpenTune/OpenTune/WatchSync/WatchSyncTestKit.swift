@@ -128,6 +128,109 @@ enum WatchSyncTestKit {
         return stored
     }
 
+    /// Real artists whose real songs are fetched from live music catalogues for
+    /// real-data watch sync tests. No synthetic titles, artists, albums or ids.
+    static let realArtists = ["Drake", "The Weeknd", "Kendrick Lamar", "Travis Scott", "Rihanna", "Future"]
+
+    private struct ITunesSearchResponse: Decodable {
+        let results: [ITunesTrack]
+    }
+
+    private struct ITunesTrack: Decodable {
+        let trackName: String
+        let artistName: String
+        let collectionName: String?
+        let trackId: Int64
+        let trackTimeMillis: Int?
+        let artworkUrl100: String?
+        let primaryGenreName: String?
+    }
+
+    /// Real songs from Apple's public iTunes Search catalogue, used when the
+    /// app's YouTube Music catalogue search is unavailable (rate limited).
+    @MainActor
+    private static func fetchITunesSongs(artist: String, limit: Int, excluding seen: inout Set<String>) async -> [Song] {
+        guard limit > 0,
+              let encoded = artist.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+              let url = URL(string: "https://itunes.apple.com/search?term=\(encoded)&entity=song&limit=200&country=US") else { return [] }
+        do {
+            var request = URLRequest(url: url, timeoutInterval: 20)
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            let (data, _) = try await URLSession.shared.data(for: request)
+            let response = try JSONDecoder().decode(ITunesSearchResponse.self, from: data)
+            var out: [Song] = []
+            for track in response.results where track.artistName.localizedCaseInsensitiveContains(artist) {
+                let id = "itunes-\(track.trackId)"
+                guard seen.insert(id).inserted else { continue }
+                let seconds = max(0, (track.trackTimeMillis ?? 0) / 1000)
+                out.append(Song(
+                    videoId: id,
+                    title: track.trackName,
+                    artist: track.artistName,
+                    thumbnailUrl: track.artworkUrl100,
+                    durationText: String(format: "%d:%02d", seconds / 60, seconds % 60),
+                    albumName: track.collectionName,
+                    genre: track.primaryGenreName
+                ))
+                if out.count >= limit { break }
+            }
+            return out
+        } catch {
+            NSLog("WSE_TESTKIT iTunes search failed artist=\(artist) error=\(error.localizedDescription)")
+            return []
+        }
+    }
+
+    /// Fetches real songs for each artist: first from the app's own catalogue
+    /// search (`MusicCatalogSearch`), then from Apple's iTunes Search when that
+    /// is unavailable. Adds one playlist per artist to the real library.
+    @MainActor
+    @discardableResult
+    static func insertRealPlaylists(into library: Library, artists: [String] = realArtists, perArtist: Int = 25) async -> (songs: Int, playlists: Int) {
+        var totalSongs = 0
+        var playlistCount = 0
+        var catalogueAvailable = true
+        for artist in artists {
+            var songs: [Song] = []
+            var seen = Set<String>()
+            if catalogueAvailable {
+                do {
+                    var page = try await MusicCatalogSearch.shared.page("\(artist) songs", params: MusicCatalogSearch.songsParams, retry: .quick)
+                    var pageCount = 0
+                    while songs.count < perArtist, pageCount < 2 {
+                        for song in MusicCatalogSearch.songs(from: page.results) where song.artist.localizedCaseInsensitiveContains(artist) {
+                            if seen.insert(song.videoId).inserted { songs.append(song) }
+                            if songs.count >= perArtist { break }
+                        }
+                        guard songs.count < perArtist, let token = page.continuation else { break }
+                        page = try await MusicCatalogSearch.shared.more(token, retry: .quick)
+                        pageCount += 1
+                    }
+                } catch {
+                    catalogueAvailable = false
+                    NSLog("WSE_TESTKIT catalogue search unavailable at artist=\(artist) error=\(String(describing: error)); using iTunes Search")
+                }
+            }
+            let fromCatalogue = songs.count
+            if songs.count < perArtist {
+                let extra = await fetchITunesSongs(artist: artist, limit: perArtist - songs.count, excluding: &seen)
+                songs.append(contentsOf: extra)
+            }
+            guard !songs.isEmpty else { continue }
+            let picked = Array(songs.prefix(perArtist))
+            _ = library.createPlaylist(
+                artist,
+                description: "Real songs by \(artist) for watch sync validation.",
+                songs: picked
+            )
+            totalSongs += picked.count
+            playlistCount += 1
+            NSLog("WSE_TESTKIT real artist=\(artist) songs=\(picked.count) catalogue=\(fromCatalogue) itunes=\(picked.count - min(fromCatalogue, picked.count))")
+        }
+        NSLog("WSE_TESTKIT real total songs=\(totalSongs) playlists=\(playlistCount)")
+        return (totalSongs, playlistCount)
+    }
+
     /// Larger synthetic libraries for benchmark runs.
     @discardableResult
     static func insertBenchmarkLibrary(into library: Library, count: Int) -> Int {

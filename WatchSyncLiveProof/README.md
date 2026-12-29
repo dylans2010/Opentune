@@ -1,4 +1,4 @@
-# Watch Sync — Live Simulator Proof
+# Watch Sync — Live Simulator Proof (Real Songs)
 
 Date: 2026-12-29 (local, PST)
 Devices: iPhone 17 simulator `3D06984B-3541-4916-AEFD-A6DFCDFFD568` and
@@ -6,35 +6,44 @@ Apple Watch SE 3 (44mm) simulator `FD9E71C5-F2B6-44AC-9D4D-B90CC71D6203`.
 
 ## Watch the recording
 
-`WatchSync_LiveProof_SideBySide.mp4` (20 s, 1281x1000, no audio)
+`WatchSync_LiveProof_RealSongs_SideBySide.mp4` (18 s, 1281x1000, no audio)
 
-- **Left: iPhone 17 Simulator.** Listenify launches, opens Listenify Connect >
-  Apple Watch > **Pair with a code**, and shows pairing code **016153** with its
-  two-minute countdown. The last 5 s hold a real screenshot of the same session:
-  **Apple Watch SE 3 (44mm) · Up to Date · Paired · Imported 5000 songs · 4
+- **Left: iPhone 17 Simulator.** Listenify Connect > Apple Watch > **Pair with
+  a code** shows code **386800**. After the watch connects, the phone shows
+  **Apple Watch SE 3 (44mm) · Up to Date · Paired · Imported 148 songs · 6
   playlists · Pending changes 0**.
-- **Right: Apple Watch SE 3 Simulator.** Listenify launches, opens the real
-  **Enter Pairing Code** screen, verifies the code with the iPhone, shows
-  **Syncing Your Apple Watch**, then lands on the library with **Quick Picks**
-  filled from the synced songs.
+- **Right: Apple Watch SE 3 Simulator.** Listenify launches, opens **Enter
+  Pairing Code**, verifies the code, and lands on the library with **Quick
+  Picks** showing real songs (Where Ya At (feat. Drake) · Future, Stick Talk ·
+  Future, Commas · Future, March Madness · Future).
 
-The watch was launched 12.17 s into the recording and the watch state reached
-`synchronized` 2.49 s later. The actual snapshot transfer plus import took under
-one second (`snapshotImport` 0.1018 s for 101,977 compressed bytes).
+The watch was launched 32.97 s into the phone recording. It reached
+`synchronized` at 40.14 s (7.17 s after launch, includes the cold watch app
+start). Snapshot import took 0.0223 s for 12,078 compressed bytes.
 
-## What the Watch received
+## Real song data (no synthetic songs)
 
-From `Application Support/OpenTune/WatchSyncEngine/watch/` on the watch simulator:
+- **150 playlist entries, 148 unique real songs, 6 playlists** — real titles,
+  artists, albums and durations, read from live catalogues during the run:
+  - **Drake** (25) and **The Weeknd** (25): the app's own catalogue search
+    (`MusicCatalogSearch` / YouTube Music).
+  - **Kendrick Lamar**, **Travis Scott**, **Rihanna**, **Future** (25 each):
+    Apple's public iTunes Search API, because YouTube Music answered HTTP 403
+    for those queries during the run.
+- Overlapping playlists: two songs appear in two artist playlists (King's Dead
+  and Like That), which is why 150 entries give 148 unique songs.
+- Full song list with album and id for each playlist: `real_songs_on_watch.txt`.
 
-- 5,000 songs (unique, source order preserved), 20 favourites, 9 recent plays.
-- 4 playlists: **Watch Sync Integration Test** = 5,000 songs, **Watch Sync Overlap
-  Test 1/2/3** = 1,270 songs each.
+## Watch result (from the watch simulator's own files)
+
 - `syncStatus.state = synchronized`, `lastError = nil`, `pairingError = nil`,
   `retryCount = 0`.
-- Watch event log: `codeSubmitted -> approved -> hello -> settings -> stateReport
+- Playlists on watch: Drake 25, The Weeknd 25, Kendrick Lamar 25, Travis Scott
+  25, Rihanna 25, Future 25. No dangling song references.
+- Watch events: `codeSubmitted -> approved -> hello -> settings -> stateReport
   -> manifest -> inlineImported -> ackComplete -> stateReport` all in
-  2026-12-29T02:39:33Z–02:39:34Z.
-- iPhone engine: `importedSongCount = 5000`, `importedPlaylistCount = 4`,
+  2026-12-29T03:20:49Z–03:20:50Z.
+- iPhone engine: `importedSongCount = 148`, `importedPlaylistCount = 6`,
   `syncState = synchronized`.
 
 Full text: `summary.txt`.
@@ -43,25 +52,24 @@ Full text: `summary.txt`.
 
 | File | What it shows |
 | --- | --- |
-| `WatchSync_LiveProof_SideBySide.mp4` | Side-by-side recording of the live run |
+| `WatchSync_LiveProof_RealSongs_SideBySide.mp4` | Side-by-side recording of the live run |
+| `step1_phone_pairing_code.png` | Phone Listenify Connect showing code 386800 |
 | `step1_watch_enter_pairing_code.png` | Watch on the real code-entry screen |
-| `step2_watch_syncing.png` | Watch syncing overlay (cross-fade frame) |
-| `step3_watch_synced_library.png` | Watch library after sync |
-| `step3_phone_paired_up_to_date.png` | Phone Listenify Connect after sync |
+| `step2_phone_paired_148_songs.png` | Phone after sync: 148 songs · 6 playlists |
+| `step2_watch_synced_quick_picks.png` | Watch library with real songs after sync |
 | `step3_both_synced_side_by_side.png` | Both final states side by side |
-| `summary.txt` | Timeline, event logs, counts from the run |
+| `real_songs_on_watch.txt` | Every real song on the watch, by playlist |
+| `summary.txt` | Timeline, event logs, counts, playlist contents |
 
 ## How the recording was made (limits)
 
 - The iPhone track is a continuous `simctl io recordVideo` capture. The watch
   simulator's own video recorder froze on the lock screen, so the watch track is
-  made from real watch simulator screenshots captured live about 1–4 times per
-  second during the same run, played back at their capture times.
-- The six-digit code was typed into the watch automatically by the DEBUG launch
-  hook `-WSEPairingCode` (the same code-entry screen, Connect button and iPhone
-  verification run). The phone pairing screen was opened by the DEBUG hook
-  `-WSEOpenPairing` and generated code `016153` through the normal
-  `generatePairingCode()` path.
+  made from real watch simulator screenshots captured live during the same run,
+  played back at their capture times.
+- The six-digit code is filled on the watch by the DEBUG launch hook
+  `-WSEPairingCode`; the phone pairing screen is opened by the DEBUG hook
+  `-WSEOpenPairing` and generates the code through the normal pairing path.
 - Simulator transport uses the DEBUG-only local TCP link (`WSESimulatorLink`),
   because WatchConnectivity reports `paired = NO` between simulators.
 - Simulator results are not proof for a physical Apple Watch; a real-device run
