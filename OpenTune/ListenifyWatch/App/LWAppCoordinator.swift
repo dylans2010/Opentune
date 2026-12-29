@@ -59,6 +59,7 @@ final class LWAppCoordinator: ObservableObject {
     /// Haptic transition tracking: pairing, sync completion, downloads.
     private var wasPaired = false
     private var wasSyncing = false
+    private var lastWidgetSignature = ""
     private var knownAudioDownloadIDs = Set<String>()
     private var didSeedAudioHaptics = false
     private var songworkTask: Task<Void, Never>?
@@ -102,17 +103,13 @@ final class LWAppCoordinator: ObservableObject {
         engine.onAudioChanged = { [weak self] in self?.refreshLibraryOfflineFlags() }
         engine.onPlaybackUnavailable = { [weak self] unavailable in self?.playback.markCompanionUnavailable(unavailable) }
 
-        // Artwork arrivals refresh every screen that draws artwork colours.
-        artwork.objectWillChange
-            .sink { [weak self] _ in self?.objectWillChange.send() }
-            .store(in: &cancellables)
+        // Playback updates (including the local playhead tick) must not
+        // invalidate the whole app. Only the widget snapshot follows them, and
+        // only when the song or play state really changes.
         playback.objectWillChange
             .sink { [weak self] _ in
                 guard let self else { return }
-                Task { @MainActor in
-                    LWWidgetBridge.update(app: self)
-                    self.objectWillChange.send()
-                }
+                Task { @MainActor in self.updateWidgetIfNeeded() }
             }
             .store(in: &cancellables)
         wireSession()
@@ -643,6 +640,9 @@ final class LWAppCoordinator: ObservableObject {
     // MARK: Library bridge
 
     private func applyLibrary(_ snapshot: WSESongLibrarySnapshot?) {
+        // Local playback needs the track/audio lookup tables in every mode,
+        // including a watch that has no paired iPhone.
+        refreshLocalPlaybackIndex()
         guard let snapshot else {
             // No paired snapshot: keep the local watch library untouched.
             objectWillChange.send()
@@ -678,7 +678,18 @@ final class LWAppCoordinator: ObservableObject {
                 lastPlayedAt: song.lastPlayedAt
             )
         }
-        let playlists: [LCWPlaylistSummary] = snapshot.playlists.map { playlist in
+        // Same order as the iPhone Library: pinned first, then most recently
+        // updated.
+        let orderedPlaylists = snapshot.playlists.sorted { lhs, rhs in
+            let leftPinned = lhs.isPinned == true
+            let rightPinned = rhs.isPinned == true
+            if leftPinned != rightPinned { return leftPinned && !rightPinned }
+            let leftUpdated = lhs.updatedAt ?? .distantPast
+            let rightUpdated = rhs.updatedAt ?? .distantPast
+            if leftUpdated != rightUpdated { return leftUpdated > rightUpdated }
+            return lhs.id < rhs.id
+        }
+        let playlists: [LCWPlaylistSummary] = orderedPlaylists.map { playlist in
             LCWPlaylistSummary(
                 id: playlist.id,
                 name: playlist.name,
@@ -777,6 +788,7 @@ final class LWAppCoordinator: ObservableObject {
     }
 
     private func refreshLibraryOfflineFlags() {
+        refreshLocalPlaybackIndex()
         if let snapshot = engine.librarySnapshot {
             applyLibrary(snapshot)
         }
@@ -853,7 +865,7 @@ final class LWAppCoordinator: ObservableObject {
         )
         let next = resolvedAppState()
         if appState != next { appState = next }
-        LWWidgetBridge.update(app: self)
+        updateWidgetIfNeeded()
         objectWillChange.send()
     }
 
@@ -889,6 +901,22 @@ final class LWAppCoordinator: ObservableObject {
 
     private func refreshHealthIfNeeded() {
         objectWillChange.send()
+    }
+
+    /// Writes the widget snapshot only when its visible content changed, so
+    /// the local playhead does not rewrite it twice a second.
+    private func updateWidgetIfNeeded() {
+        let track = playback.snapshot?.track
+        let signature = [
+            track?.id ?? "-",
+            track?.artworkID ?? "-",
+            playback.isPlaying ? "1" : "0",
+            "\(library.tracks.count)",
+            "\(library.playlists.count)",
+        ].joined(separator: "|")
+        guard signature != lastWidgetSignature else { return }
+        lastWidgetSignature = signature
+        LWWidgetBridge.update(app: self)
     }
 
     // MARK: Persistence of legacy display info

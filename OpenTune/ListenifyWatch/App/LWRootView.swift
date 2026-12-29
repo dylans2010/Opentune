@@ -4,15 +4,6 @@ import SwiftUI
 /// main app. Every branch is driven by the persisted WatchSyncEngine state.
 struct LWRootView: View {
     @EnvironmentObject private var app: LWAppCoordinator
-    @ObservedObject private var artworkCache = LWArtworkCache.shared
-
-    private var rootTint: Color {
-        let _ = artworkCache.updateToken
-        if let id = app.playback.snapshot?.track?.artworkID, !id.isEmpty {
-            return LWArtworkStore.shared.color(for: id)
-        }
-        return LWArtworkStore.shared.color(for: app.library.tracks.first?.track.artworkID)
-    }
 
     var body: some View {
         Group {
@@ -29,8 +20,28 @@ struct LWRootView: View {
                 LWSetupRecoveryView()
             }
         }
-        .lkSolarium(tint: rootTint)
+        .lkSolarium(tint: LKSolarium.defaultTint)
+        .overlay(alignment: .bottom) {
+            if let notice = app.playbackNotice, !notice.isEmpty {
+                Text(notice)
+                    .font(.system(.caption2, design: .rounded).weight(.medium))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.black.opacity(0.72), in: Capsule())
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 4)
+                    .transition(.opacity)
+                    .task(id: notice) {
+                        try? await Task.sleep(for: .seconds(4))
+                        guard !Task.isCancelled else { return }
+                        if app.playbackNotice == notice { app.playbackNotice = nil }
+                    }
+            }
+        }
         .animation(.easeInOut(duration: 0.2), value: app.appState)
+        .animation(.easeInOut(duration: 0.2), value: app.playbackNotice)
     }
 }
 

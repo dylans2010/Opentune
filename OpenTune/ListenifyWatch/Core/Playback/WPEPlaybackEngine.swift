@@ -47,6 +47,9 @@ final class WPEPlaybackEngine: ObservableObject {
     private var routeObserver: NSObjectProtocol?
     private var configuredSession = false
     private var pendingResumeAfterInterruption = false
+    private var cachedArtworkID: String?
+    private var cachedArtwork: MPMediaItemArtwork?
+    private var remoteCommandsInstalled = false
 
     init() {
         installObservers()
@@ -62,15 +65,20 @@ final class WPEPlaybackEngine: ObservableObject {
     /// Replaces the queue and starts playback at `startIndex` (an index into
     /// `items`, not the play order). Items whose files no longer exist are
     /// skipped by the caller before reaching here.
-    func play(items: [WPEQueueItem], startIndex: Int) {
-        guard !items.isEmpty else { return }
+    @discardableResult
+    func play(items: [WPEQueueItem], startIndex: Int) -> Bool {
+        guard !items.isEmpty else { return false }
         tearDownItem()
         queue = items
         let clampedStart = min(max(startIndex, 0), items.count - 1)
         order = Self.makeOrder(count: items.count, start: clampedStart, shuffled: shuffleEnabled)
         cursor = 0
         isActive = true
-        loadCurrentItem()
+        guard loadCurrentItem() else {
+            stop()
+            return false
+        }
+        return true
     }
 
     /// Appends items not already in the queue (by songID) and keeps playing.
@@ -193,10 +201,11 @@ final class WPEPlaybackEngine: ObservableObject {
         return [first] + indices
     }
 
-    private func loadCurrentItem() {
+    @discardableResult
+    private func loadCurrentItem() -> Bool {
         guard let index = currentQueueIndex, queue.indices.contains(index) else {
             finishQueue()
-            return
+            return false
         }
         let item = queue[index]
         currentItem = item
@@ -220,16 +229,23 @@ final class WPEPlaybackEngine: ObservableObject {
             isPlaying = true
         } catch {
             isPlaying = false
+            currentItem = nil
+            return false
         }
         publishNowPlaying()
         onTrackBecameCurrent?(item)
+        return true
     }
 
     /// Reads the duration from the MP4 `mvhd` header. AVPlayer can report a
     /// doubled duration for some downloaded AAC files, so this is preferred.
+    /// Only the first 64 KB is read; loading a whole song into memory on the
+    /// main actor stalled playback on watchOS.
     private static func audioFileDuration(url: URL) -> Double {
-        guard let data = try? Data(contentsOf: url),
-              let marker = data.range(of: Data([0x6d, 0x76, 0x68, 0x64])) else { return 0 }
+        guard let handle = try? FileHandle(forReadingFrom: url),
+              let data = try? handle.read(upToCount: 65_536) else { return 0 }
+        try? handle.close()
+        guard let marker = data.range(of: Data([0x6d, 0x76, 0x68, 0x64])) else { return 0 }
         let tail = [UInt8](data[marker.lowerBound...].prefix(48))
         guard tail.count >= 36 else { return 0 }
         let version = tail[4]
@@ -331,7 +347,7 @@ final class WPEPlaybackEngine: ObservableObject {
     // MARK: System observers
 
     private func installObservers() {
-        let interval = CMTime(seconds: 0.5, preferredTimescale: 600)
+        let interval = CMTime(seconds: 1, preferredTimescale: 600)
         timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
             Task { @MainActor in
                 guard let self, self.isActive else { return }
@@ -411,6 +427,8 @@ final class WPEPlaybackEngine: ObservableObject {
         let center = MPNowPlayingInfoCenter.default()
         guard isActive, let item = currentItem else {
             center.nowPlayingInfo = nil
+            cachedArtworkID = nil
+            cachedArtwork = nil
             installRemoteCommands(active: false)
             return
         }
@@ -427,13 +445,21 @@ final class WPEPlaybackEngine: ObservableObject {
             info[MPNowPlayingInfoPropertyPlaybackQueueIndex] = cursor
             info[MPNowPlayingInfoPropertyPlaybackQueueCount] = queue.count
         }
-        if let artworkID = item.track.artworkID,
-           let bitmap = LWArtworkStore.shared.bitmap(for: artworkID) {
-            // MediaPlayer invokes this handler on its own access queue. Build
-            // it in a nonisolated helper so the closure does not inherit main
-            // actor isolation (which traps under Swift concurrency checks).
-            let image = UIImage(cgImage: bitmap.image)
-            info[MPMediaItemPropertyArtwork] = Self.makeNowPlayingArtwork(image: image)
+        if let artworkID = item.track.artworkID {
+            if cachedArtworkID != artworkID {
+                cachedArtworkID = artworkID
+                if let bitmap = LWArtworkStore.shared.bitmap(for: artworkID) {
+                    // MediaPlayer invokes this handler on its own access queue.
+                    // Build it in a nonisolated helper so the closure does not
+                    // inherit main actor isolation.
+                    cachedArtwork = Self.makeNowPlayingArtwork(image: UIImage(cgImage: bitmap.image))
+                } else {
+                    cachedArtwork = nil
+                }
+            }
+            if let cachedArtwork {
+                info[MPMediaItemPropertyArtwork] = cachedArtwork
+            }
         }
         center.nowPlayingInfo = info
         installRemoteCommands(active: true)
@@ -454,7 +480,14 @@ final class WPEPlaybackEngine: ObservableObject {
         commands.previousTrackCommand.isEnabled = active && order.count > 1
         commands.changePlaybackPositionCommand.isEnabled = active
 
-        guard active else { return }
+        guard active else {
+            remoteCommandsInstalled = false
+            return
+        }
+        // Only attach handlers when playback becomes active; the old code
+        // removed and re-added six handlers twice a second.
+        guard !remoteCommandsInstalled else { return }
+        remoteCommandsInstalled = true
         commands.playCommand.removeTarget(nil)
         commands.pauseCommand.removeTarget(nil)
         commands.togglePlayPauseCommand.removeTarget(nil)

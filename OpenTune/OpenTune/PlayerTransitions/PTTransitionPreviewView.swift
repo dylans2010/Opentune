@@ -3,6 +3,9 @@ import SwiftUI
 
 /// A miniature Listenify player that runs the real transition renderer with
 /// the selected style. Dragging vertically scrubs the transition.
+///
+/// The mini-player frame is a fixed function of the preview size. Measuring it
+/// back into state created a layout feedback loop that froze the app.
 struct PTTransitionPreviewView: View {
     @ObservedObject var engine: PTPreviewEngine
     let artworkURL: String?
@@ -15,12 +18,7 @@ struct PTTransitionPreviewView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-    @State private var miniFrame: CGRect = .zero
-    @State private var miniArtworkFrame: CGRect = .zero
     @State private var dragBaseProgress: CGFloat?
-    @State private var isDragging = false
-
-    private let space = "pt.preview.space"
 
     private var activeStyle: PTTransitionStyle {
         switch engine.activePhase {
@@ -34,16 +32,18 @@ struct PTTransitionPreviewView: View {
     var body: some View {
         GeometryReader { proxy in
             let container = proxy.size
-            let fallbackMini = CGRect(
+            let mini = CGRect(
                 x: 12,
                 y: max(container.height - 62, 8),
                 width: max(container.width - 24, 1),
                 height: 52
             )
-            let mini = miniFrame.width > 1 && miniFrame.height > 1 ? miniFrame : fallbackMini
-            let artwork = miniArtworkFrame.width > 1
-                ? miniArtworkFrame
-                : CGRect(x: mini.minX + 10, y: mini.midY - 17, width: 34, height: 34)
+            let artwork = CGRect(
+                x: mini.minX + 10,
+                y: mini.midY - 17,
+                width: 34,
+                height: 34
+            )
 
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 0, style: .continuous)
@@ -66,24 +66,16 @@ struct PTTransitionPreviewView: View {
                     expanded: PTPreviewExpandedPlayer(
                         artworkURL: artworkURL,
                         title: songTitle,
-                        artist: songArtist,
-                        space: space
+                        artist: songArtist
                     ),
                     compact: PTPreviewMiniPlayer(
                         artworkURL: artworkURL,
                         title: songTitle,
-                        artist: songArtist,
-                        space: space,
-                        onMiniFrame: { frame in
-                            if !isDragging, frame.width > 1 { miniFrame = frame }
-                        },
-                        onArtworkFrame: { frame in
-                            if frame.width > 1 { miniArtworkFrame = frame }
-                        }
+                        artist: songArtist
                     )
                 )
             }
-            .coordinateSpace(.named(space))
+            .frame(width: container.width, height: container.height, alignment: .topLeading)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 6, coordinateSpace: .local)
@@ -91,13 +83,11 @@ struct PTTransitionPreviewView: View {
                         if dragBaseProgress == nil {
                             dragBaseProgress = engine.progress
                         }
-                        isDragging = true
                         let base = dragBaseProgress ?? engine.progress
                         let travel = max(container.height * 0.52, 1)
                         engine.scrub(to: base + value.translation.height / travel)
                     }
                     .onEnded { value in
-                        isDragging = false
                         dragBaseProgress = nil
                         let travel = max(container.height * 0.52, 1)
                         let predicted = value.predictedEndTranslation.height / travel
@@ -155,9 +145,6 @@ private struct PTPreviewMiniPlayer: View {
     let artworkURL: String?
     let title: String
     let artist: String
-    let space: String
-    let onMiniFrame: (CGRect) -> Void
-    let onArtworkFrame: (CGRect) -> Void
 
     var body: some View {
         HStack(spacing: 8) {
@@ -165,9 +152,6 @@ private struct PTPreviewMiniPlayer: View {
                 .frame(width: 34, height: 34)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .opacity(0)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: { frame in
-                    onArtworkFrame(frame)
-                }
                 .padding(.leading, 4)
 
             VStack(alignment: .leading, spacing: 1) {
@@ -192,9 +176,6 @@ private struct PTPreviewMiniPlayer: View {
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipShape(Capsule(style: .continuous))
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: { frame in
-            onMiniFrame(frame)
-        }
     }
 }
 
@@ -202,7 +183,6 @@ private struct PTPreviewExpandedPlayer: View {
     let artworkURL: String?
     let title: String
     let artist: String
-    let space: String
 
     var body: some View {
         ZStack {

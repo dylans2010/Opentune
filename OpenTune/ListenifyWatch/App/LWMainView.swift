@@ -9,7 +9,6 @@ enum LWPage: String, Hashable, CaseIterable, Identifiable {
     case radio
     case downloads
     case devices
-    case settings
 
     var id: String { rawValue }
 
@@ -22,7 +21,6 @@ enum LWPage: String, Hashable, CaseIterable, Identifiable {
         case .radio: return "Radio"
         case .downloads: return "Downloads"
         case .devices: return "Devices"
-        case .settings: return "Settings"
         }
     }
 
@@ -35,7 +33,6 @@ enum LWPage: String, Hashable, CaseIterable, Identifiable {
         case .radio: return "dot.radiowaves.left.and.right"
         case .downloads: return "arrow.down.circle"
         case .devices: return "iphone"
-        case .settings: return "gear"
         }
     }
 }
@@ -183,7 +180,6 @@ struct LWPageView: View {
         case .radio: LWRadioView()
         case .downloads: LWDownloadsView()
         case .devices: LWDevicesView()
-        case .settings: LWSettingsView()
         }
     }
 }

@@ -34,19 +34,17 @@ struct HapticsSettingsSection: View {
 
     private var masterSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
+            Toggle(isOn: $haptics.isEnabled) {
                 Text("Music Haptics")
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(AppTheme.primaryText)
-                Spacer(minLength: 8)
-                Toggle("Music Haptics", isOn: $haptics.isEnabled)
-                    .labelsHidden()
-                    .disabled(!haptics.isSupported)
-                    .accessibilityIdentifier("music-haptics-toggle")
             }
+            .tint(AppTheme.accent)
+            .disabled(!haptics.isSupported)
             .padding(.horizontal, 18)
             .padding(.vertical, 14)
             .background(cardShape.fill(AppTheme.secondaryBackground))
+            .accessibilityIdentifier("music-haptics-toggle")
 
             Text("When available, Music Haptics provides haptic feedback for supported songs.")
                 .font(.subheadline)

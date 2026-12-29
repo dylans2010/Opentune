@@ -25,6 +25,10 @@ final class LWArtworkCache: ObservableObject {
     private var memoryOrder: [String] = []
     private var memoryBytes: Int64 = 0
     private var inFlight: Set<String> = []
+    /// Arrivals are coalesced so a burst of artwork does not redraw every view
+    /// for each image.
+    private var tokenTask: Task<Void, Never>?
+    private var indexSaveTask: Task<Void, Never>?
 
     private let memoryLimitBytes: Int64 = 4_000_000
     private var diskLimitBytes: Int64 = 80_000_000
@@ -120,8 +124,27 @@ final class LWArtworkCache: ObservableObject {
         )
         storeInMemory(transfer.data, for: key)
         evictDiskIfNeeded()
-        saveIndex()
-        updateToken = UUID()
+        scheduleIndexSave()
+        scheduleTokenUpdate()
+    }
+
+    private func scheduleIndexSave() {
+        indexSaveTask?.cancel()
+        indexSaveTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled, let self else { return }
+            self.saveIndex()
+        }
+    }
+
+    private func scheduleTokenUpdate() {
+        guard tokenTask == nil else { return }
+        tokenTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(90))
+            guard let self else { return }
+            self.tokenTask = nil
+            self.updateToken = UUID()
+        }
     }
 
     func store(data: Data, for artworkID: String) {
@@ -133,6 +156,10 @@ final class LWArtworkCache: ObservableObject {
     }
 
     func purge() {
+        tokenTask?.cancel()
+        tokenTask = nil
+        indexSaveTask?.cancel()
+        indexSaveTask = nil
         memory.removeAll()
         memoryOrder.removeAll()
         memoryBytes = 0

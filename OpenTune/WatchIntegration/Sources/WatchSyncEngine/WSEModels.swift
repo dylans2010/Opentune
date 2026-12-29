@@ -333,6 +333,12 @@ public struct WSEPlaylistRecord: Codable, Sendable, Hashable, Identifiable {
     public var folderID: String?
     public var createdAt: Date?
     public var updatedAt: Date?
+    /// Optional so snapshots from older builds still decode.
+    public var isPinned: Bool?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, descriptionText, songIDs, artworkPath, folderID, createdAt, updatedAt, isPinned
+    }
 
     public init(
         id: String,
@@ -342,7 +348,8 @@ public struct WSEPlaylistRecord: Codable, Sendable, Hashable, Identifiable {
         artworkPath: String? = nil,
         folderID: String? = nil,
         createdAt: Date? = nil,
-        updatedAt: Date? = nil
+        updatedAt: Date? = nil,
+        isPinned: Bool? = nil
     ) {
         self.id = id
         self.name = name
@@ -352,6 +359,20 @@ public struct WSEPlaylistRecord: Codable, Sendable, Hashable, Identifiable {
         self.folderID = folderID
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+        self.isPinned = isPinned
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        descriptionText = try c.decodeIfPresent(String.self, forKey: .descriptionText)
+        songIDs = try c.decodeIfPresent([String].self, forKey: .songIDs) ?? []
+        artworkPath = try c.decodeIfPresent(String.self, forKey: .artworkPath)
+        folderID = try c.decodeIfPresent(String.self, forKey: .folderID)
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt)
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt)
+        isPinned = try c.decodeIfPresent(Bool.self, forKey: .isPinned)
     }
 }
 

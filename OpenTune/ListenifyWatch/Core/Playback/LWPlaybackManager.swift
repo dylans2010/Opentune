@@ -50,6 +50,9 @@ final class LWPlaybackManager: ObservableObject {
     /// Favorite taps made during local playback, kept until the synced library
     /// catches up so the 2 Hz mirror doesn't flicker the heart back.
     private var likeOverrides: [String: Bool] = [:]
+    /// Last mirrored local state, so the 2 Hz playhead tick only moves
+    /// `position` instead of rebuilding snapshot and queue every time.
+    private var lastLocalSignature = ""
 
     init() {
         // Now Playing is always live state. Clear any snapshot left by an
@@ -59,8 +62,11 @@ final class LWPlaybackManager: ObservableObject {
             self?.onLocalTrackStarted?(item.songID)
         }
         engine.objectWillChange
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.mirrorLocalState() }
+            .sink { [weak self] _ in
+                // The publisher fires before the properties change; mirror on
+                // the next main-queue pass so the new values are read.
+                Task { @MainActor in self?.mirrorLocalState() }
+            }
             .store(in: &cancellables)
     }
 
@@ -214,7 +220,7 @@ final class LWPlaybackManager: ObservableObject {
             items.append(resolved)
         }
         guard startIndex >= 0, !items.isEmpty else { return false }
-        engine.play(items: items, startIndex: startIndex)
+        guard engine.play(items: items, startIndex: startIndex) else { return false }
         mirrorLocalState()
         return true
     }
@@ -224,6 +230,7 @@ final class LWPlaybackManager: ObservableObject {
     private func mirrorLocalState() {
         guard let item = engine.currentItem else {
             isIndependent = false
+            lastLocalSignature = ""
             // The local queue finished: do not leave its last track cached on
             // screen. A live snapshot from the iPhone is kept untouched.
             if snapshot?.playbackMode == .independent {
@@ -233,6 +240,21 @@ final class LWPlaybackManager: ObservableObject {
             }
             return
         }
+        let signature = [
+            item.songID,
+            engine.isPlaying ? "1" : "0",
+            engine.isActive ? "1" : "0",
+            engine.shuffleEnabled ? "1" : "0",
+            engine.repeatMode.rawValue,
+            "\(engine.order.count)",
+            "\(engine.currentOrderCursor)",
+        ].joined(separator: "|")
+        if signature == lastLocalSignature {
+            // Only the playhead moved.
+            if position != engine.position { position = engine.position }
+            return
+        }
+        lastLocalSignature = signature
         isIndependent = engine.isActive
         if let resolver = localIsFavorite {
             let synced = resolver(item.songID)

@@ -45,7 +45,14 @@ enum WSELibraryBridge {
             )
         }
 
-        let playlists = library.playlists.map { playlist in
+        // Same order as the iPhone Library: pinned first, then most recently
+        // updated. The Watch keeps this order instead of sorting by id.
+        let orderedPlaylists = library.playlists.sorted { lhs, rhs in
+            if lhs.isPinned != rhs.isPinned { return lhs.isPinned && !rhs.isPinned }
+            if lhs.updatedAt != rhs.updatedAt { return lhs.updatedAt > rhs.updatedAt }
+            return lhs.id < rhs.id
+        }
+        let playlists = orderedPlaylists.map { playlist in
             WSEPlaylistRecord(
                 id: playlist.id,
                 name: playlist.name,
@@ -54,7 +61,8 @@ enum WSELibraryBridge {
                 artworkPath: playlist.customArtworkPath,
                 folderID: playlist.folderId,
                 createdAt: playlist.createdAt,
-                updatedAt: playlist.updatedAt
+                updatedAt: playlist.updatedAt,
+                isPinned: playlist.isPinned
             )
         }
 

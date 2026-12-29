@@ -7,7 +7,7 @@ import SwiftUI
 
 /// First run on Apple Watch. Listenify is a music app on its own: the wearer
 /// can start listening at once, or choose to connect an iPhone now. Pairing is
-/// optional and can also be started later from Settings.
+/// optional.
 @MainActor
 struct LWOnboardingView: View {
     @EnvironmentObject private var app: LWAppCoordinator
@@ -54,7 +54,7 @@ struct LWOnboardingView: View {
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("watch.onboarding.sync")
 
-                        Text("Syncing is optional. You can connect an iPhone later in Settings.")
+                        Text("Syncing is optional.")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)

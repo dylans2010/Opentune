@@ -128,7 +128,7 @@ final class LWLibraryStore: ObservableObject {
     private let storage = LWStorage()
     private var libraryURL: URL { storage.root.appendingPathComponent("library.json") }
 
-    private struct PersistedLibrary: Codable {
+    private struct PersistedLibrary: Codable, Sendable {
         var tracks: [LCWLibraryTrack]
         var playlists: [LCWPlaylistSummary]
         var updatedAt: Date?
@@ -139,6 +139,10 @@ final class LWLibraryStore: ObservableObject {
         var localPlayCounts: [String: Int]
         var playlistSongOrder: [String: [String]]?
     }
+
+    /// Serial background writer so encoding the library never blocks a tap or
+    /// animation on the main thread.
+    private static let ioQueue = DispatchQueue(label: "com.opentune.ios.watch.library.io", qos: .utility)
 
     private var localPlayedAt: [String: Date] = [:]
     private var localPlayCounts: [String: Int] = [:]
@@ -485,12 +489,16 @@ final class LWLibraryStore: ObservableObject {
             localPlayCounts: localPlayCounts,
             playlistSongOrder: playlistSongOrder
         )
-        do {
-            try FileManager.default.createDirectory(at: storage.root, withIntermediateDirectories: true)
-            let data = try LCWCodec.encode(snapshot)
-            try data.write(to: libraryURL, options: .atomic)
-        } catch {
-            // Persistence failure must not stop playback or the UI.
+        let directory = storage.root
+        let url = libraryURL
+        Self.ioQueue.async {
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                let data = try LCWCodec.encode(snapshot)
+                try data.write(to: url, options: .atomic)
+            } catch {
+                // Persistence failure must not stop playback or the UI.
+            }
         }
     }
 }

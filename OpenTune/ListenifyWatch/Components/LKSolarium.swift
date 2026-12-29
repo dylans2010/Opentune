@@ -21,6 +21,7 @@ struct LKSolariumBackdrop: View {
     var intensity: Double = 1.0
 
     var body: some View {
+        // Soft gradients only: blurred circles were very costly on watchOS.
         ZStack {
             LKSolarium.deepGlass
             LinearGradient(
@@ -32,26 +33,23 @@ struct LKSolariumBackdrop: View {
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
-            Circle()
-                .fill(tint.opacity(0.58 * intensity))
-                .frame(width: 300, height: 300)
-                .blur(radius: 74)
-                .offset(x: -96, y: -128)
-            Circle()
-                .fill(LKSolarium.coolAccent.opacity(0.30 * intensity))
-                .frame(width: 250, height: 250)
-                .blur(radius: 68)
-                .offset(x: 112, y: -24)
-            Circle()
-                .fill(LKSolarium.warmAccent.opacity(0.26 * intensity))
-                .frame(width: 280, height: 280)
-                .blur(radius: 78)
-                .offset(x: -44, y: 152)
             RadialGradient(
-                colors: [Color.white.opacity(0.10), .clear],
-                center: .topLeading,
+                colors: [tint.opacity(0.42 * intensity), .clear],
+                center: UnitPoint(x: 0.15, y: 0.15),
                 startRadius: 2,
-                endRadius: 250
+                endRadius: 220
+            )
+            RadialGradient(
+                colors: [LKSolarium.coolAccent.opacity(0.22 * intensity), .clear],
+                center: UnitPoint(x: 0.9, y: 0.35),
+                startRadius: 2,
+                endRadius: 170
+            )
+            RadialGradient(
+                colors: [LKSolarium.warmAccent.opacity(0.18 * intensity), .clear],
+                center: UnitPoint(x: 0.35, y: 0.95),
+                startRadius: 2,
+                endRadius: 190
             )
             LinearGradient(
                 colors: [.clear, .black.opacity(0.34)],
@@ -60,7 +58,6 @@ struct LKSolariumBackdrop: View {
             )
         }
         .ignoresSafeArea()
-        .compositingGroup()
     }
 }
 

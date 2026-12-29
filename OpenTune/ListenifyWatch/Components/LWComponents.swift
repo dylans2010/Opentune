@@ -117,70 +117,17 @@ struct LWScreenTitle: View {
     }
 }
 
-private struct LWScrollFrameKey: PreferenceKey {
-    static var defaultValue: CGRect { .zero }
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
-        value = nextValue()
-    }
-}
-
-/// Scroll container with a contrast-aware scroll indicator. The system
-/// indicator is hidden because it can vanish on bright artwork.
+/// Lightweight scroll container. The old custom indicator measured content on
+/// every scroll frame and made scrolling heavy on watchOS; the system indicator
+/// is free.
 struct LWAdaptiveScrollView<Content: View>: View {
     var tint: Color = LWPalette.neutralArtwork
     var indicatorAlpha: Double = 0.65
     @ViewBuilder var content: () -> Content
 
-    @State private var frame: CGRect = .zero
-
     var body: some View {
-        GeometryReader { proxy in
-            ScrollView {
-                content()
-                    .background(
-                        GeometryReader { inner in
-                            Color.clear.preference(
-                                key: LWScrollFrameKey.self,
-                                value: inner.frame(in: .named("LWAdaptiveScroll"))
-                            )
-                        }
-                    )
-            }
-            .coordinateSpace(name: "LWAdaptiveScroll")
-            .scrollIndicators(.hidden)
-            .onPreferenceChange(LWScrollFrameKey.self) { newFrame in
-                frame = newFrame
-            }
-            .overlay(alignment: .trailing) {
-                scrollIndicator(viewportHeight: proxy.size.height)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func scrollIndicator(viewportHeight: CGFloat) -> some View {
-        let contentHeight = frame.height
-        if contentHeight > viewportHeight + 12, viewportHeight > 0 {
-            let dark = LWContrast.prefersDarkText(onTint: tint, alpha: indicatorAlpha)
-            let fg = dark ? Color(red: 0.04, green: 0.04, blue: 0.05) : Color.white
-            let trackHeight = max(44, viewportHeight - 34)
-            let thumbHeight = max(22, min(trackHeight, trackHeight * viewportHeight / max(contentHeight, 1)))
-            let scrollable = max(1, contentHeight - viewportHeight)
-            let progress = min(1, max(0, -frame.minY / scrollable))
-            ZStack(alignment: .top) {
-                Capsule()
-                    .fill(fg.opacity(0.22))
-                    .frame(width: 3.5, height: trackHeight)
-                Capsule()
-                    .fill(fg.opacity(0.92))
-                    .frame(width: 3.5, height: thumbHeight)
-                    .offset(y: (trackHeight - thumbHeight) * progress)
-            }
-            .frame(height: trackHeight)
-            .padding(.trailing, 10)
-            .allowsHitTesting(false)
-            .animation(.easeOut(duration: 0.18), value: progress)
-            .accessibilityHidden(true)
+        ScrollView {
+            content()
         }
     }
 }

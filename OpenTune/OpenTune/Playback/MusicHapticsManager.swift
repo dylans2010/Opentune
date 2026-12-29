@@ -100,6 +100,7 @@ public final class MusicHapticsManager: ObservableObject {
     public static let streamedSongsKey = "haptics.audioReactive.streamedSongs"
     public static let strengthKey = "haptics.audioReactive.strength"
     public static let mixModeKey = "haptics.mixMode"
+    public static let sampleSongKey = "haptics.sample.song"
 
     public static let sampleTitle = "Janice STFU"
     public static let sampleArtist = "Drake"
@@ -182,6 +183,9 @@ public final class MusicHapticsManager: ObservableObject {
     private var previewTask: Task<Void, Never>?
 
     private var resolvedSampleSong: Song?
+    /// The resolved sample stream is reused for a short window so repeat
+    /// sample plays do not look the song up in the catalogue again.
+    private var sampleStream: (stream: Innertube.Stream, resolvedAt: Date)?
     private var samplePlayer: AVPlayer?
     private var sampleTimeObserver: Any?
     private var sampleObservers: [NSObjectProtocol] = []
@@ -214,6 +218,10 @@ public final class MusicHapticsManager: ObservableObject {
         )
         timelinePlayer.strength = savedStrength.scale
         timelinePlayer.mixMode = savedMix
+        if let data = defaults.data(forKey: Self.sampleSongKey),
+           let saved = try? JSONDecoder().decode(Song.self, from: data) {
+            self.resolvedSampleSong = saved
+        }
 
         player.$isPlaying
             .removeDuplicates()
@@ -633,14 +641,19 @@ public final class MusicHapticsManager: ObservableObject {
         }
         guard token == sampleGeneration, !Task.isCancelled else { return }
         let stream: Innertube.Stream
-        do {
-            stream = try await Innertube.shared.stream(song.videoId)
-        } catch {
-            guard token == sampleGeneration else { return }
-            resumesMainAfterSample = false
-            sampleMessage = String(localized: "The sample couldn't load its audio stream. Check your connection and try again.")
-            sampleState = .unavailable
-            return
+        if let cached = sampleStream, Date().timeIntervalSince(cached.resolvedAt) < 600 {
+            stream = cached.stream
+        } else {
+            do {
+                stream = try await Innertube.shared.stream(song.videoId)
+                sampleStream = (stream, Date())
+            } catch {
+                guard token == sampleGeneration else { return }
+                resumesMainAfterSample = false
+                sampleMessage = String(localized: "The sample couldn't load its audio stream. Check your connection and try again.")
+                sampleState = .unavailable
+                return
+            }
         }
         guard token == sampleGeneration, !Task.isCancelled else { return }
         let options: [String: Any]? = stream.headers.isEmpty ? nil : ["AVURLAssetHTTPHeaderFieldsKey": stream.headers]
@@ -658,6 +671,7 @@ public final class MusicHapticsManager: ObservableObject {
         sampleObservers.append(
             NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] _ in
                 Task { @MainActor in
+                    self?.sampleStream = nil
                     self?.sampleMessage = String(localized: "The sample stopped because its audio stream failed.")
                     self?.stopSample()
                 }
@@ -688,15 +702,25 @@ public final class MusicHapticsManager: ObservableObject {
         if let cached = resolvedSampleSong { return cached }
         if let local = library.liked.first(where: Self.isSampleSong) ?? library.savedSongs.first(where: Self.isSampleSong) {
             resolvedSampleSong = local
+            persistSampleSong(local)
             return local
         }
         let query = "\(Self.sampleTitle) \(Self.sampleArtist)"
         if let songs = try? await MusicCatalogSearch.shared.songs(query),
            let match = songs.first(where: Self.isSampleSong) {
             resolvedSampleSong = match
+            persistSampleSong(match)
             return match
         }
         return nil
+    }
+
+    /// Saves the resolved sample song so later launches skip the catalogue
+    /// search and play the sample at once.
+    private func persistSampleSong(_ song: Song) {
+        if let data = try? JSONEncoder().encode(song) {
+            UserDefaults.standard.set(data, forKey: Self.sampleSongKey)
+        }
     }
 
     private static func isSampleSong(_ song: Song) -> Bool {
