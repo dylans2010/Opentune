@@ -123,6 +123,8 @@ final class LWLibraryStore: ObservableObject {
     private(set) var pendingLocalPlays: [String] = []
 
     private var tracksByID: [String: LCWLibraryTrack] = [:]
+    /// Playlist id → ordered song ids, so playback follows the playlist order.
+    private var playlistSongOrder: [String: [String]] = [:]
     private let storage = LWStorage()
     private var libraryURL: URL { storage.root.appendingPathComponent("library.json") }
 
@@ -135,6 +137,7 @@ final class LWLibraryStore: ObservableObject {
         var pendingLocalPlays: [String]
         var localPlayedAt: [String: Date]
         var localPlayCounts: [String: Int]
+        var playlistSongOrder: [String: [String]]?
     }
 
     private var localPlayedAt: [String: Date] = [:]
@@ -195,10 +198,11 @@ final class LWLibraryStore: ObservableObject {
         return changed
     }
 
-    func apply(_ snapshot: LCWLibrarySnapshot) {
+    func apply(_ snapshot: LCWLibrarySnapshot, playlistSongOrder order: [String: [String]] = [:]) {
         isLoading = false
         lastUpdated = snapshot.generatedAt
         isSynced = true
+        playlistSongOrder = order
         let localFavorites = localFavoriteIDs
         let playedAt = localPlayedAt
         let counts = localPlayCounts
@@ -247,7 +251,24 @@ final class LWLibraryStore: ObservableObject {
     }
 
     func tracks(inPlaylist id: String) -> [LCWLibraryTrack] {
-        tracks.filter { $0.playlists.contains(id) }
+        orderedTracks(inPlaylist: id)
+    }
+
+    /// Returns the playlist's tracks in the playlist's own order, with any
+    /// membership not present in the saved order appended in library order.
+    func orderedTracks(inPlaylist id: String) -> [LCWLibraryTrack] {
+        var result: [LCWLibraryTrack] = []
+        var seen = Set<String>()
+        for songID in playlistSongOrder[id] ?? [] {
+            guard seen.insert(songID).inserted,
+                  let item = tracksByID[songID],
+                  item.playlists.contains(id) else { continue }
+            result.append(item)
+        }
+        for item in tracks where item.playlists.contains(id) && seen.insert(item.id).inserted {
+            result.append(item)
+        }
+        return result
     }
 
     /// Creates a playlist on the watch without a paired iPhone. The tracks keep
@@ -268,6 +289,7 @@ final class LWLibraryStore: ObservableObject {
             }
             tracksByID[tracks[index].id] = tracks[index]
         }
+        playlistSongOrder[id] = uniqueIDs
         let artwork = uniqueIDs.lazy.compactMap { self.tracksByID[$0]?.track.artworkID }.first
         let summary = LCWPlaylistSummary(
             id: id,
@@ -292,6 +314,7 @@ final class LWLibraryStore: ObservableObject {
 
     func deleteLocalPlaylist(id: String) {
         playlists.removeAll { $0.id == id }
+        playlistSongOrder.removeValue(forKey: id)
         for index in tracks.indices where tracks[index].playlists.contains(id) {
             tracks[index].playlists.removeAll { $0 == id }
             tracksByID[tracks[index].id] = tracks[index]
@@ -305,6 +328,9 @@ final class LWLibraryStore: ObservableObject {
         if !tracks[index].playlists.contains(id) {
             tracks[index].playlists.append(id)
             tracksByID[songID] = tracks[index]
+            var order = playlistSongOrder[id] ?? tracks.filter { $0.playlists.contains(id) && $0.id != songID }.map(\.id)
+            if !order.contains(songID) { order.append(songID) }
+            playlistSongOrder[id] = order
             playlists[playlistIndex].trackCount = tracks.filter { $0.playlists.contains(id) }.count
             playlists[playlistIndex].updatedAt = Date()
             persist()
@@ -316,6 +342,7 @@ final class LWLibraryStore: ObservableObject {
         if tracks[index].playlists.contains(id) {
             tracks[index].playlists.removeAll { $0 == id }
             tracksByID[songID] = tracks[index]
+            playlistSongOrder[id]?.removeAll { $0 == songID }
         }
         if let playlistIndex = playlists.firstIndex(where: { $0.id == id }) {
             playlists[playlistIndex].trackCount = tracks.filter { $0.playlists.contains(id) }.count
@@ -330,7 +357,7 @@ final class LWLibraryStore: ObservableObject {
         playlists
             .filter { $0.id.hasPrefix("watch-") }
             .map { playlist in
-                (playlist.id, playlist.name, tracks.filter { $0.playlists.contains(playlist.id) }.map(\.id))
+                (playlist.id, playlist.name, orderedTracks(inPlaylist: playlist.id).map(\.id))
             }
     }
 
@@ -442,6 +469,7 @@ final class LWLibraryStore: ObservableObject {
         pendingLocalPlays = saved.pendingLocalPlays
         localPlayedAt = saved.localPlayedAt
         localPlayCounts = saved.localPlayCounts
+        playlistSongOrder = saved.playlistSongOrder ?? [:]
         tracksByID = Dictionary(tracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
@@ -454,7 +482,8 @@ final class LWLibraryStore: ObservableObject {
             localFavoriteIDs: Array(localFavoriteIDs),
             pendingLocalPlays: pendingLocalPlays,
             localPlayedAt: localPlayedAt,
-            localPlayCounts: localPlayCounts
+            localPlayCounts: localPlayCounts,
+            playlistSongOrder: playlistSongOrder
         )
         do {
             try FileManager.default.createDirectory(at: storage.root, withIntermediateDirectories: true)

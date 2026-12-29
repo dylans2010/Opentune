@@ -281,11 +281,16 @@ final class WPEPlaybackEngine: ObservableObject {
         case .all:
             advance(by: 1)
         case .off:
-            finishQueue()
+            if cursor + 1 < order.count {
+                advance(by: 1)
+            } else {
+                finishQueue()
+            }
         }
     }
 
     private func finishQueue() {
+        isActive = false
         isPlaying = false
         publishNowPlaying()
         onQueueEnded?()

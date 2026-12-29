@@ -846,7 +846,9 @@ final class WSEWatchEngine {
     }
 
     private func handleSettingsUpdate(_ update: LCWSettingsUpdate) {
-        state.preferences = update.preferences
+        var preferences = update.preferences
+        preferences.playbackMode = update.playbackMode
+        state.preferences = preferences
         if update.preferences.automatic.downloadNewEligibleMusic {
             applyOfflineSelection(update.preferences.syncedTrackIDs)
         } else {

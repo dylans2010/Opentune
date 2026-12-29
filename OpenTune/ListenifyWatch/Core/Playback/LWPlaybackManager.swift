@@ -23,6 +23,9 @@ final class LWPlaybackManager: ObservableObject {
     @Published private(set) var localLiked = false
     @Published private(set) var localVolume: Double?
 
+    /// Playback mode chosen in the paired iPhone's Devices settings.
+    var playbackMode: LCWPlaybackMode = .companion
+
     /// The watch's own playback engine. Created eagerly so Now Playing and
     /// remote commands are registered before the first local play.
     let engine = WPEPlaybackEngine()
@@ -41,11 +44,7 @@ final class LWPlaybackManager: ObservableObject {
     /// Local-mode track start; the coordinator can record history/preferences.
     var onLocalTrackStarted: ((String) -> Void)?
 
-    private let stateStore = LWPlaybackStateStore()
-    private var queueRevisionGate: Int64 = -1
     private var ticker: Timer?
-    private var lastSnapshotAt: Date?
-    private let staleWindow: TimeInterval = 45
     private let clockOffset: TimeInterval = 0
     private var cancellables = Set<AnyCancellable>()
     /// Favorite taps made during local playback, kept until the synced library
@@ -53,12 +52,9 @@ final class LWPlaybackManager: ObservableObject {
     private var likeOverrides: [String: Bool] = [:]
 
     init() {
-        if let stored = stateStore.loadSnapshot() {
-            snapshot = stateStore.restoreAsPaused(stored)
-            position = snapshot?.position ?? 0
-            localLiked = snapshot?.isLiked ?? false
-        }
-        queue = stateStore.loadQueue()
+        // Now Playing is always live state. Clear any snapshot left by an
+        // older build so it can never reappear after launch.
+        LWPlaybackStateStore().clear()
         engine.onTrackBecameCurrent = { [weak self] item in
             self?.onLocalTrackStarted?(item.songID)
         }
@@ -101,11 +97,17 @@ final class LWPlaybackManager: ObservableObject {
     // MARK: Applying authoritative state
 
     func apply(_ incoming: LCWPlaybackSnapshot) {
-        // A local session owns the display while it is active; companion
-        // snapshots must not overwrite what the watch is actually playing.
-        guard !isIndependent else { return }
-        if let current = snapshot, incoming.playbackRevision > 0, incoming.playbackRevision < current.playbackRevision {
-            return
+        // A local session owns playback in Independent mode until the iPhone
+        // starts playing or the local queue ends. Paused snapshots from the
+        // iPhone must not overwrite an active local session.
+        if playbackMode == .independent, engine.isActive {
+            if incoming.isPlaying {
+                engine.stop()
+            } else {
+                return
+            }
+        } else if engine.isActive {
+            engine.stop()
         }
         var next = incoming
         // Correct for clock difference only in the direction that keeps the
@@ -114,8 +116,8 @@ final class LWPlaybackManager: ObservableObject {
             next.timestamp = next.timestamp.addingTimeInterval(clockOffset)
         }
         let trackChanged = snapshot?.track?.id != next.track?.id
+        isIndependent = false
         snapshot = next
-        lastSnapshotAt = Date()
         companionUnavailable = false
         localLiked = next.isLiked
         if let volume = next.volume {
@@ -125,17 +127,14 @@ final class LWPlaybackManager: ObservableObject {
         if trackChanged {
             position = next.position
         }
-        stateStore.save(snapshot: next, queue: queue)
         if trackChanged {
             onRequestSnapshot?()
         }
     }
 
     func apply(_ incoming: LCWQueueSnapshot) {
-        guard !isIndependent, incoming.revision > queueRevisionGate else { return }
-        queueRevisionGate = incoming.revision
+        guard !isIndependent else { return }
         queue = incoming
-        stateStore.save(snapshot: snapshot, queue: incoming)
     }
 
     /// Called when the connection drops. Companion playback on the phone
@@ -176,9 +175,6 @@ final class LWPlaybackManager: ObservableObject {
             return
         }
         position = snapshot.interpolatedPosition(at: Date())
-        if let lastSnapshotAt, Date().timeIntervalSince(lastSnapshotAt) > staleWindow, !companionUnavailable {
-            markCompanionUnavailable(true)
-        }
     }
 
     func beginTicking() {
@@ -204,9 +200,9 @@ final class LWPlaybackManager: ObservableObject {
 
     /// Attempts to play `songID` on the watch from downloaded audio. `queueIDs`
     /// is the ordered context the caller wants (playlist order, album order,
-    /// library order); only IDs that resolve to local files are kept. Returns
-    /// false when the tapped song has no local file so the caller can fall
-    /// back to a companion command.
+    /// library order); only IDs that resolve to local files are kept in that
+    /// same order. Returns false when the tapped song has no local file so the
+    /// caller can fall back to a companion command.
     @discardableResult
     func playLocal(songID: String, queueIDs: [String]) -> Bool {
         guard let resolver = localResolver else { return false }
@@ -227,7 +223,14 @@ final class LWPlaybackManager: ObservableObject {
     /// keeps reading the same shape regardless of playback mode.
     private func mirrorLocalState() {
         guard let item = engine.currentItem else {
-            isIndependent = engine.isActive
+            isIndependent = false
+            // The local queue finished: do not leave its last track cached on
+            // screen. A live snapshot from the iPhone is kept untouched.
+            if snapshot?.playbackMode == .independent {
+                snapshot = nil
+                queue = nil
+                position = 0
+            }
             return
         }
         isIndependent = engine.isActive
@@ -259,7 +262,6 @@ final class LWPlaybackManager: ObservableObject {
             smartShuffleEnabled: false
         )
         position = engine.position
-        lastSnapshotAt = Date()
         companionUnavailable = false
 
         // Mirror the remaining queue for the Queue screen.
@@ -340,6 +342,12 @@ final class LWPlaybackManager: ObservableObject {
     func setLiked(_ liked: Bool) {
         LWHaptics.success()
         setLikedLocally(liked)
+        if playbackMode == .independent {
+            guard let songID = snapshot?.track?.id else { return }
+            likeOverrides[songID] = liked
+            onLocalFavoriteToggle?(songID, liked)
+            return
+        }
         if isIndependent, let songID = snapshot?.track?.id {
             likeOverrides[songID] = liked
             onLocalFavoriteToggle?(songID, liked)
@@ -351,7 +359,7 @@ final class LWPlaybackManager: ObservableObject {
     func setVolume(_ value: Double) {
         // Local playback volume is the system volume; the Digital Crown drives
         // it natively, so there is nothing to dispatch.
-        guard !isIndependent else { return }
+        guard playbackMode != .independent, !isIndependent else { return }
         let clamped = max(0, min(1, value))
         localVolume = clamped
         snapshot?.volume = clamped
@@ -377,6 +385,11 @@ final class LWPlaybackManager: ObservableObject {
     }
 
     private func dispatch(_ command: LCWPlaybackCommand) {
+        // Independent playback must never start or control audio on the iPhone.
+        guard playbackMode != .independent else {
+            lastCommandError = "Playback is set to Independent on this Apple Watch."
+            return
+        }
         lastCommandError = nil
         onCommand?(command)
     }

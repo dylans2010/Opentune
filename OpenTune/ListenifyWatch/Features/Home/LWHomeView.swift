@@ -39,7 +39,6 @@ struct LWHomeView: View {
                 continueListening
                 quickPicks
                 recentlyPlayed
-                favouritePlaylists
                 djAndRadio
                 downloadsShortcut
             }
@@ -124,48 +123,6 @@ struct LWHomeView: View {
     }
 
     @ViewBuilder
-    private var favouritePlaylists: some View {
-        if !app.library.playlists.isEmpty {
-            LWSectionHeader(title: "Your Playlists")
-            ForEach(app.library.playlists.prefix(5)) { playlist in
-                let tint = playlistTint(playlist)
-                Button {
-                    LWHaptics.tap()
-                    let songIDs = app.library.tracks
-                        .filter { $0.playlists.contains(playlist.id) }
-                        .map { $0.track.id }
-                    app.playPlaylist(id: playlist.id, songIDs: songIDs)
-                } label: {
-                    LWColorCard(tint: tint, cornerRadius: 15) {
-                        HStack(spacing: 8) {
-                            LWArtworkView(artworkID: playlist.artworkID ?? firstArtwork(in: playlist.id), size: 36, cornerRadius: 8)
-                            VStack(alignment: .leading, spacing: 0) {
-                                Text(playlist.name)
-                                    .font(.system(.footnote, design: .rounded).weight(.semibold))
-                                    .lineLimit(1)
-                                    .foregroundStyle(.white)
-                                Text("\(playlist.trackCount) songs")
-                                    .font(.system(.caption2, design: .rounded))
-                                    .foregroundStyle(.white.opacity(0.75))
-                            }
-                            Spacer(minLength: 0)
-                            Image(systemName: "play.fill")
-                                .font(.caption2)
-                                .foregroundStyle(.white)
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 7)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(playlist.name), \(playlist.trackCount) songs")
-                .accessibilityHint("Plays this playlist")
-            }
-        }
-    }
-
-    @ViewBuilder
     private var djAndRadio: some View {
         LWSectionHeader(title: "Listen Your Way")
         HStack(spacing: 6) {
@@ -209,14 +166,6 @@ struct LWHomeView: View {
     }
 
     // MARK: Data
-
-    private func firstArtwork(in playlistID: String) -> String? {
-        app.library.tracks.first { $0.playlists.contains(playlistID) }?.track.artworkID
-    }
-
-    private func playlistTint(_ playlist: LCWPlaylistSummary) -> Color {
-        LWArtworkStore.shared.color(for: playlist.artworkID ?? firstArtwork(in: playlist.id))
-    }
 
     private var quickPickTracks: [LCWLibraryTrack] {
         let played = app.library.tracks

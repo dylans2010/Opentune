@@ -31,7 +31,7 @@ struct LWSettingsView: View {
             } header: {
                 Text("Playback")
             } footer: {
-                Text("The playback mode is chosen during setup in Listenify Connect on your iPhone.")
+                Text("The playback mode is chosen during setup in Devices on your iPhone.")
                     .font(.system(.caption2, design: .rounded))
                     .foregroundStyle(LWPalette.secondaryText)
             }
@@ -240,7 +240,7 @@ struct LWSettingsView: View {
             } header: {
                 Text("Connectivity")
             } footer: {
-                Text("Repairing, changing accounts or removing this Apple Watch happens in Listenify Connect on your iPhone.")
+                Text("Repairing, changing accounts or removing this Apple Watch happens in Devices on your iPhone.")
                     .font(.system(.caption2, design: .rounded))
                     .foregroundStyle(LWPalette.secondaryText)
             }
@@ -286,7 +286,7 @@ struct LWSettingsView: View {
     }
 
     private var playbackModeTitle: String {
-        switch app.playback.snapshot?.playbackMode ?? .companion {
+        switch app.playback.playbackMode {
         case .companion: return "Companion"
         case .independent: return "Independent"
         case .automatic: return "Automatic"

@@ -222,15 +222,7 @@ struct AppearanceView: View {
                     FeatureTitleLabel("Open Share", systemImage: "arrow.left.arrow.right", flag: FeatureFlags.openShare)
                 }
                 NavigationLink(value: SettingsDestination.deviceSync) {
-                    FeatureTitleLabel("Listenify Connect", systemImage: "laptopcomputer.and.iphone", flag: FeatureFlags.deviceSync)
-                }
-                if FeatureFlags.isEnabled(FeatureFlags.authService) {
-                    NavigationLink(value: SettingsDestination.cloudSync) {
-                        FeatureTitleLabel("Account Sync", systemImage: "icloud", flag: FeatureFlags.accountSync)
-                    }
-                    NavigationLink(value: SettingsDestination.manageDevices) {
-                        FeatureTitleLabel("Manage Devices", systemImage: "desktopcomputer", flag: FeatureFlags.deviceManagement)
-                    }
+                    FeatureTitleLabel("Devices", systemImage: "laptopcomputer.and.iphone", flag: FeatureFlags.deviceSync)
                 }
             }
 

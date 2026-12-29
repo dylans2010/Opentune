@@ -436,7 +436,7 @@ extension Notification.Name {
     static let wseOpenManageWatch = Notification.Name("wse.openManageWatch")
 }
 
-// MARK: - Apple Watch section on the Listenify Connect screen
+// MARK: - Apple Watch section on the Devices screen
 
 struct LCWAppleWatchSection: View {
     @EnvironmentObject private var library: Library
@@ -590,7 +590,7 @@ struct LCWAppleWatchSection: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Manage Watch")
-            .accessibilityHint("Opens watch sync settings and tools")
+            .accessibilityHint("Opens watch settings")
 
             if engine.syncState.isWorking {
                 VStack(alignment: .leading, spacing: 4) {

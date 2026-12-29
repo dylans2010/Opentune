@@ -308,26 +308,33 @@ final class LWAppCoordinator: ObservableObject {
     // MARK: Commands
 
     /// Plays a song. Downloaded audio plays on the watch itself; anything else
-    /// falls back to a companion command for the iPhone. `queueIDs` is the
-    /// ordered context (playlist/album/library order); nil means the whole
-    /// library in library order.
+    /// falls back to a companion command for the iPhone unless Independent
+    /// Playback is set. `queueIDs` is the ordered context (playlist/album/
+    /// library order); nil means the whole library in library order.
     func playSong(songID: String, queueIDs: [String]? = nil) {
-        guard downloadsByItemID[songID] != nil else {
-            playRemotelyOrExplain(.playSong(id: songID))
-            return
-        }
         let ids = queueIDs ?? library.tracks.map { $0.track.id }
         if playback.playLocal(songID: songID, queueIDs: ids) {
             playbackNotice = nil
+            return
+        }
+        if playback.playbackMode == .independent {
+            playbackNotice = "This song is not downloaded to Apple Watch."
+            objectWillChange.send()
             return
         }
         playRemotelyOrExplain(.playSong(id: songID))
     }
 
     /// Never redirect playback silently: when the watch cannot play the song
-    /// itself and no iPhone is paired, say so.
+    /// itself and no iPhone is paired, say so. Independent Playback never
+    /// sends playback commands to the iPhone.
     private func playRemotelyOrExplain(_ command: LCWPlaybackCommand) {
         playbackNotice = nil
+        if playback.playbackMode == .independent {
+            playbackNotice = "Playback is set to Independent on this Apple Watch. Download this music to play it here."
+            objectWillChange.send()
+            return
+        }
         if isPaired {
             send(command: command)
             return
@@ -348,12 +355,28 @@ final class LWAppCoordinator: ObservableObject {
     }
 
     func playPlaylist(id: String, songIDs: [String]) {
-        if playLocalQueue(songIDs: songIDs) { return }
+        if playLocalQueue(songIDs: songIDs) {
+            playbackNotice = nil
+            return
+        }
+        if playback.playbackMode == .independent {
+            playbackNotice = "No songs in this playlist are downloaded to Apple Watch."
+            objectWillChange.send()
+            return
+        }
         playRemotelyOrExplain(.playPlaylist(id: id))
     }
 
     func playCollection(songIDs: [String]) {
-        if playLocalQueue(songIDs: songIDs) { return }
+        if playLocalQueue(songIDs: songIDs) {
+            playbackNotice = nil
+            return
+        }
+        if playback.playbackMode == .independent {
+            playbackNotice = "No songs here are downloaded to Apple Watch."
+            objectWillChange.send()
+            return
+        }
         if let first = songIDs.first {
             playRemotelyOrExplain(.playSong(id: first))
         }
@@ -670,7 +693,11 @@ final class LWAppCoordinator: ObservableObject {
             tracks: tracks,
             playlists: playlists
         )
-        library.apply(librarySnapshot)
+        var playlistOrder: [String: [String]] = [:]
+        for playlist in snapshot.playlists {
+            playlistOrder[playlist.id] = playlist.songIDs
+        }
+        library.apply(librarySnapshot, playlistSongOrder: playlistOrder)
         refreshLocalPlaybackIndex()
         prefetchArtwork(for: snapshot)
         objectWillChange.send()
@@ -771,6 +798,7 @@ final class LWAppCoordinator: ObservableObject {
         wasSyncing = syncing
         pairingState = resolvedPairingState()
         preferences = engine.state.preferences
+        playback.playbackMode = preferences.playbackMode
         lastError = engine.state.lastError ?? engine.state.pairingError
         deviceInfo = resolvedDeviceInfo()
         capabilities = LWCapabilitiesDetector.detect()
@@ -811,6 +839,7 @@ final class LWAppCoordinator: ObservableObject {
         isPaired = paired
         pairingState = resolvedPairingState()
         preferences = engine.state.preferences
+        playback.playbackMode = preferences.playbackMode
         lastError = engine.state.lastError ?? engine.state.pairingError
         deviceInfo = resolvedDeviceInfo()
         let facts = session.facts

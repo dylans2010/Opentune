@@ -115,7 +115,7 @@ struct LWEnterCodeView: View {
                     .font(.headline)
                     .multilineTextAlignment(.center)
 
-                Text("On your iPhone, open Listenify, choose Listenify Connect and tap Pair Apple Watch. Type the six digits here.")
+                Text("On your iPhone, open Listenify, choose Devices and tap Pair Apple Watch. Type the six digits here.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -369,7 +369,7 @@ struct LWWaitingForiPhoneView: View {
                     .accessibilityLabel("Waiting for iPhone")
                 Text("Waiting for iPhone")
                     .font(.headline)
-                Text("Open Listenify on your iPhone, choose Listenify Connect and tap Pair Apple Watch.")
+                Text("Open Listenify on your iPhone, choose Devices and tap Pair Apple Watch.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

@@ -182,7 +182,7 @@ struct LWPlaylistsView: View {
     @State private var showCreate = false
 
     private func playlistArtworkIDs(for playlist: LCWPlaylistSummary) -> [String?] {
-        let tracks = app.library.tracks.filter { $0.playlists.contains(playlist.id) }.prefix(4)
+        let tracks = app.library.orderedTracks(inPlaylist: playlist.id).prefix(4)
         if tracks.isEmpty { return [playlist.artworkID] }
         return tracks.map { $0.track.artworkID }
     }
@@ -252,7 +252,7 @@ struct LWPlaylistDetailView: View {
 
     var body: some View {
         let playlist = app.library.playlists.first { $0.id == id }
-        let tracks = app.library.tracks.filter { $0.playlists.contains(id) }
+        let tracks = app.library.orderedTracks(inPlaylist: id)
         let songIDs = tracks.map { $0.track.id }
         List {
             Section {

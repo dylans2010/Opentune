@@ -1,23 +1,26 @@
 import OpenTuneCore
+import OpenTunesCloudKit
 import SwiftUI
 
 struct DeviceSyncView: View {
     @EnvironmentObject private var localSync: LocalSyncManager
+    @EnvironmentObject private var cloud: CloudAccountServices
 
     var body: some View {
         List {
             LCWAppleWatchSection()
+            AccountSyncSections(services: cloud)
             activePresenceSection
             pairedDevicesSection
             nearbyDevicesSection
             syncOptionsSection
         }
-        .navigationTitle("Listenify Connect")
+        .navigationTitle("Devices")
         .navigationBarTitleDisplayMode(.inline)
     }
 
     private var activePresenceSection: some View {
-        Section {
+        Section("Now Playing on Other Devices") {
             if localSync.activeRemotePresences.isEmpty {
                 Label("No active playback on paired devices", systemImage: "hifispeaker.2")
                     .foregroundStyle(AppTheme.subtle)
@@ -26,17 +29,13 @@ struct DeviceSyncView: View {
                     presenceRow(presence)
                 }
             }
-        } header: {
-            Text("Active on Your Other Devices")
-        } footer: {
-            Text("Playback stays independent on each device.")
         }
     }
 
     private var pairedDevicesSection: some View {
         Section {
             if localSync.pairedDevices.isEmpty {
-                Text("No paired devices yet. Pair with a nearby Mac or iPhone below.")
+                Text("No paired devices yet.")
                     .foregroundStyle(AppTheme.subtle)
             } else {
                 ForEach(localSync.pairedDevices) { device in
@@ -44,7 +43,7 @@ struct DeviceSyncView: View {
                 }
             }
         } header: {
-            Text("Paired Devices")
+            Text("Nearby Device Sync")
         } footer: {
             if let message = localSync.lastSyncMessage, !message.isEmpty {
                 Text(message)
@@ -55,12 +54,12 @@ struct DeviceSyncView: View {
     }
 
     private var nearbyDevicesSection: some View {
-        Section {
+        Section("Pair Nearby Device") {
             if localSync.unpairedDiscoveredPeers.isEmpty {
                 HStack(spacing: AppSpacing.sm) {
                     ProgressView()
                         .controlSize(.small)
-                    Text("Searching for Macs & iPhones on local Wi-Fi…")
+                    Text("Searching on local Wi-Fi…")
                         .foregroundStyle(AppTheme.subtle)
                 }
             } else {
@@ -88,13 +87,11 @@ struct DeviceSyncView: View {
                     }
                 }
             }
-        } header: {
-            Text("Nearby Devices")
         }
     }
 
     private var syncOptionsSection: some View {
-        Section("Sync Options") {
+        Section("Nearby Sync Options") {
             Toggle("Sync Settings", isOn: $localSync.syncSettingsEnabled)
             Toggle("Share What's Playing", isOn: $localSync.sharePlayingEnabled)
         }
@@ -172,7 +169,7 @@ struct DeviceSyncView: View {
                     ProgressView()
                         .controlSize(.small)
                 } else {
-                    Text("Sync Now")
+                    Text("Sync")
                 }
             }
             .buttonStyle(.bordered)
@@ -211,5 +208,145 @@ struct DeviceSyncView: View {
         case .macOS: return "Mac"
         case .iOS: return "iPhone"
         }
+    }
+}
+
+/// Account sync and signed-in device management, shown inside Devices.
+private struct AccountSyncSections: View {
+    @ObservedObject var services: CloudAccountServices
+    @State private var confirmRestore = false
+
+    var body: some View {
+        switch services.status {
+        case .ready:
+            if let model = services.cloudSyncModel {
+                readySections(model: model)
+            } else {
+                Section("Account Sync") {
+                    ProgressView("Preparing account sync…")
+                }
+            }
+        case .connecting:
+            Section("Account Sync") {
+                HStack(spacing: AppSpacing.sm) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Connecting your Listenify account…")
+                        .foregroundStyle(AppTheme.subtle)
+                }
+            }
+        case .signedOut:
+            Section("Account Sync") {
+                Label("Sign in to sync playlists, settings and music intelligence across your devices.", systemImage: "icloud")
+                    .font(.footnote)
+                    .foregroundStyle(AppTheme.subtle)
+            }
+        case .failed(let message):
+            Section("Account Sync") {
+                Label(message, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.red)
+                Button("Try Again") {
+                    Task { await services.retry() }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func readySections(model: CloudSyncModel) -> some View {
+        Section {
+            LabeledContent("Status", value: statusText(model))
+            LabeledContent("Last sync", value: lastSyncText(model))
+            LabeledContent("Registered devices", value: "\(model.registeredDeviceCount)")
+            Button {
+                Task { await services.syncNow() }
+            } label: {
+                HStack {
+                    Label("Sync Now", systemImage: "arrow.triangle.2.circlepath")
+                    if model.isSyncing || services.isSyncing {
+                        Spacer()
+                        ProgressView()
+                    }
+                }
+            }
+            .disabled(model.isSyncing || services.isSyncing)
+        } header: {
+            Text("Account Sync")
+        } footer: {
+            Text("Playlists, settings and music intelligence follow your Listenify account.")
+        }
+
+        Section("Account Devices") {
+            NavigationLink {
+                ManageDevicesView(model: model.devicesModel)
+            } label: {
+                Label("Manage Signed-In Devices", systemImage: "laptopcomputer.and.iphone")
+            }
+            NavigationLink {
+                CloudDiagnosticsView(model: model)
+            } label: {
+                Label("Synchronization Details", systemImage: "waveform.path.ecg")
+            }
+        }
+
+        if let error = model.errorMessage {
+            Section {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.red)
+            }
+        }
+
+        Section {
+            Button {
+                confirmRestore = true
+            } label: {
+                HStack {
+                    Label("Restore from Cloud…", systemImage: "icloud.and.arrow.down")
+                    if model.isRestoring {
+                        Spacer()
+                        ProgressView()
+                    }
+                }
+            }
+            .disabled(model.isRestoring)
+            if let progress = model.restorationProgress {
+                LabeledContent("Restored stages", value: "\(progress.completedStages.count) of \(progress.totalStages)")
+            }
+            if let message = model.restorationMessage {
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        } footer: {
+            Text("Restoration merges account data and never deletes unsynced changes.")
+        }
+        .confirmationDialog("Restore account data from the cloud?", isPresented: $confirmRestore, titleVisibility: .visible) {
+            Button("Restore") {
+                Task { await model.restoreFromCloud() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Existing unsynced changes are kept and merged; nothing is deleted.")
+        }
+        .task {
+            await model.devicesModel.load()
+            await model.refresh()
+        }
+    }
+
+    private func statusText(_ model: CloudSyncModel) -> String {
+        switch model.diagnostics?.syncStatus {
+        case "syncing": return "Syncing…"
+        case "offline": return "Offline — changes saved"
+        case "failed": return "Needs attention"
+        default: return "Up to date"
+        }
+    }
+
+    private func lastSyncText(_ model: CloudSyncModel) -> String {
+        guard let date = model.lastSyncFinishedAt ?? model.diagnostics?.lastSyncAt else {
+            return "Not yet synced"
+        }
+        return date.formatted(date: .abbreviated, time: .shortened)
     }
 }
