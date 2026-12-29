@@ -50,6 +50,8 @@ public enum LCWMessageType: String, Codable, Sendable, CaseIterable {
     case lyricsSnapshot
     case artworkRequest
     case artworkResponse
+    case streamRequest
+    case streamResponse
     // Synchronization
     case transferManifest
     case syncRequest

@@ -37,6 +37,9 @@ final class LWPlaybackManager: ObservableObject {
     /// Resolves a songID to a playable local file + metadata, or nil when the
     /// watch does not hold that audio.
     var localResolver: ((String) -> WPEQueueItem?)?
+    /// Builds a streamable queue item for a library song (downloaded file when
+    /// present, otherwise resolved on demand).
+    var streamQueueResolver: ((String) -> WPEQueueItem?)?
     /// Reports the library's favourite state for a songID (local playback).
     var localIsFavorite: ((String) -> Bool)?
     /// Local-mode favourite toggle; the coordinator routes it to watch sync.
@@ -225,6 +228,26 @@ final class LWPlaybackManager: ObservableObject {
         return true
     }
 
+    /// Plays `songID` on the watch, streaming songs that are not downloaded.
+    /// Downloaded songs use their local file; the rest are resolved on demand
+    /// through the paired iPhone's stream URL. Returns false when nothing can
+    /// be queued.
+    @discardableResult
+    func playStream(songID: String, queueIDs: [String]) -> Bool {
+        guard let builder = streamQueueResolver else { return false }
+        var items: [WPEQueueItem] = []
+        var startIndex = -1
+        for id in queueIDs {
+            guard let item = localResolver?(id) ?? builder(id) else { continue }
+            if id == songID { startIndex = items.count }
+            items.append(item)
+        }
+        guard startIndex >= 0, !items.isEmpty else { return false }
+        guard engine.play(items: items, startIndex: startIndex) else { return false }
+        mirrorLocalState()
+        return true
+    }
+
     /// Rebuilds `snapshot`/`queue`/`position` from the engine so every view
     /// keeps reading the same shape regardless of playback mode.
     private func mirrorLocalState() {
@@ -314,7 +337,10 @@ final class LWPlaybackManager: ObservableObject {
             engine.toggle()
             return
         }
-        dispatch(isPlaying ? .pause : .play)
+        // Use the authoritative snapshot, not `isPlaying`: that property is
+        // false while the iPhone is unreachable, which sent `.play` instead of
+        // `.pause` and made the button look like it did nothing.
+        dispatch(snapshot?.isPlaying == true ? .pause : .play)
     }
 
     func next() {
@@ -407,11 +433,10 @@ final class LWPlaybackManager: ObservableObject {
     }
 
     private func dispatch(_ command: LCWPlaybackCommand) {
-        // Independent playback must never start or control audio on the iPhone.
-        guard playbackMode != .independent else {
-            lastCommandError = "Playback is set to Independent on this Apple Watch."
-            return
-        }
+        // Companion transport controls must work even when the watch is set to
+        // Independent Playback: when the iPhone is playing, the watch shows its
+        // snapshot and its Now Playing buttons control that playback. The
+        // coordinator blocks starting new iPhone playback in Independent mode.
         lastCommandError = nil
         onCommand?(command)
     }

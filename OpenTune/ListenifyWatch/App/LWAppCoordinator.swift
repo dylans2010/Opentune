@@ -63,6 +63,8 @@ final class LWAppCoordinator: ObservableObject {
     private var knownAudioDownloadIDs = Set<String>()
     private var didSeedAudioHaptics = false
     private var songworkTask: Task<Void, Never>?
+    /// Pending stream URL requests sent to the paired iPhone.
+    private var streamRequests: [String: CheckedContinuation<WPEStreamResource?, Never>] = [:]
 
     private init(
         engine: WSEWatchEngine = WSEWatchEngine(),
@@ -315,7 +317,14 @@ final class LWAppCoordinator: ObservableObject {
             return
         }
         if playback.playbackMode == .independent {
-            playbackNotice = "This song is not downloaded to Apple Watch."
+            if isPaired, playback.playStream(songID: songID, queueIDs: ids) {
+                playbackNotice = nil
+                objectWillChange.send()
+                return
+            }
+            playbackNotice = isPaired
+                ? "Could not stream this song. Check your connection."
+                : "Pair your iPhone to stream this song, or download it to the watch."
             objectWillChange.send()
             return
         }
@@ -357,7 +366,14 @@ final class LWAppCoordinator: ObservableObject {
             return
         }
         if playback.playbackMode == .independent {
-            playbackNotice = "No songs in this playlist are downloaded to Apple Watch."
+            if isPaired, let first = songIDs.first,
+               playback.playStream(songID: first, queueIDs: songIDs) {
+                playbackNotice = nil
+                return
+            }
+            playbackNotice = isPaired
+                ? "Could not stream this playlist. Check your connection."
+                : "Pair your iPhone to stream this playlist, or download it to the watch."
             objectWillChange.send()
             return
         }
@@ -370,7 +386,14 @@ final class LWAppCoordinator: ObservableObject {
             return
         }
         if playback.playbackMode == .independent {
-            playbackNotice = "No songs here are downloaded to Apple Watch."
+            if isPaired, let first = songIDs.first,
+               playback.playStream(songID: first, queueIDs: songIDs) {
+                playbackNotice = nil
+                return
+            }
+            playbackNotice = isPaired
+                ? "Could not stream these songs. Check your connection."
+                : "Pair your iPhone to stream these songs, or download them to the watch."
             objectWillChange.send()
             return
         }
@@ -496,6 +519,24 @@ final class LWAppCoordinator: ObservableObject {
             guard FileManager.default.fileExists(atPath: url.path) else { return nil }
             return WPEQueueItem(songID: songID, fileURL: url, track: track.track)
         }
+        playback.streamQueueResolver = { [weak self] songID in
+            guard let self, let track = self.libraryTrackByID[songID] else { return nil }
+            if let download = self.downloadsByItemID[songID] {
+                let url = self.engine.store.audioFileURL(fileName: download.fileName)
+                if FileManager.default.fileExists(atPath: url.path) {
+                    return WPEQueueItem(songID: songID, fileURL: url, track: track.track)
+                }
+            }
+            return WPEQueueItem(songID: songID, track: track.track, streamURL: nil)
+        }
+        playback.engine.streamResolver = { [weak self] songID in
+            await self?.requestStreamResource(songID: songID)
+        }
+        playback.engine.onStreamFailed = { [weak self] _ in
+            guard let self else { return }
+            self.playbackNotice = "Could not stream this song. Check your connection."
+            self.objectWillChange.send()
+        }
         playback.localIsFavorite = { [weak self] songID in
             self?.isFavorite(songID: songID) ?? false
         }
@@ -533,6 +574,42 @@ final class LWAppCoordinator: ObservableObject {
             downloads.map { ($0.itemID, $0) },
             uniquingKeysWith: { first, _ in first }
         )
+    }
+
+    // MARK: Streaming (stream URL from the paired iPhone)
+
+    /// Asks the paired iPhone for a playable stream URL for `songID`.
+    func requestStreamResource(songID: String) async -> WPEStreamResource? {
+        guard isPaired else { return nil }
+        let requestID = UUID().uuidString
+        let body = LCWStreamRequest(requestID: requestID, songID: songID)
+        guard let envelope = try? LCWEnvelope(
+            type: .streamRequest,
+            originInstallationID: installationID,
+            destinationInstallationID: engine.peerDeviceID,
+            accountScope: accountScope,
+            expiresAt: Date().addingTimeInterval(15),
+            revision: nextRevision(),
+            body: body
+        ) else { return nil }
+        return await withCheckedContinuation { (continuation: CheckedContinuation<WPEStreamResource?, Never>) in
+            streamRequests[requestID] = continuation
+            sendLCW(envelope, mode: isReachable ? .interactive : .durable)
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(12))
+                guard let self, let pending = self.streamRequests.removeValue(forKey: requestID) else { return }
+                pending.resume(returning: nil)
+            }
+        }
+    }
+
+    private func handleStreamResponse(_ response: LCWStreamResponse) {
+        guard let continuation = streamRequests.removeValue(forKey: response.requestID) else { return }
+        if let raw = response.url, let url = URL(string: raw) {
+            continuation.resume(returning: WPEStreamResource(url: url, headers: response.headers))
+        } else {
+            continuation.resume(returning: nil)
+        }
     }
 
     private func requestArtwork(_ artworkID: String, pixelSize: Int = 200) {
@@ -586,6 +663,10 @@ final class LWAppCoordinator: ObservableObject {
                 self.lyrics = snapshot
                 self.objectWillChange.send()
             }
+        }
+        router.register([.streamResponse]) { [weak self] envelope in
+            guard let self, let response = try? envelope.decodePayload(LCWStreamResponse.self) else { return }
+            self.handleStreamResponse(response)
         }
         router.register([.artworkResponse]) { [weak self] envelope in
             guard let self else { return }

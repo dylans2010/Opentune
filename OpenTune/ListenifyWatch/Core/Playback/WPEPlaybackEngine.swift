@@ -6,12 +6,37 @@ import UIKit
 import WatchKit
 #endif
 
-/// One resolved, locally stored audio item the watch can play without the
-/// iPhone. `track` is the library metadata mirrored into playback UI.
+/// One resolved stream URL the iPhone returned for a watch stream request.
+struct WPEStreamResource: Sendable {
+    let url: URL
+    let headers: [String: String]
+}
+
+/// Where a queue item's audio comes from: a downloaded file or a stream URL
+/// that is resolved on demand.
+enum WPESource: Sendable {
+    case file(URL)
+    case stream(URL?)
+}
+
+/// One queue item the watch can play. `track` is the library metadata mirrored
+/// into playback UI.
 struct WPEQueueItem: Sendable {
     let songID: String
-    let fileURL: URL
     let track: LCWTrackSnapshot
+    let source: WPESource
+
+    init(songID: String, fileURL: URL, track: LCWTrackSnapshot) {
+        self.songID = songID
+        self.track = track
+        self.source = .file(fileURL)
+    }
+
+    init(songID: String, track: LCWTrackSnapshot, streamURL: URL?) {
+        self.songID = songID
+        self.track = track
+        self.source = .stream(streamURL)
+    }
 }
 
 /// The watch's own playback engine. It owns an AVPlayer, an ordered queue of
@@ -50,6 +75,14 @@ final class WPEPlaybackEngine: ObservableObject {
     private var cachedArtworkID: String?
     private var cachedArtwork: MPMediaItemArtwork?
     private var remoteCommandsInstalled = false
+    private var failureObserver: NSObjectProtocol?
+    private var loadToken = UUID()
+
+    /// Resolves a stream URL for a library song (the paired iPhone supplies
+    /// it). Called only when a queue item has no local audio file.
+    var streamResolver: (@MainActor (String) async -> WPEStreamResource?)?
+    /// Fired when a stream could not be resolved or played.
+    var onStreamFailed: (@MainActor (String) -> Void)?
 
     init() {
         installObservers()
@@ -208,12 +241,49 @@ final class WPEPlaybackEngine: ObservableObject {
             return false
         }
         let item = queue[index]
+        let token = UUID()
+        loadToken = token
         currentItem = item
-        let measured = Self.audioFileDuration(url: item.fileURL)
-        duration = measured > 0 ? measured : max(0, item.track.duration)
         position = 0
+        duration = max(0, item.track.duration)
         tearDownEndObserver()
-        let asset = AVURLAsset(url: item.fileURL)
+        switch item.source {
+        case .file(let url):
+            let measured = Self.audioFileDuration(url: url)
+            if measured > 0 { duration = measured }
+            return startItem(url: url, headers: [:], item: item)
+        case .stream(let url?):
+            return startItem(url: url, headers: [:], item: item)
+        case .stream(nil):
+            // Resolve the stream URL in the background; playback starts as
+            // soon as the paired iPhone answers.
+            isPlaying = false
+            publishNowPlaying()
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let resource = await self.streamResolver?(item.songID)
+                guard self.loadToken == token,
+                      self.isActive,
+                      self.currentItem?.songID == item.songID else { return }
+                guard let resource else {
+                    self.handleStreamFailure(item.songID)
+                    return
+                }
+                if !self.startItem(url: resource.url, headers: resource.headers, item: item) {
+                    self.handleStreamFailure(item.songID)
+                }
+            }
+            return true
+        }
+    }
+
+    private func startItem(url: URL, headers: [String: String], item: WPEQueueItem) -> Bool {
+        let asset: AVURLAsset
+        if headers.isEmpty {
+            asset = AVURLAsset(url: url)
+        } else {
+            asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+        }
         let playerItem = AVPlayerItem(asset: asset)
         endObserver = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime,
@@ -221,6 +291,13 @@ final class WPEPlaybackEngine: ObservableObject {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in self?.handleTrackEnded() }
+        }
+        failureObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemFailedToPlayToEndTime,
+            object: playerItem,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.handleStreamFailure(item.songID) }
         }
         player.replaceCurrentItem(with: playerItem)
         do {
@@ -235,6 +312,20 @@ final class WPEPlaybackEngine: ObservableObject {
         publishNowPlaying()
         onTrackBecameCurrent?(item)
         return true
+    }
+
+    /// A stream could not be resolved or failed while playing: report it and
+    /// move on when another queue item exists.
+    private func handleStreamFailure(_ songID: String) {
+        guard currentItem?.songID == songID else { return }
+        isPlaying = false
+        onStreamFailed?(songID)
+        player.pause()
+        if cursor + 1 < order.count {
+            advance(by: 1)
+        } else {
+            stop()
+        }
     }
 
     /// Reads the duration from the MP4 `mvhd` header. AVPlayer can report a
@@ -322,6 +413,10 @@ final class WPEPlaybackEngine: ObservableObject {
         if let endObserver {
             NotificationCenter.default.removeObserver(endObserver)
             self.endObserver = nil
+        }
+        if let failureObserver {
+            NotificationCenter.default.removeObserver(failureObserver)
+            self.failureObserver = nil
         }
     }
 

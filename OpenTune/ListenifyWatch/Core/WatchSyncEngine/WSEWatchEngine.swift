@@ -1936,6 +1936,11 @@ final class WSEWatchEngine {
     /// means "no instruction", so it never wipes audio on its own.
     private func applyOfflineSelection(_ desiredIDs: [String]) {
         let desired = Set(desiredIDs)
+        if desired.isEmpty {
+            // Clear Downloaded Music / no offline selection: drop pending
+            // offers so no queued audio can arrive after the clear.
+            state.pendingAudioOffers.removeAll()
+        }
         let removed = state.audioDownloads.filter { !desired.contains($0.itemID) }
         guard !removed.isEmpty else { return }
         for download in removed {

@@ -326,6 +326,40 @@ public enum LCWPlaybackCommand: Codable, Sendable, Equatable {
     }
 }
 
+/// The watch asks the paired iPhone for a playable stream URL so it can stream
+/// a library song without downloading it first.
+public struct LCWStreamRequest: Codable, Sendable, Equatable {
+    public var requestID: String
+    public var songID: String
+
+    public init(requestID: String = UUID().uuidString, songID: String) {
+        self.requestID = requestID
+        self.songID = songID
+    }
+}
+
+public struct LCWStreamResponse: Codable, Sendable, Equatable {
+    public var requestID: String
+    public var songID: String
+    public var url: String?
+    public var headers: [String: String]
+    public var error: String?
+
+    public init(
+        requestID: String,
+        songID: String,
+        url: String? = nil,
+        headers: [String: String] = [:],
+        error: String? = nil
+    ) {
+        self.requestID = requestID
+        self.songID = songID
+        self.url = url
+        self.headers = headers
+        self.error = error
+    }
+}
+
 public struct LCWPlaybackCommandEnvelopeBody: Codable, Sendable, Equatable {
     public var command: LCWPlaybackCommand
     public var issuedAt: Date
@@ -770,6 +804,9 @@ public struct LCWAutoSyncPreferences: Codable, Sendable, Equatable {
     public var syncLyrics: Bool
     public var refreshMetadata: Bool
     public var downloadNewEligibleMusic: Bool
+    /// Optional so preferences saved by older builds still decode. True while
+    /// Independent Playback is set to Download to Watch (full library).
+    public var downloadFullLibrary: Bool?
     public var preferWiFi: Bool
     public var preferCharging: Bool
     public var allowCellular: Bool
@@ -789,7 +826,8 @@ public struct LCWAutoSyncPreferences: Codable, Sendable, Equatable {
         preferWiFi: Bool = true,
         preferCharging: Bool = true,
         allowCellular: Bool = false,
-        automaticEnabled: Bool = true
+        automaticEnabled: Bool = true,
+        downloadFullLibrary: Bool? = nil
     ) {
         self.syncFavorites = syncFavorites
         self.syncSelectedPlaylists = syncSelectedPlaylists
@@ -805,6 +843,7 @@ public struct LCWAutoSyncPreferences: Codable, Sendable, Equatable {
         self.preferCharging = preferCharging
         self.allowCellular = allowCellular
         self.automaticEnabled = automaticEnabled
+        self.downloadFullLibrary = downloadFullLibrary
     }
 }
 

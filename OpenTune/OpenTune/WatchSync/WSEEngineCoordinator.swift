@@ -59,6 +59,15 @@ final class WSEEngineCoordinator {
     @ObservationIgnored private var queueRevision: Int64 = 0
     @ObservationIgnored private var lastPlaybackSignature = ""
     @ObservationIgnored private var lastQueueSignature = ""
+    @ObservationIgnored private var fullLibraryRequested: Set<String> = []
+
+    /// True while Independent Playback is set to Download to Watch: every
+    /// library song is downloaded to the iPhone when needed and copied to the
+    /// watch, continuing in the background while the watch sleeps.
+    private var downloadsFullLibrary: Bool {
+        state.preferences.playbackMode == .independent
+            && (state.preferences.automatic.downloadFullLibrary ?? false)
+    }
 
     private init() {
         let store = WSEEngineStore()
@@ -302,6 +311,10 @@ final class WSEEngineCoordinator {
         persist()
         execution.releaseAllForegroundSync()
         log("lifecycle", "background")
+        if downloadsFullLibrary {
+            enqueueOfflineAudioIfNeeded()
+            pumpQueue()
+        }
     }
 
     private func handleForegroundOpportunity() {
@@ -569,6 +582,9 @@ final class WSEEngineCoordinator {
         guard pairing.isPaired, !suppressingLibraryChanges, authoritativeSnapshot != nil else { return }
         let previousRevision = state.syncStatus.libraryRevision
         guard let snapshot = syncAuthoritativeFromLibrary(send: true) else { return }
+        if state.preferences.automatic.downloadNewEligibleMusic || downloadsFullLibrary {
+            enqueueOfflineAudioIfNeeded()
+        }
         if snapshot.revision > previousRevision {
             // A delta is now in flight; the watch confirms via deltaAck/stateReport.
             if state.syncStatus.state == .synchronized || state.syncStatus.state == .paired {
@@ -1137,6 +1153,7 @@ final class WSEEngineCoordinator {
         if ready.contains(where: { $0.kind == .snapshot || $0.kind == .snapshotSegment }) {
             prioritizeSnapshotTransfers()
         }
+        let fullLibrary = downloadsFullLibrary
         var audioInFlight = state.queue.tasks.filter { $0.kind == .audio && ($0.state == .transferring || $0.state == .awaitingAck) }.count
         var artworkInFlight = state.queue.tasks.filter { $0.kind == .artwork && ($0.state == .transferring || $0.state == .awaitingAck) }.count
 
@@ -1147,8 +1164,13 @@ final class WSEEngineCoordinator {
                 sendSnapshotTask(task, credential: credential)
             case .audio:
                 guard !snapshotWaiting else { continue }
-                guard execution.allowsAudioTransfersNow else { continue }
-                guard audioInFlight < 2 else { continue }
+                // Download to Watch must finish even in the background and
+                // while the watch sleeps, so it queues every file with
+                // WatchConnectivity at once and lets the system deliver them.
+                if !fullLibrary {
+                    guard execution.allowsAudioTransfersNow else { continue }
+                    guard audioInFlight < 2 else { continue }
+                }
                 guard let path = task.sourceFilePath else {
                     markTaskFailed(task, reason: "Audio file is missing.")
                     continue
@@ -1396,7 +1418,8 @@ final class WSEEngineCoordinator {
 
     private func enqueueOfflineAudioIfNeeded() {
         guard let library, let credential = pairing.credential else { return }
-        guard state.preferences.automatic.downloadNewEligibleMusic else {
+        let fullLibrary = downloadsFullLibrary
+        guard state.preferences.automatic.downloadNewEligibleMusic || fullLibrary else {
             // Streaming from iPhone: keep audio off the watch.
             if !state.preferences.syncedTrackIDs.isEmpty {
                 state.preferences.syncedTrackIDs = []
@@ -1404,6 +1427,9 @@ final class WSEEngineCoordinator {
                 sendSettings()
             }
             return
+        }
+        if fullLibrary {
+            downloadMissingLibraryAudio(on: library)
         }
         let files = WSELibraryBridge.offlineAudio(in: library)
         let revision = authoritativeSnapshot?.revision ?? 0
@@ -1442,11 +1468,33 @@ final class WSEEngineCoordinator {
             state.queue.enqueue(task)
             enqueued = true
         }
-        state.preferences.syncedTrackIDs = files.map(\.song.videoId)
+        let previousIDs = state.preferences.syncedTrackIDs
+        let nextIDs = files.map(\.song.videoId)
+        state.preferences.syncedTrackIDs = nextIDs
         persist()
         // Tell the watch which audio it should accept before files arrive.
-        sendSettings()
+        if enqueued || previousIDs != nextIDs {
+            sendSettings()
+        }
         if enqueued { pumpQueue() }
+    }
+
+    /// Download to Watch: pulls every missing library song onto this iPhone
+    /// with the background download session, so it can be copied to the watch.
+    private func downloadMissingLibraryAudio(on library: Library) {
+        let observer = DownloadProgressObserver.shared
+        var missing: [Song] = []
+        for song in WSELibraryBridge.allSongs(in: library) {
+            guard !song.isLocalTrack, !song.videoId.isEmpty else { continue }
+            if library.offline(song.videoId) != nil { continue }
+            if fullLibraryRequested.contains(song.videoId) { continue }
+            if observer.isQueuedOrActive(song.videoId) { continue }
+            fullLibraryRequested.insert(song.videoId)
+            missing.append(song)
+        }
+        guard !missing.isEmpty else { return }
+        library.downloadAll(missing, batchTitle: "Apple Watch")
+        log("audio", "fullLibraryQueued", number: Double(missing.count))
     }
 
     func removeAudioDownload(itemID: String) {
@@ -1470,9 +1518,14 @@ final class WSEEngineCoordinator {
     /// Changes a Manage Watch preference and makes it take effect immediately:
     /// the watch receives the new settings and audio is queued or pruned.
     func updatePreferences(_ mutate: (inout LCWSyncPreferences) -> Void) {
+        let wasFullLibrary = downloadsFullLibrary
         mutate(&state.preferences)
+        let isFullLibrary = downloadsFullLibrary
+        if wasFullLibrary != isFullLibrary {
+            fullLibraryRequested.removeAll()
+        }
         persist()
-        if state.preferences.automatic.downloadNewEligibleMusic {
+        if state.preferences.automatic.downloadNewEligibleMusic || isFullLibrary {
             sendSettings()
             enqueueOfflineAudioIfNeeded()
         } else {
@@ -1491,7 +1544,10 @@ final class WSEEngineCoordinator {
             retryTasks[task.transferID]?.cancel()
         }
         _ = session.cancelFileTransfers { _, kind in kind == WSETransferKind.audio.rawValue }
+        fullLibraryRequested.removeAll()
         state.preferences.syncedTrackIDs = []
+        state.preferences.automatic.downloadFullLibrary = false
+        state.preferences.automatic.downloadNewEligibleMusic = false
         persist()
         sendSettings()
         log("audio", "removedAll")
@@ -1920,6 +1976,8 @@ final class WSEEngineCoordinator {
             }
         case .playbackRequest:
             sendPlaybackState(to: envelope.originInstallationID)
+        case .streamRequest:
+            handleStreamRequest(envelope)
         case .playbackCommand:
             handlePlaybackCommand(envelope)
         case .queueCommand:
@@ -1929,6 +1987,41 @@ final class WSEEngineCoordinator {
             }
         default:
             break
+        }
+    }
+
+    /// Resolves a stream URL for the watch so it can stream library songs
+    /// without downloading them first.
+    private func handleStreamRequest(_ envelope: LCWEnvelope) {
+        guard let request = try? envelope.decodePayload(LCWStreamRequest.self),
+              !request.songID.isEmpty else { return }
+        Task { @MainActor [weak self] in
+            let body: LCWStreamResponse
+            do {
+                let stream = try await Innertube.shared.stream(request.songID)
+                body = LCWStreamResponse(
+                    requestID: request.requestID,
+                    songID: request.songID,
+                    url: stream.url.absoluteString,
+                    headers: stream.headers
+                )
+            } catch {
+                body = LCWStreamResponse(
+                    requestID: request.requestID,
+                    songID: request.songID,
+                    error: "The song could not be streamed."
+                )
+            }
+            guard let self,
+                  let reply = try? LCWEnvelope(
+                      type: .streamResponse,
+                      originInstallationID: WSEKeychain.installationID,
+                      destinationInstallationID: envelope.originInstallationID,
+                      accountScope: self.accountScope,
+                      body: body
+                  ),
+                  let dictionary = try? LCWCodec.dictionary(for: reply) else { return }
+            try? self.session.sendRawUserInfo(dictionary)
         }
     }
 

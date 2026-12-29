@@ -18,7 +18,6 @@ struct LWManageSettingsView: View {
                 deviceSection
                 playbackAndStorageSection
                 syncSection
-                libraryRulesSection
                 unpairSection
             } else {
                 Section {
@@ -48,11 +47,11 @@ struct LWManageSettingsView: View {
             LCWPairingSetupView(accountID: accountID)
                 .environmentObject(library)
         }
-        .confirmationDialog("Remove all audio from Apple Watch?", isPresented: $confirmRemoveAudio, titleVisibility: .visible) {
-            Button("Remove All Audio", role: .destructive) { engine.removeAllAudioFromWatch() }
+        .confirmationDialog("Clear Downloaded Music?", isPresented: $confirmRemoveAudio, titleVisibility: .visible) {
+            Button("Clear Downloaded Music", role: .destructive) { engine.removeAllAudioFromWatch() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Listenify removes its offline copies from the watch. Your library on this iPhone is not changed. Keep automatic downloading on to send eligible music again.")
+            Text("Listenify removes every downloaded song from the watch. Your library on this iPhone is not changed.")
         }
         .confirmationDialog("Unpair Apple Watch?", isPresented: $confirmUnpair, titleVisibility: .visible) {
             Button("Unpair Apple Watch", role: .destructive) {
@@ -116,13 +115,25 @@ struct LWManageSettingsView: View {
                     Text(mode.title).tag(mode)
                 }
             }
+            if engine.state.preferences.playbackMode == .independent {
+                Toggle("Download to Watch", isOn: Binding(
+                    get: { engine.state.preferences.automatic.downloadFullLibrary ?? false },
+                    set: { enabled in
+                        update { preferences in
+                            preferences.automatic.downloadFullLibrary = enabled
+                            if enabled {
+                                preferences.automatic.downloadNewEligibleMusic = true
+                            }
+                        }
+                    }
+                ))
+            }
             Toggle("Download Eligible Music", isOn: preferenceBinding(\.automatic.downloadNewEligibleMusic))
             Toggle("Prefer Wi-Fi", isOn: preferenceBinding(\.automatic.preferWiFi))
             Toggle("Prefer While Charging", isOn: preferenceBinding(\.automatic.preferCharging))
             Toggle("Allow Cellular Transfers", isOn: preferenceBinding(\.automatic.allowCellular))
             Toggle("Automatic Storage Eviction", isOn: preferenceBinding(\.storage.automaticEviction))
-            Toggle("Remove Old Downloads", isOn: preferenceBinding(\.storage.removeOldDownloads))
-            Picker("Offline Audio Limit", selection: Binding(
+            Picker("Download Limit", selection: Binding(
                 get: { engine.state.preferences.storage.audioLimitBytes },
                 set: { value in update { $0.storage.audioLimitBytes = value } }
             )) {
@@ -130,24 +141,16 @@ struct LWManageSettingsView: View {
                     Text(LCWFormatters.bytes(bytes)).tag(bytes)
                 }
             }
-            Picker("Artwork Cache Limit", selection: Binding(
-                get: { engine.state.preferences.storage.artworkLimitBytes },
-                set: { value in update { $0.storage.artworkLimitBytes = value } }
-            )) {
-                ForEach(artworkLimitOptions, id: \.self) { bytes in
-                    Text(LCWFormatters.bytes(bytes)).tag(bytes)
-                }
-            }
             Button(role: .destructive) {
                 confirmRemoveAudio = true
             } label: {
-                Label("Remove All Audio from Watch", systemImage: "trash")
+                Label("Clear Downloaded Music", systemImage: "trash")
             }
-            .disabled(engine.downloadedAudioTasks.filter { $0.state == .complete }.isEmpty && engine.state.preferences.syncedTrackIDs.isEmpty)
+            .disabled(engine.downloadedAudioTasks.filter { $0.state != .cancelled }.isEmpty && engine.state.preferences.syncedTrackIDs.isEmpty)
         } header: {
             Text("Playback & Storage")
         } footer: {
-            Text("Stream Music from iPhone keeps the watch storage empty: the iPhone plays the audio and the watch shows controls. Turn it off to download eligible audio to the watch for offline listening.")
+            Text("Stream Music from iPhone keeps the watch storage empty: the iPhone plays the audio and the watch shows controls. Turn it off to play on the watch. With Independent Playback, Download to Watch downloads your full library to the watch in the background, even while the watch sleeps. The watch can still stream songs that are not downloaded.")
         }
     }
 
@@ -172,24 +175,6 @@ struct LWManageSettingsView: View {
         }
     }
 
-    private var libraryRulesSection: some View {
-        Section {
-            Toggle("Sync Favourites", isOn: preferenceBinding(\.automatic.syncFavorites))
-            Toggle("Sync Selected Playlists", isOn: preferenceBinding(\.automatic.syncSelectedPlaylists))
-            Toggle("Sync Recently Played", isOn: preferenceBinding(\.automatic.syncRecentlyPlayed))
-            Toggle("Sync Frequently Played", isOn: preferenceBinding(\.automatic.syncFrequentlyPlayed))
-            Toggle("Sync New Music in Playlists", isOn: preferenceBinding(\.automatic.syncNewMusicInPlaylists))
-            Toggle("Remove Deleted Songs from Playlists", isOn: preferenceBinding(\.automatic.removeDeletedFromPlaylists))
-            Toggle("Sync Artwork", isOn: preferenceBinding(\.automatic.syncArtwork))
-            Toggle("Sync Lyrics", isOn: preferenceBinding(\.automatic.syncLyrics))
-            Toggle("Refresh Metadata", isOn: preferenceBinding(\.automatic.refreshMetadata))
-        } header: {
-            Text("Library Rules")
-        } footer: {
-            Text("These preferences are sent to the watch as soon as you change them. Bidirectional edits from the watch — favourites, history and playlists — are applied to your library on this iPhone.")
-        }
-    }
-
     private var unpairSection: some View {
         Section("Watch Access") {
             Button("Unpair Apple Watch", role: .destructive) {
@@ -202,10 +187,6 @@ struct LWManageSettingsView: View {
 
     private var audioLimitOptions: [Int64] {
         [1, 2, 4, 8, 16, 32].map { Int64($0) * 1_000_000_000 }
-    }
-
-    private var artworkLimitOptions: [Int64] {
-        [50, 150, 300, 600].map { Int64($0) * 1_000_000 }
     }
 
     private func preferenceBinding(_ keyPath: WritableKeyPath<LCWSyncPreferences, Bool>) -> Binding<Bool> {
