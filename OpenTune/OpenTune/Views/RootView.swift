@@ -224,13 +224,28 @@ struct RootView: View {
         PlayerTransitionCoordinator.shared.open(cover)
     }
 
-    private func openAddedSongPlaylist(playlistID: String, songID: String) {
-        addToastCenter.focus(playlistID: playlistID, songID: songID)
+    /// Tapping the toast opens the Library tab, then the Playlists section and
+    /// the playlist the song went to — never a sheet. Library adds land in the
+    /// matching Library section.
+    private func openToast(_ toast: SongAddToast) {
         addToastCenter.dismissToast()
         if playerCover != nil {
             PlayerTransitionCoordinator.shared.dismissImmediately()
         }
-        activeSheet = .playlist(id: playlistID)
+        activeSheet = nil
+        libraryTab = LibraryView.Tab.playlists.rawValue
+        selectedTab = .library
+        switch toast.destination {
+        case let .playlist(playlistID, songID):
+            addToastCenter.focus(playlistID: playlistID, songID: songID)
+            LibraryNavigationCenter.shared.open(.playlist(id: playlistID))
+        case let .library(collection):
+            if collection == "Liked Songs" {
+                LibraryNavigationCenter.shared.open(.likedSongs)
+            } else {
+                libraryTab = LibraryView.Tab.songs.rawValue
+            }
+        }
     }
 
     /// "View Offline Options" on the offline banner — Library, straight to Downloads.
@@ -279,14 +294,10 @@ struct RootView: View {
         }
         .overlay(alignment: .bottom) {
             if let toast = addToastCenter.toast {
-                SongAddToastBanner(
-                    toast: toast,
-                    onOpenPlaylist: openAddedSongPlaylist,
-                    onDismiss: { addToastCenter.dismissToast() }
-                )
-                .padding(.horizontal, AppSpacing.md)
-                .padding(.bottom, showsBottomAccessory ? 124 : 76)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                SongAddToastBanner(toast: toast) { openToast(toast) }
+                    .padding(.horizontal, AppSpacing.md)
+                    .padding(.bottom, showsBottomAccessory ? 124 : 76)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.spring(duration: 0.35, bounce: 0.15), value: addToastCenter.toast?.id)

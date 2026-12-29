@@ -1288,6 +1288,18 @@
 		FF9FA8F1436CD00BFBF189CE /* UserInteractionObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CC1EF3DD99393270522589D /* UserInteractionObserver.swift */; };
 		FFB01498CBDC941CED7C422C /* BackgroundExecutionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B85BB6B2E8CC149593062785 /* BackgroundExecutionManager.swift */; };
 		FFEAF2A1AFB3E67D0C85802A /* ConcertsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF538155C854F04975974EE1 /* ConcertsView.swift */; };
+		8B5BDCEAAB749DA40D2743B8 /* PTTransitionStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C69CA7855ABA7F196F9E676 /* PTTransitionStyle.swift */; };
+		DAD4583FBA5381EBBBF75D60 /* PTTransitionProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71EB2D2928A285688CC1C016 /* PTTransitionProgress.swift */; };
+		A30F296A882EA77AEAAF075C /* PTTransitionContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = F779A2B83D6C2BCCA0FDFFEF /* PTTransitionContext.swift */; };
+		155474A369204125C2097D2A /* PTTransitionState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3491EAA15D73F28C97C5DD36 /* PTTransitionState.swift */; };
+		79F52CDA2182A883A7177C16 /* PTTransitionProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49777A8A9335E7EF96653154 /* PTTransitionProtocol.swift */; };
+		5A0572211301EF2EE9C7A31D /* PTTransitionCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09FA34657199ACF2A28AA893 /* PTTransitionCatalog.swift */; };
+		43710AC69591E1D30D159044 /* PTTransitionPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = DABEEE2891F5DB623B5CF30E /* PTTransitionPreferences.swift */; };
+		9AEA9A6266113A687ED45D05 /* PTTransitionSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8CA32B0288F3B66BFEA2963 /* PTTransitionSurface.swift */; };
+		958B2BCED33B1BBC5D5E4588 /* PTPreviewEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2F9BC61C21ACCEA7953D446 /* PTPreviewEngine.swift */; };
+		4C9BA3C6B7A397CA0EB3D538 /* PTTransitionPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5A14756DF0482E85610F5DB /* PTTransitionPreviewView.swift */; };
+		59A426872558A6C97FD7C1E0 /* PTTransitionCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02E1239C7B6F2234080DEFC9 /* PTTransitionCard.swift */; };
+		ABFB8D5DA36CA946FADFEAFE /* PTPlayerAnimationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20C9C586C15C8305746489B2 /* PTPlayerAnimationView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -2289,6 +2301,18 @@
 		FF794688489214242A837CF1 /* DeviceSyncView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceSyncView.swift; sourceTree = "<group>"; };
 		FFD3CD95EFD88D13268753A3 /* SettingsAboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsAboutView.swift; sourceTree = "<group>"; };
 		FFDC538F4C30F3ED0E5A20D0 /* SearchAutocompleteEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchAutocompleteEngine.swift; sourceTree = "<group>"; };
+		4C69CA7855ABA7F196F9E676 /* PTTransitionStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PTTransitionStyle.swift; sourceTree = "<group>"; };
+		71EB2D2928A285688CC1C016 /* PTTransitionProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PTTransitionProgress.swift; sourceTree = "<group>"; };
+		F779A2B83D6C2BCCA0FDFFEF /* PTTransitionContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PTTransitionContext.swift; sourceTree = "<group>"; };
+		3491EAA15D73F28C97C5DD36 /* PTTransitionState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PTTransitionState.swift; sourceTree = "<group>"; };
+		49777A8A9335E7EF96653154 /* PTTransitionProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PTTransitionProtocol.swift; sourceTree = "<group>"; };
+		09FA34657199ACF2A28AA893 /* PTTransitionCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PTTransitionCatalog.swift; sourceTree = "<group>"; };
+		DABEEE2891F5DB623B5CF30E /* PTTransitionPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PTTransitionPreferences.swift; sourceTree = "<group>"; };
+		B8CA32B0288F3B66BFEA2963 /* PTTransitionSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PTTransitionSurface.swift; sourceTree = "<group>"; };
+		F2F9BC61C21ACCEA7953D446 /* PTPreviewEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PTPreviewEngine.swift; sourceTree = "<group>"; };
+		C5A14756DF0482E85610F5DB /* PTTransitionPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PTTransitionPreviewView.swift; sourceTree = "<group>"; };
+		02E1239C7B6F2234080DEFC9 /* PTTransitionCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PTTransitionCard.swift; sourceTree = "<group>"; };
+		20C9C586C15C8305746489B2 /* PTPlayerAnimationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PTPlayerAnimationView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -4472,6 +4496,7 @@
 				B92E1D43C140C17E9CFBBD3F /* SystemControls */,
 				4C6BA5F6DC89C37D784CE9FF /* Video */,
 				FC1CCBF9B481352A70A79033 /* VideoSing */,
+				D8AE37D38DA1537DF5B645D4 /* PlayerTransitions */,
 				A8F6EB3AFE76E57ECB661F52 /* Views */,
 				DE8F6124FF9E2DCDC9925692 /* WatchConnect */,
 				114C52C2BCDFF6B4EF06844D /* WatchSync */,
@@ -5052,6 +5077,25 @@
 				2D87269E43BEDD4B7BF94BF2 /* CacheBudgetPlanner.swift */,
 			);
 			path = Caching;
+			sourceTree = "<group>";
+		};
+		D8AE37D38DA1537DF5B645D4 /* PlayerTransitions */ = {
+			isa = PBXGroup;
+			children = (
+				4C69CA7855ABA7F196F9E676 /* PTTransitionStyle.swift */,
+				71EB2D2928A285688CC1C016 /* PTTransitionProgress.swift */,
+				F779A2B83D6C2BCCA0FDFFEF /* PTTransitionContext.swift */,
+				3491EAA15D73F28C97C5DD36 /* PTTransitionState.swift */,
+				49777A8A9335E7EF96653154 /* PTTransitionProtocol.swift */,
+				09FA34657199ACF2A28AA893 /* PTTransitionCatalog.swift */,
+				DABEEE2891F5DB623B5CF30E /* PTTransitionPreferences.swift */,
+				B8CA32B0288F3B66BFEA2963 /* PTTransitionSurface.swift */,
+				F2F9BC61C21ACCEA7953D446 /* PTPreviewEngine.swift */,
+				C5A14756DF0482E85610F5DB /* PTTransitionPreviewView.swift */,
+				02E1239C7B6F2234080DEFC9 /* PTTransitionCard.swift */,
+				20C9C586C15C8305746489B2 /* PTPlayerAnimationView.swift */,
+			);
+			path = PlayerTransitions;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -6647,6 +6691,18 @@
 				FDAC9A7D26F321275D08279A /* WhatsNewManager.swift in Sources */,
 				4DDD30C39B581F603667A738 /* WhatsNewSheet.swift in Sources */,
 				B355CFEA16BC96B5FBD69110 /* WorkflowIntents.swift in Sources */,
+				8B5BDCEAAB749DA40D2743B8 /* PTTransitionStyle.swift in Sources */,
+				DAD4583FBA5381EBBBF75D60 /* PTTransitionProgress.swift in Sources */,
+				A30F296A882EA77AEAAF075C /* PTTransitionContext.swift in Sources */,
+				155474A369204125C2097D2A /* PTTransitionState.swift in Sources */,
+				79F52CDA2182A883A7177C16 /* PTTransitionProtocol.swift in Sources */,
+				5A0572211301EF2EE9C7A31D /* PTTransitionCatalog.swift in Sources */,
+				43710AC69591E1D30D159044 /* PTTransitionPreferences.swift in Sources */,
+				9AEA9A6266113A687ED45D05 /* PTTransitionSurface.swift in Sources */,
+				958B2BCED33B1BBC5D5E4588 /* PTPreviewEngine.swift in Sources */,
+				4C9BA3C6B7A397CA0EB3D538 /* PTTransitionPreviewView.swift in Sources */,
+				59A426872558A6C97FD7C1E0 /* PTTransitionCard.swift in Sources */,
+				ABFB8D5DA36CA946FADFEAFE /* PTPlayerAnimationView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

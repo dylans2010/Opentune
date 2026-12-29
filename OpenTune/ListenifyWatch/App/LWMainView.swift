@@ -188,49 +188,68 @@ struct LWPageView: View {
     }
 }
 
-/// A short menu for the pages that do not get their own tab.
+/// A clean grid of every page that does not get its own tab.
 struct LWMenuView: View {
     @EnvironmentObject private var app: LWAppCoordinator
     @EnvironmentObject private var connection: LWConnectionStateStore
 
+    private let columns = [
+        GridItem(.flexible(), spacing: 6),
+        GridItem(.flexible(), spacing: 6),
+    ]
+
     var body: some View {
-        List {
-            Section {
-                ForEach(LWPage.allCases) { page in
-                    NavigationLink(value: page) {
-                        Label(page.title, systemImage: page.symbol)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                LazyVGrid(columns: columns, spacing: 6) {
+                    ForEach(LWPage.allCases) { page in
+                        NavigationLink(value: page) {
+                            LWMenuTile(page: page)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
-            } header: {
-                Text("More")
-            }
 
-            Section {
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     Image(systemName: connection.statusSymbol)
+                        .font(.caption2)
                         .foregroundStyle(app.isReachable ? .green : .secondary)
-                    Text(connection.statusText)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    Text(app.isPaired ? connection.statusText : "Not set up yet")
+                        .font(.system(.caption2, design: .rounded))
+                        .foregroundStyle(LWPalette.secondaryText)
+                        .lineLimit(1)
                 }
-                if let device = app.deviceInfo {
-                    Text(device.displayDescription)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            } footer: {
-                Text(app.isPaired ? "Paired with your iPhone." : "Not set up yet.")
-                    .font(.footnote)
+                .padding(.horizontal, 4)
             }
-
-            #if DEBUG
-            Section {
-                NavigationLink("Diagnostics") {
-                    LWDiagnosticsView()
-                }
-            }
-            #endif
+            .padding(.horizontal, 2)
+            .padding(.bottom, 6)
         }
         .navigationTitle("Listenify")
+    }
+}
+
+private struct LWMenuTile: View {
+    let page: LWPage
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Image(systemName: page.symbol)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(LWPalette.accent)
+            Text(page.title)
+                .font(.system(.caption2, design: .rounded).weight(.semibold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 9)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(LWPalette.card)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(page.title)
     }
 }

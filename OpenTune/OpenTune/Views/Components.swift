@@ -1198,22 +1198,28 @@ enum LibraryDestination: Hashable {
     case collections
     case imported
     case likedSongs
+    case playlist(id: String)
     case automaticCollection(AutomaticCollection)
     case localCollection(title: String, subtitle: String, songs: [Song])
 }
 
 // MARK: - Add to Library / Playlist toast
 
+/// One compact "{song} Added To {destination}" toast. Tapping it opens the
+/// Library tab at the destination instead of presenting a sheet.
 struct SongAddToast: Identifiable, Equatable {
     enum Destination: Equatable {
-        case library
-        case playlist(id: String, name: String, songID: String)
+        case library(collection: String)
+        case playlist(id: String, songID: String)
     }
 
     let id = UUID()
-    let title: String
-    let message: String
+    let songTitle: String
+    let artworkURL: String?
+    let destinationName: String
     let destination: Destination
+
+    var message: String { "\(songTitle) Added To \(destinationName)" }
 }
 
 @MainActor
@@ -1231,40 +1237,34 @@ final class SongAddToastCenter: ObservableObject {
 
     func addedToLibrary(_ song: Song, collectionName: String = "Library") {
         show(SongAddToast(
-            title: "Added to \(collectionName)",
-            message: "“\(song.title)” is now in your \(collectionName).",
-            destination: .library
+            songTitle: song.title,
+            artworkURL: song.thumbnailUrl,
+            destinationName: collectionName,
+            destination: .library(collection: collectionName)
         ))
     }
 
     func addedToPlaylist(_ song: Song, playlistID: String, playlistName: String) {
         show(SongAddToast(
-            title: "Added to \(playlistName)",
-            message: "“\(song.title)” was added to the playlist.",
-            destination: .playlist(id: playlistID, name: playlistName, songID: song.videoId)
+            songTitle: song.title,
+            artworkURL: song.thumbnailUrl,
+            destinationName: playlistName,
+            destination: .playlist(id: playlistID, songID: song.videoId)
         ))
     }
 
     func addedSongsToPlaylist(_ songs: [Song], playlistID: String, playlistName: String) {
         guard let first = songs.first else { return }
-        let title = songs.count == 1 ? "Added to \(playlistName)" : "Added \(songs.count) Songs"
-        let message = songs.count == 1
-            ? "“\(first.title)” was added to the playlist."
-            : "\(songs.count) songs were added to \(playlistName)."
-        show(SongAddToast(
-            title: title,
-            message: message,
-            destination: .playlist(id: playlistID, name: playlistName, songID: first.videoId)
-        ))
+        addedToPlaylist(first, playlistID: playlistID, playlistName: playlistName)
     }
 
     func show(_ newToast: SongAddToast) {
         dismissTask?.cancel()
-        withAnimation(.spring(duration: 0.35, bounce: 0.15)) {
+        withAnimation(.spring(duration: 0.32, bounce: 0.12)) {
             toast = newToast
         }
         dismissTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(5))
+            try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
             self?.dismissToast()
         }
@@ -1298,71 +1298,61 @@ final class SongAddToastCenter: ObservableObject {
     }
 }
 
-struct SongAddToastBanner: View {
-    let toast: SongAddToast
-    let onOpenPlaylist: (String, String) -> Void
-    let onDismiss: () -> Void
+/// Asks the Library tab's `RoutedStack` to push a destination. Used by the
+/// toast so a tap lands in the real Library navigation instead of a sheet.
+struct LibraryNavigationRequest: Equatable {
+    let id = UUID()
+    let destination: LibraryDestination
+}
 
-    var body: some View {
-        Group {
-            if case .playlist(let playlistID, _, let songID) = toast.destination {
-                Button {
-                    onOpenPlaylist(playlistID, songID)
-                } label: {
-                    content(showsAction: true)
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Opens the playlist and highlights the song")
-            } else {
-                content(showsAction: false)
-            }
-        }
-        .accessibilityElement(children: .contain)
+@MainActor
+final class LibraryNavigationCenter: ObservableObject {
+    static let shared = LibraryNavigationCenter()
+
+    @Published private(set) var request: LibraryNavigationRequest?
+
+    private init() {}
+
+    func open(_ destination: LibraryDestination) {
+        request = LibraryNavigationRequest(destination: destination)
     }
 
-    @ViewBuilder
-    private func content(showsAction: Bool) -> some View {
-        HStack(spacing: AppSpacing.sm) {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(AppTheme.textAccent)
-                .font(.title3)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(toast.title)
-                    .font(.subheadline.weight(.semibold))
+    func consume(_ request: LibraryNavigationRequest) {
+        if self.request?.id == request.id { self.request = nil }
+    }
+}
+
+struct SongAddToastBanner: View {
+    let toast: SongAddToast
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 9) {
+                Artwork(url: toast.artworkURL, size: Art.row, corner: 9)
+                    .frame(width: 32, height: 32)
+
+                (Text(toast.songTitle).fontWeight(.semibold)
+                    + Text(" Added To \(toast.destinationName)").fontWeight(.regular))
+                    .font(.footnote)
                     .foregroundStyle(AppTheme.primaryText)
                     .lineLimit(1)
-                Text(toast.message)
-                    .font(.caption)
-                    .foregroundStyle(AppTheme.subtle)
-                    .lineLimit(2)
+                    .truncationMode(.middle)
             }
-            Spacer(minLength: 0)
-            if showsAction {
-                HStack(spacing: 2) {
-                    Text("View")
-                    Image(systemName: "chevron.right")
-                }
-                .font(.caption.weight(.bold))
-                .foregroundStyle(AppTheme.textAccent)
-            } else {
-                Button(action: onDismiss) {
-                    Image(systemName: "xmark")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(AppTheme.subtle)
-                        .frame(width: 28, height: 28)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Dismiss")
+            .padding(.leading, 6)
+            .padding(.trailing, 14)
+            .padding(.vertical, 6)
+            .background(.ultraThinMaterial, in: Capsule(style: .continuous))
+            .overlay {
+                Capsule(style: .continuous)
+                    .strokeBorder(.white.opacity(0.14), lineWidth: 0.5)
             }
+            .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
+            .contentShape(Capsule(style: .continuous))
         }
-        .padding(.horizontal, AppSpacing.md)
-        .padding(.vertical, AppSpacing.sm)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
-                .strokeBorder(AppTheme.accent.opacity(0.35), lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.22), radius: 12, y: 4)
+        .buttonStyle(.plain)
+        .accessibilityLabel(toast.message)
+        .accessibilityHint("Opens it in your Library")
     }
 }
 
@@ -1451,6 +1441,7 @@ extension View {
 
 struct RoutedStack<Content: View>: View {
     @State private var path = NavigationPath()
+    @ObservedObject private var libraryNavigation = LibraryNavigationCenter.shared
     var tab: AppTab? = nil
     @ViewBuilder var content: () -> Content
 
@@ -1492,6 +1483,7 @@ struct RoutedStack<Content: View>: View {
                     case .collections: LibraryView.CollectionsListView()
                     case .imported: LibraryView.ImportedListView()
                     case .likedSongs: LikedSongsView()
+                    case let .playlist(id): LocalPlaylistView(id: id).siriOnscreenEntity(.playlist(id: id))
                     case let .automaticCollection(collection): AutomaticCollectionDetailView(collection: collection)
                     case let .localCollection(title, subtitle, songs):
                         LocalCollectionDetailView(title: title, subtitle: subtitle, songs: songs)
@@ -1513,6 +1505,21 @@ struct RoutedStack<Content: View>: View {
             guard let tab, note.userInfo?["tab"] as? String == tab.rawValue else { return }
             path = NavigationPath()
         }
+        .onChange(of: libraryNavigation.request) { _, request in
+            guard tab == .library, let request else { return }
+            openLibraryRequest(request)
+        }
+        .onAppear {
+            guard tab == .library, let request = libraryNavigation.request else { return }
+            openLibraryRequest(request)
+        }
+    }
+
+    private func openLibraryRequest(_ request: LibraryNavigationRequest) {
+        var next = NavigationPath()
+        next.append(request.destination)
+        path = next
+        libraryNavigation.consume(request)
     }
 }
 

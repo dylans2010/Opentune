@@ -144,6 +144,14 @@ Every single time a task finishes, in this order, no exceptions:
   (`playerCollapsingArtwork`: one view, scaled and moved into the frame the live `MiniPlayer` reports); layers fade
   through `playerCollapseFade(_:)`; drags attach with `playerDismissalDrag()` (header, artwork, title row — never the
   dock or a scrolling pane). Don't read `progress` in `RootView` or `PlayerView` bodies.
+- Player Transitions (`OpenTune/PlayerTransitions/`, flag `com.listenify.PlayerTransitions.isEnabled`): when the
+  flag is on, `PlayerPresentationHost` swaps `PlayerCollapseSurface` for `PTTransitionSurface`, which keeps the same
+  root-overlay coordinator and `progress` contract but asks a `PTTransitionAnimating` style (`PTTransitionCatalog`,
+  32 pure progress-driven evaluators) for a `PTSample` each frame. Styles only change the sample; endpoints stay at
+  the legacy geometry, and the same surface renders the Appearance → Player Animation preview. Style choices,
+  expansion/collapse pair, speed and `hapticFeedback` persist via `PTTransitionPreferences`
+  (`playerTransitions.*` keys). `OpenTune.xcodeproj` lists these files explicitly — `xcodegen generate` also picks
+  them up from `project.yml`.
 - The player header's centre title is the playback source, never the song: every `player.play(_:from:source:)` and
   `ShuffleModePresenter.activate(…source:)` call passes a `PlaybackSource` (`.route` / `.library` when there is a page
   to return to, `.named(_:icon:)` otherwise — "Recently Played", "Top Tracks", the artist, the playlist). The title is
@@ -411,6 +419,12 @@ Every single time a task finishes, in this order, no exceptions:
   (Deezer public search, cached in `Caches/OpenTune/isrc.json`) identifies the recording; otherwise an on-device beat
   timeline (`HapticTimelineAnalyzer` / `HapticTimelineStore`, `Caches/OpenTune/Haptics/`) played against
   `Player.precisePosition`. Streamed songs are analyzed only off cellular, in the foreground, while playing.
+- Music Haptics customize (`HapticsSettingsSection`): `MusicHapticsManager.mixMode` (`.fullMix` / `.vocalsOnly`,
+  persisted as `haptics.mixMode`) filters the on-device timeline by its mid-band vocal flux (`HapticEvent.vocal`,
+  timeline format v2); Apple's haptic track cannot be filtered and always plays as the full mix. `strength` scales
+  play intensity (0.25 / 0.55 / 0.90 via `MusicHapticsStrength.scale`). `Play Sample` resolves the catalogue entry
+  for "Janice STFU" by Drake, streams a 30 s clip, suspends the current track's haptics/audio and restores the
+  pre-sample queue, track, position and play state when it stops.
 
 ## Playlists & intelligence
 

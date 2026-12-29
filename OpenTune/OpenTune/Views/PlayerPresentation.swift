@@ -35,6 +35,16 @@ final class PlayerTransitionCoordinator {
 
     private(set) var cover: Cover?
     private(set) var progress: CGFloat = 0
+    /// Direction of the current transition; picks the expansion or collapse
+    /// style when the Player Transitions advanced pair is enabled.
+    private(set) var ptDirection: PTDirection = .expanding
+    /// Last drag velocity, normalized to travel (+ = toward collapse).
+    private(set) var ptVelocity: CGFloat = 0
+
+    enum PTDirection {
+        case expanding
+        case collapsing
+    }
 
     var miniFrame: CGRect = .zero
     var miniArtworkFrame: CGRect = .zero
@@ -61,6 +71,9 @@ final class PlayerTransitionCoordinator {
         generation += 1
         let token = generation
         hasArtworkSource = cover == .nowPlaying
+        ptDirection = .expanding
+        ptVelocity = 0
+        transitionHaptic(PTTransitionPreferences.shared.customization.hapticFeedback ? .soft : nil)
         immediately {
             progress = 1
             self.cover = cover
@@ -78,6 +91,9 @@ final class PlayerTransitionCoordinator {
         generation += 1
         let token = generation
         dragAxis = nil
+        ptDirection = .collapsing
+        ptVelocity = velocity
+        transitionHaptic(PTTransitionPreferences.shared.customization.hapticFeedback ? .light : nil)
         guard progress < 0.999 else {
             finishClose()
             return
@@ -91,8 +107,11 @@ final class PlayerTransitionCoordinator {
         // Safety net: if a scroll or gesture interrupts the animation and the
         // completion never fires, finish the close instead of leaving the
         // player stuck on screen.
+        let safetyDelay = PTFeatureFlag.isEnabled
+            ? max(650, Int(PTTransitionPreferences.shared.duration(for: 0.46) * 1000) + 250)
+            : 650
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(650))
+            try? await Task.sleep(for: .milliseconds(safetyDelay))
             guard let self, token == self.generation, self.cover != nil else { return }
             self.finishClose()
         }
@@ -107,6 +126,8 @@ final class PlayerTransitionCoordinator {
 
     private func expand(velocity: CGFloat) {
         generation += 1
+        ptDirection = .expanding
+        ptVelocity = velocity
         withAnimation(animation(from: progress, to: 0, velocity: velocity)) {
             progress = 0
         }
@@ -119,6 +140,11 @@ final class PlayerTransitionCoordinator {
         }
     }
 
+    private func transitionHaptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle?) {
+        guard let style, PTFeatureFlag.isEnabled, PTTransitionPreferences.shared.customization.hapticFeedback else { return }
+        Haptics.impact(style)
+    }
+
     func dragChanged(translation: CGSize) {
         guard cover != nil else { return }
         if dragAxis == nil {
@@ -126,6 +152,7 @@ final class PlayerTransitionCoordinator {
             if dragAxis == .vertical { generation += 1 }
         }
         guard dragAxis == .vertical else { return }
+        ptDirection = .collapsing
         let next = PlayerCollapseGeometry.clamp(max(0, translation.height) / max(travel, 1))
         immediately { progress = next }
     }
@@ -138,6 +165,7 @@ final class PlayerTransitionCoordinator {
         defer { dragAxis = nil }
         guard cover != nil, dragAxis == .vertical else { return }
         let normalized = velocity.height / max(travel, 1)
+        ptVelocity = normalized
         switch PlayerCollapseSettle.resolve(progress: progress, velocity: normalized) {
         case .collapse: close(velocity: normalized)
         case .expand: expand(velocity: normalized)
@@ -146,8 +174,10 @@ final class PlayerTransitionCoordinator {
 
     private func animation(from: CGFloat, to: CGFloat, velocity: CGFloat) -> Animation {
         if reduceMotion { return .easeInOut(duration: 0.2) }
+        let base: Double = to > from ? 0.4 : 0.46
+        let duration = PTFeatureFlag.isEnabled ? PTTransitionPreferences.shared.duration(for: base) : base
         return .interpolatingSpring(
-            duration: to > from ? 0.4 : 0.46,
+            duration: duration,
             bounce: 0,
             initialVelocity: Double(PlayerCollapseSettle.springVelocity(progress: from, target: to, velocity: velocity))
         )
@@ -170,18 +200,23 @@ enum PlayerCollapseSpace {
 
 private struct PlayerCollapseFade: ViewModifier {
     @Environment(\.playerCollapse) private var geometry
+    @Environment(\.ptContentReveal) private var contentReveal
     let layer: PlayerCollapseGeometry.Layer
     let lifts: Bool
 
     func body(content: Content) -> some View {
+        // The backdrop stays put; controls follow the transition's staggered
+        // reveal when a Player Transitions style asks for one.
+        let reveal = layer == .backdrop ? 1 : contentReveal
         content
-            .opacity(Double(geometry?.opacity(of: layer) ?? 1))
+            .opacity(Double(geometry?.opacity(of: layer) ?? 1) * Double(reveal))
             .offset(y: lifts ? -(geometry?.lowerContentLift ?? 0) : 0)
     }
 }
 
 private struct PlayerCollapsingArtwork: ViewModifier {
     @Environment(\.playerCollapse) private var geometry
+    @Environment(\.ptArtworkMotion) private var artworkMotion
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var side: CGFloat = 0
     let pausedScale: CGFloat
@@ -213,6 +248,7 @@ private struct PlayerCollapsingArtwork: ViewModifier {
                         height: target.map { $0.midY - layout.midY } ?? 0
                     ))
             }
+            .modifier(PTArtworkMotionModifier(motion: morphs ? artworkMotion : nil))
     }
 
     private func clipRadius(_ geometry: PlayerCollapseGeometry?) -> CGFloat {
@@ -224,7 +260,10 @@ private struct PlayerCollapsingArtwork: ViewModifier {
         )
         let scale = max(displayed / side, 0.01)
         let radius = geometry.artworkCornerRadius(expanded: corner * pausedScale, compact: MiniPlayerMetrics.artworkCorner)
-        return min(radius / scale, side / 2)
+        // Player Transitions Morph blends the rounded tile into a circle.
+        let morph = morphs ? min(max(artworkMotion?.circleMorph ?? 0, 0), 1) : 0
+        let morphed = radius + (side / 2 - radius) * morph
+        return min(morphed / scale, side / 2)
     }
 }
 
@@ -330,10 +369,17 @@ private struct PlayerCollapseSurface<Expanded: View, Compact: View>: View, Anima
 
 struct PlayerPresentationHost: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @EnvironmentObject private var player: Player
+    @ObservedObject private var ptPreferences = PTTransitionPreferences.shared
     // Resolved once per presentation: walking the scene window hierarchy on
     // every animation frame was measurable overhead during the collapse.
     @State private var resolvedInsets: EdgeInsets?
+    // Player Transitions flag. A change during a gesture waits until the
+    // transition settles before swapping implementations.
+    @State private var ptEnabled = PTFeatureFlag.isEnabled
+    @State private var pendingPTEnabled: Bool?
+    @State private var ptAlbumColor: Color?
 
     var body: some View {
         let coordinator = PlayerTransitionCoordinator.shared
@@ -341,27 +387,44 @@ struct PlayerPresentationHost: View {
           GeometryReader { proxy in
             if let cover = coordinator.cover {
                 let insets = resolvedInsets ?? Self.insets(reported: safe.safeAreaInsets)
-                PlayerCollapseSurface(
-                    progress: coordinator.progress,
-                    container: proxy.size,
-                    safeAreaBottom: insets.bottom,
-                    miniFrame: coordinator.miniFrame,
-                    miniArtworkFrame: coordinator.miniArtworkFrame,
-                    expanded: PlayerView(
-                        initialPane: cover == .lyrics ? .lyrics : .cover,
-                        safeAreaInsets: insets
-                    )
-                    .equatable()
-                    .shuffleModeSheet(),
-                    compact: MiniPlayer(
-                        open: {},
-                        role: coordinator.hasArtworkSource ? .transitionRow : .transitionRowWithArtwork
-                    )
-                )
+                Group {
+                    if ptEnabled {
+                        PTTransitionSurface(
+                            progress: coordinator.progress,
+                            container: proxy.size,
+                            safeAreaBottom: insets.bottom,
+                            miniFrame: coordinator.miniFrame,
+                            miniArtworkFrame: coordinator.miniArtworkFrame,
+                            style: ptPreferences.effectiveStyle(
+                                for: coordinator.ptDirection == .collapsing ? .collapsing : .expanding
+                            ),
+                            customization: ptPreferences.customization,
+                            reduceMotion: reduceMotion,
+                            reduceTransparency: reduceTransparency,
+                            interactionPoint: nil,
+                            velocity: coordinator.ptVelocity,
+                            albumColor: ptAlbumColor,
+                            usesCompactAccessory: Self.usesCompactAccessory,
+                            expanded: expandedPlayer(cover: cover, insets: insets),
+                            compact: compactPlayer(coordinator: coordinator)
+                        )
+                    } else {
+                        PlayerCollapseSurface(
+                            progress: coordinator.progress,
+                            container: proxy.size,
+                            safeAreaBottom: insets.bottom,
+                            miniFrame: coordinator.miniFrame,
+                            miniArtworkFrame: coordinator.miniArtworkFrame,
+                            expanded: expandedPlayer(cover: cover, insets: insets),
+                            compact: compactPlayer(coordinator: coordinator)
+                        )
+                    }
+                }
                 .allowsHitTesting(coordinator.progress < 0.5)
                 .accessibilityAddTraits(.isModal)
                 .onAppear {
                     if resolvedInsets == nil { resolvedInsets = insets }
+                    ptEnabled = PTFeatureFlag.isEnabled
                     prefetchExpandedArtwork()
                 }
                 .onChange(of: travel(in: proxy.size, safeAreaBottom: insets.bottom), initial: true) { _, next in
@@ -378,6 +441,52 @@ struct PlayerPresentationHost: View {
         .onChange(of: PlayerTransitionCoordinator.shared.isPresented) { _, presented in
             if !presented { resolvedInsets = nil }
         }
+        .onChange(of: PlayerTransitionCoordinator.shared.progress) { _, value in
+            guard let pending = pendingPTEnabled, value <= 0.001 || value >= 0.999 else { return }
+            ptEnabled = pending
+            pendingPTEnabled = nil
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .featureFlagsDidChange)) { _ in
+            let next = PTFeatureFlag.isEnabled
+            let coordinator = PlayerTransitionCoordinator.shared
+            if !coordinator.isPresented || coordinator.progress <= 0.001 || coordinator.progress >= 0.999 {
+                ptEnabled = next
+                pendingPTEnabled = nil
+            } else {
+                pendingPTEnabled = next
+            }
+        }
+        .task(id: player.current?.thumbnailUrl) {
+            guard let url = player.current?.thumbnailUrl.artworkAt(Art.player) else {
+                ptAlbumColor = nil
+                return
+            }
+            guard let image = await ArtworkImageCache.shared.image(for: url, maxPixelSize: 96),
+                  let color = await ArtworkColorExtractor.shared.dominantColor(for: image, cacheKey: url.absoluteString) else { return }
+            guard !Task.isCancelled else { return }
+            ptAlbumColor = color
+        }
+    }
+
+    private static var usesCompactAccessory: Bool {
+        if #available(iOS 26.0, *) { return true }
+        return false
+    }
+
+    private func expandedPlayer(cover: PlayerTransitionCoordinator.Cover, insets: EdgeInsets) -> some View {
+        PlayerView(
+            initialPane: cover == .lyrics ? .lyrics : .cover,
+            safeAreaInsets: insets
+        )
+        .equatable()
+        .shuffleModeSheet()
+    }
+
+    private func compactPlayer(coordinator: PlayerTransitionCoordinator) -> some View {
+        MiniPlayer(
+            open: {},
+            role: coordinator.hasArtworkSource ? .transitionRow : .transitionRowWithArtwork
+        )
     }
 
     /// Warm the large artwork bucket before the expand animation reaches the

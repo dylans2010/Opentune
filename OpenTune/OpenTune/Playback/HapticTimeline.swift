@@ -5,6 +5,10 @@ struct HapticEvent: Codable, Hashable, Sendable {
     var time: Float
     var intensity: Float
     var sharpness: Float
+    /// 0...1 estimate of how much the event is carried by the vocal band
+    /// (≈150 Hz – 2 kHz, where voices and vocal-like melodies sit) instead of
+    /// low percussion. `nil` for timelines saved before this estimate existed.
+    var vocal: Float? = nil
 }
 
 enum HapticTimelineAnalyzer {
@@ -26,14 +30,17 @@ enum HapticTimelineAnalyzer {
         var lowState: Float = 0
         var midState: Float = 0
         var lowSum: Float = 0
+        var midSum: Float = 0
         var highSum: Float = 0
         var fullSum: Float = 0
         var inHop = 0
         var lowEnergy: [Float] = []
+        var midEnergy: [Float] = []
         var highEnergy: [Float] = []
         var fullEnergy: [Float] = []
         let expectedHops = Int(file.length) / hop + 1
         lowEnergy.reserveCapacity(expectedHops)
+        midEnergy.reserveCapacity(expectedHops)
         highEnergy.reserveCapacity(expectedHops)
         fullEnergy.reserveCapacity(expectedHops)
 
@@ -51,36 +58,45 @@ enum HapticTimelineAnalyzer {
                 sample *= scale
                 lowState += lowCoefficient * (sample - lowState)
                 midState += midCoefficient * (sample - midState)
+                let mid = midState - lowState
                 let high = sample - midState
                 lowSum += lowState * lowState
+                midSum += mid * mid
                 highSum += high * high
                 fullSum += sample * sample
                 inHop += 1
                 if inHop == hop {
                     let divisor = Float(hop)
                     lowEnergy.append(lowSum / divisor)
+                    midEnergy.append(midSum / divisor)
                     highEnergy.append(highSum / divisor)
                     fullEnergy.append(fullSum / divisor)
                     lowSum = 0
+                    midSum = 0
                     highSum = 0
                     fullSum = 0
                     inHop = 0
                 }
             }
         }
-        return events(low: lowEnergy, high: highEnergy, full: fullEnergy, hopDuration: Float(Double(hop) / sampleRate))
+        return events(low: lowEnergy, mid: midEnergy, high: highEnergy, full: fullEnergy, hopDuration: Float(Double(hop) / sampleRate))
     }
 
-    static func events(low: [Float], high: [Float], full: [Float], hopDuration: Float) -> [HapticEvent] {
+    static func events(low: [Float], mid: [Float]? = nil, high: [Float], full: [Float], hopDuration: Float) -> [HapticEvent] {
         let count = min(low.count, high.count, full.count)
         guard count > 16 else { return [] }
+        let midBand = mid.flatMap { $0.count == count ? $0 : nil }
         var lowFlux = [Float](repeating: 0, count: count)
+        var midFlux = [Float](repeating: 0, count: count)
         var highFlux = [Float](repeating: 0, count: count)
         var onset = [Float](repeating: 0, count: count)
         for index in 1..<count {
             lowFlux[index] = max(0, log1p(1_000 * low[index]) - log1p(1_000 * low[index - 1]))
+            if let midBand {
+                midFlux[index] = max(0, log1p(2_000 * midBand[index]) - log1p(2_000 * midBand[index - 1]))
+            }
             highFlux[index] = max(0, log1p(4_000 * high[index]) - log1p(4_000 * high[index - 1]))
-            onset[index] = lowFlux[index] + 0.6 * highFlux[index]
+            onset[index] = lowFlux[index] + 0.6 * highFlux[index] + 1.4 * midFlux[index]
         }
 
         let neighbourhood = 4
@@ -116,10 +132,18 @@ enum HapticTimelineAnalyzer {
         return peaks.map { peak in
             let total = lowFlux[peak.index] + highFlux[peak.index]
             let brightness = total > 0 ? highFlux[peak.index] / total : 0.5
+            let vocal: Float?
+            if midBand != nil {
+                let allFlux = lowFlux[peak.index] + midFlux[peak.index] + highFlux[peak.index]
+                vocal = allFlux > 0 ? min(1, max(0, midFlux[peak.index] / allFlux)) : 0
+            } else {
+                vocal = nil
+            }
             return HapticEvent(
                 time: Float(peak.index) * hopDuration,
                 intensity: min(1, 0.35 + 0.65 * min(1, peak.strength / reference)),
-                sharpness: 0.15 + 0.6 * brightness
+                sharpness: 0.15 + 0.6 * brightness,
+                vocal: vocal
             )
         }
     }
@@ -128,7 +152,7 @@ enum HapticTimelineAnalyzer {
 actor HapticTimelineStore {
     static let shared = HapticTimelineStore()
 
-    private static let formatVersion = 1
+    private static let formatVersion = 2
     private static let maxFiles = 400
 
     private struct Stored: Codable {

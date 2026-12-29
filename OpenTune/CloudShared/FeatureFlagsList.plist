@@ -533,6 +533,15 @@
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
+	<key>com.listenify.PlayerTransitions.isEnabled</key>
+	<dict>
+		<key>DevelopmentPhase</key>
+		<string>Beta</string>
+		<key>IsEnabled</key>
+		<true/>
+		<key>SupportedPlatform</key>
+		<string>iOS</string>
+	</dict>
 	<key>com.Listenify.PlaylistSuggestions.isEnabled</key>
 	<dict>
 		<key>DevelopmentPhase</key>

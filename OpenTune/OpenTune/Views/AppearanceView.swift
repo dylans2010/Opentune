@@ -426,6 +426,9 @@ struct AppearanceCustomizationView: View {
 
     @State private var customColor: Color = AccentStore.shared.activeColor
     @State private var showResetConfirm = false
+    @State private var showsPlayerAnimation = false
+    @State private var playerTransitionsEnabled = PTFeatureFlag.isEnabled
+    @ObservedObject private var ptPreferences = PTTransitionPreferences.shared
 
     private var appearance: AppearanceStore { AppearanceStore.shared }
     private var accentStore: AccentStore { AccentStore.shared }
@@ -459,10 +462,17 @@ struct AppearanceCustomizationView: View {
             backdropAndTintSection
             typographyAndLayoutSection
             nowPlayingTogglesSection
+            playerAnimationSection
             resetSection
         }
         .navigationTitle("Appearance")
         .navigationBarTitleDisplayMode(.inline)
+        .onReceive(NotificationCenter.default.publisher(for: .featureFlagsDidChange)) { _ in
+            playerTransitionsEnabled = PTFeatureFlag.isEnabled
+        }
+        .sheet(isPresented: $showsPlayerAnimation) {
+            PTPlayerAnimationView()
+        }
         .confirmationDialog(
             "Reset Appearance?",
             isPresented: $showResetConfirm,
@@ -740,6 +750,39 @@ struct AppearanceCustomizationView: View {
             Text("Now Playing & Mini Player")
         } footer: {
             Text("Car Now Playing View automatically replaces the player while a car audio route is connected. Motion artwork pauses with Reduce Motion, Low Power Mode, or thermal pressure.")
+        }
+    }
+
+    /// Shown only while `com.listenify.PlayerTransitions.isEnabled` is on.
+    @ViewBuilder
+    private var playerAnimationSection: some View {
+        if playerTransitionsEnabled {
+            Section {
+                Button {
+                    Haptics.selection()
+                    showsPlayerAnimation = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Label("Player Animation", systemImage: "film.stack")
+                            .foregroundStyle(AppTheme.primaryText)
+                        Spacer(minLength: 8)
+                        Text(ptPreferences.currentStyleName)
+                            .font(.subheadline)
+                            .foregroundStyle(AppTheme.subtle)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(AppTheme.subtle)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("appearance-player-animation")
+            } header: {
+                Text("Player")
+            } footer: {
+                Text("Choose how the mini player expands into Now Playing and collapses back.")
+            }
         }
     }
 

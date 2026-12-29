@@ -39,8 +39,6 @@ struct LWHomeView: View {
                 continueListening
                 quickPicks
                 recentlyPlayed
-                djAndRadio
-                downloadsShortcut
             }
             .padding(.horizontal, 4)
             .padding(.bottom, 12)
@@ -122,49 +120,6 @@ struct LWHomeView: View {
         }
     }
 
-    @ViewBuilder
-    private var djAndRadio: some View {
-        LWSectionHeader(title: "Listen Your Way")
-        HStack(spacing: 6) {
-            LWModeTile(
-                title: "DJ",
-                symbol: "waveform.path.ecg",
-                isOn: app.playback.snapshot?.djEnabled == true,
-                detail: app.playback.snapshot?.djEnabled == true ? "On" : "Off",
-                tint: featuredTint
-            )
-            LWModeTile(
-                title: "Radio",
-                symbol: "dot.radiowaves.left.and.right",
-                isOn: false,
-                detail: app.capabilities.supportsRadio ? "Ready" : "On iPhone",
-                tint: Color(red: 0.92, green: 0.36, blue: 0.58)
-            )
-        }
-    }
-
-    @ViewBuilder
-    private var downloadsShortcut: some View {
-        let report = app.syncStorageReport
-        LWSectionHeader(title: "Offline Music")
-        LWColorCard(tint: app.library.tracks.isEmpty ? LWPalette.neutralArtwork : Color(red: 0.20, green: 0.62, blue: 0.58), cornerRadius: 15) {
-            HStack(spacing: 8) {
-                LWProgressRing(progress: app.progressFraction ?? (app.engine.syncState == .synchronized ? 1 : 0), size: 34)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(app.phaseTitle)
-                        .font(.system(.footnote, design: .rounded).weight(.semibold))
-                        .foregroundStyle(.white)
-                    Text("\(LWFormat.bytes(report.audioBytes)) on this watch")
-                        .font(.system(.caption2, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.75))
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 7)
-        }
-    }
-
     // MARK: Data
 
     private var quickPickTracks: [LCWLibraryTrack] {
@@ -232,32 +187,3 @@ private struct LWQuickPickTile: View {
     }
 }
 
-private struct LWModeTile: View {
-    let title: String
-    let symbol: String
-    let isOn: Bool
-    let detail: String
-    let tint: Color
-
-    var body: some View {
-        LWColorCard(tint: tint, cornerRadius: 12) {
-            HStack(spacing: 5) {
-                Image(systemName: symbol)
-                    .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.9))
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(title)
-                        .font(.system(.caption2, design: .rounded).weight(.semibold))
-                        .foregroundStyle(.white)
-                    Text(detail)
-                        .font(.system(size: 9, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.75))
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(8)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title), \(detail)")
-    }
-}

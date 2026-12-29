@@ -1,5 +1,8 @@
 import SwiftUI
 
+/// Watch Settings, kept short: Playback, Sync, Storage, Connection and About.
+/// Everything the iPhone owns (playback mode, pairing, account) is only shown
+/// as a plain value, never duplicated as a control.
 struct LWSettingsView: View {
     @EnvironmentObject private var app: LWAppCoordinator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -7,202 +10,67 @@ struct LWSettingsView: View {
     @AppStorage("lcw.preferWiFi") private var preferWiFi = true
     @AppStorage("lcw.allowCellular") private var allowCellular = false
 
+    private let rowFont = Font.system(.footnote, design: .rounded)
+    private let valueFont = Font.system(.caption, design: .rounded)
+
+    private var featuredTint: Color {
+        LWArtworkStore.shared.color(for: app.playback.snapshot?.track?.artworkID)
+    }
+
     var body: some View {
         List {
             Section {
-                HStack {
-                    Text("Playback Mode")
-                        .font(.system(.footnote, design: .rounded))
-                    Spacer(minLength: 0)
-                    Text(playbackModeTitle)
-                        .font(.system(.caption, design: .rounded))
-                        .foregroundStyle(LWPalette.secondaryText)
-                }
-                .accessibilityElement(children: .combine)
+                valueRow("Playback Mode", value: playbackModeTitle)
 
                 Toggle(isOn: Binding(
                     get: { app.playback.snapshot?.shuffleEnabled == true },
                     set: { app.playback.setShuffle($0) }
                 )) {
                     Text("Shuffle")
-                        .font(.system(.footnote, design: .rounded))
+                        .font(rowFont)
                 }
                 .accessibilityLabel("Shuffle")
             } header: {
                 Text("Playback")
-            } footer: {
-                Text("The playback mode is chosen during setup in Devices on your iPhone.")
-                    .font(.system(.caption2, design: .rounded))
-                    .foregroundStyle(LWPalette.secondaryText)
             }
 
             Section {
-                HStack {
-                    Text("State")
-                        .font(.system(.footnote, design: .rounded))
-                    Spacer(minLength: 0)
-                    Text(syncPhaseTitle)
-                        .font(.system(.caption, design: .rounded))
-                        .foregroundStyle(LWPalette.secondaryText)
-                }
-                .accessibilityElement(children: .combine)
-
-                HStack {
-                    Text("Pending")
-                        .font(.system(.footnote, design: .rounded))
-                    Spacer(minLength: 0)
-                    Text("\(app.pendingMutationCount)")
-                        .font(.system(.caption, design: .rounded).monospacedDigit())
-                        .foregroundStyle(LWPalette.secondaryText)
-                }
-                .accessibilityElement(children: .combine)
-
-                Button {
-                    LWHaptics.tap()
+                valueRow("Status", value: app.phaseTitle)
+                actionRow("Sync Now") {
                     app.requestSync()
-                } label: {
-                    Text("Sync Now")
-                        .font(.system(.footnote, design: .rounded))
-                        .frame(maxWidth: .infinity)
                 }
-                .listRowBackground(Color.clear)
-
-                Button {
-                    LWHaptics.tap()
-                    app.requestRebuild()
-                } label: {
-                    Text("Send New Snapshot")
-                        .font(.system(.footnote, design: .rounded))
-                        .frame(maxWidth: .infinity)
-                }
-                .listRowBackground(Color.clear)
-                .disabled(!app.isReachable)
-
                 Toggle(isOn: $preferWiFi) {
                     Text("Prefer Wi-Fi")
-                        .font(.system(.footnote, design: .rounded))
+                        .font(rowFont)
                 }
                 .accessibilityLabel("Prefer Wi-Fi")
-
                 Toggle(isOn: $allowCellular) {
                     Text("Allow Cellular")
-                        .font(.system(.footnote, design: .rounded))
+                        .font(rowFont)
                 }
                 .accessibilityLabel("Allow cellular transfers")
             } header: {
                 Text("Synchronization")
             } footer: {
-                Text("Transfers are best effort. watchOS decides when they run, so timing is not guaranteed.")
+                Text("watchOS decides when transfers run, so timing is not guaranteed.")
                     .font(.system(.caption2, design: .rounded))
                     .foregroundStyle(LWPalette.secondaryText)
             }
 
             Section {
-                HStack {
-                    Text("Reduce Motion")
-                        .font(.system(.footnote, design: .rounded))
-                    Spacer(minLength: 0)
-                    LWStatusDot(isOn: reduceMotion, onLabel: "On", offLabel: "Off")
-                }
-                .accessibilityElement(children: .combine)
-
-                HStack {
-                    Text("Artwork Colours")
-                        .font(.system(.footnote, design: .rounded))
-                    Spacer(minLength: 0)
-                    LWStatusDot(isOn: artworkAvailable, onLabel: "Ready", offLabel: "Not synced")
-                }
-                .accessibilityElement(children: .combine)
+                valueRow("Music", value: LWFormat.bytes(app.syncStorageReport.audioBytes))
+                valueRow("Artwork", value: LWFormat.bytes(app.syncStorageReport.artworkBytes))
+                valueRow("Lyrics", value: LWFormat.bytes(LWLyricsCache.shared.totalBytes()))
             } header: {
-                Text("Appearance")
-            } footer: {
-                Text("Reduce Motion follows the watch system setting. Colours come from the album artwork the iPhone sent.")
-                    .font(.system(.caption2, design: .rounded))
-                    .foregroundStyle(LWPalette.secondaryText)
-            }
-
-            Section {
-                let report = app.syncStorageReport
-                HStack {
-                    Text("Music")
-                        .font(.system(.footnote, design: .rounded))
-                    Spacer(minLength: 0)
-                    Text(LWFormat.bytes(report.audioBytes))
-                        .font(.system(.caption, design: .rounded).monospacedDigit())
-                        .foregroundStyle(LWPalette.secondaryText)
-                }
-                .accessibilityElement(children: .combine)
-
-                HStack {
-                    Text("Artwork")
-                        .font(.system(.footnote, design: .rounded))
-                    Spacer(minLength: 0)
-                    Text(LWFormat.bytes(report.artworkBytes))
-                        .font(.system(.caption, design: .rounded).monospacedDigit())
-                        .foregroundStyle(LWPalette.secondaryText)
-                }
-                .accessibilityElement(children: .combine)
-
-                HStack {
-                    Text("Lyrics")
-                        .font(.system(.footnote, design: .rounded))
-                    Spacer(minLength: 0)
-                    Text(LWFormat.bytes(LWLyricsCache.shared.totalBytes()))
-                        .font(.system(.caption, design: .rounded).monospacedDigit())
-                        .foregroundStyle(LWPalette.secondaryText)
-                }
-                .accessibilityElement(children: .combine)
-
-                HStack {
-                    Text("Available")
-                        .font(.system(.footnote, design: .rounded))
-                    Spacer(minLength: 0)
-                    Text(LWFormat.bytes(report.availableBytes))
-                        .font(.system(.caption, design: .rounded).monospacedDigit())
-                        .foregroundStyle(LWPalette.secondaryText)
-                }
-                .accessibilityElement(children: .combine)
-            } header: {
-                Text("Storage")
+                Text("On This Watch")
             }
 
             Section {
                 HStack {
                     Text("Paired iPhone")
-                        .font(.system(.footnote, design: .rounded))
+                        .font(rowFont)
                     Spacer(minLength: 0)
                     LWStatusDot(isOn: app.isReachable, onLabel: "Connected", offLabel: "Away")
-                }
-                .accessibilityElement(children: .combine)
-
-                HStack {
-                    Text("Listenify pairing")
-                        .font(.system(.footnote, design: .rounded))
-                    Spacer(minLength: 0)
-                    Text(app.pairingState.title)
-                        .font(.system(.caption, design: .rounded))
-                        .foregroundStyle(LWPalette.secondaryText)
-                        .lineLimit(1)
-                }
-                .accessibilityElement(children: .combine)
-
-                HStack {
-                    Text("Watch revision")
-                        .font(.system(.footnote, design: .rounded))
-                    Spacer(minLength: 0)
-                    Text("\(app.watchRevision)")
-                        .font(.system(.caption, design: .rounded).monospacedDigit())
-                        .foregroundStyle(LWPalette.secondaryText)
-                }
-                .accessibilityElement(children: .combine)
-
-                HStack {
-                    Text("Imported")
-                        .font(.system(.footnote, design: .rounded))
-                    Spacer(minLength: 0)
-                    Text("\(app.importedSongCount) songs · \(app.importedPlaylistCount) playlists")
-                        .font(.system(.caption, design: .rounded).monospacedDigit())
-                        .foregroundStyle(LWPalette.secondaryText)
                 }
                 .accessibilityElement(children: .combine)
 
@@ -211,7 +79,7 @@ struct LWSettingsView: View {
                         LWEnterCodeView()
                     } label: {
                         Label("Connect to iPhone", systemImage: "iphone")
-                            .font(.system(.footnote, design: .rounded))
+                            .font(rowFont)
                     }
                     .accessibilityIdentifier("watch.settings.connect")
                 }
@@ -222,59 +90,71 @@ struct LWSettingsView: View {
                         app.resetPairing()
                     } label: {
                         Text("Unpair Apple Watch")
-                            .font(.system(.footnote, design: .rounded))
+                            .font(rowFont)
                             .frame(maxWidth: .infinity)
                     }
                     .listRowBackground(Color.clear)
                 }
 
-                Button {
-                    LWHaptics.tap()
+                actionRow("Refresh Connection") {
                     app.refreshConnection()
-                } label: {
-                    Text("Refresh Connection")
-                        .font(.system(.footnote, design: .rounded))
-                        .frame(maxWidth: .infinity)
                 }
-                .listRowBackground(Color.clear)
             } header: {
-                Text("Connectivity")
+                Text("Connection")
             } footer: {
-                Text("Repairing, changing accounts or removing this Apple Watch happens in Devices on your iPhone.")
+                Text(app.engine.isPaired ? "Repair or change accounts in Devices on your iPhone." : "Not set up yet.")
                     .font(.system(.caption2, design: .rounded))
                     .foregroundStyle(LWPalette.secondaryText)
             }
 
             Section {
-                infoRow("Listenify", value: appVersion)
-                infoRow("Protocol", value: "WSE v\(WSEConstants.protocolVersion)")
-                infoRow("watchOS", value: app.deviceInfo?.systemVersion ?? "Unknown")
-                infoRow("Crown volume", value: app.capabilities.supportsCrownVolume ? "Available" : "Not available")
-                infoRow("Independent playback", value: app.capabilities.supportsIndependentPlayback ? "Available" : "Not available")
+                valueRow("Listenify", value: appVersion)
+                valueRow("watchOS", value: app.deviceInfo?.systemVersion ?? "Unknown")
+                valueRow("Reduce Motion", value: reduceMotion ? "On" : "Off")
+                #if DEBUG
+                NavigationLink {
+                    LWDiagnosticsView()
+                } label: {
+                    Text("Diagnostics")
+                        .font(rowFont)
+                }
+                #endif
             } header: {
                 Text("About")
-            } footer: {
-                Text("Capabilities are reported by this Apple Watch and the connected iPhone. An unavailable capability is shown, never simulated.")
-                    .font(.system(.caption2, design: .rounded))
-                    .foregroundStyle(LWPalette.secondaryText)
             }
         }
         .listStyle(.carousel)
+        .listRowBackground(LWPalette.card)
+        .tint(LWPalette.accent)
         .navigationTitle("Settings")
+        .lkSolarium(tint: featuredTint)
     }
 
-    private func infoRow(_ title: String, value: String) -> some View {
+    private func valueRow(_ title: String, value: String) -> some View {
         HStack {
             Text(title)
-                .font(.system(.caption, design: .rounded))
+                .font(rowFont)
             Spacer(minLength: 0)
             Text(value)
-                .font(.system(.caption, design: .rounded))
+                .font(valueFont)
                 .foregroundStyle(LWPalette.secondaryText)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title): \(value)")
+    }
+
+    private func actionRow(_ title: String, action: @escaping () -> Void) -> some View {
+        Button {
+            LWHaptics.tap()
+            action()
+        } label: {
+            Text(title)
+                .font(rowFont)
+                .frame(maxWidth: .infinity)
+        }
+        .listRowBackground(Color.clear)
     }
 
     private var appVersion: String {
@@ -291,14 +171,5 @@ struct LWSettingsView: View {
         case .independent: return "Independent"
         case .automatic: return "Automatic"
         }
-    }
-
-    private var syncPhaseTitle: String {
-        app.phaseTitle
-    }
-
-    private var artworkAvailable: Bool {
-        guard let id = app.playback.snapshot?.track?.artworkID else { return false }
-        return LWArtworkStore.fileURL(for: id) != nil
     }
 }
