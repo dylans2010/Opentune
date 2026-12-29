@@ -110,6 +110,37 @@ private final class WSEWatchIncomingBox: @unchecked Sendable {
             logger.error("could not move incoming file: \(error.localizedDescription, privacy: .public)")
             return nil
         }
+        return makeRecord(target: target, metadata: metadata, rawTransferID: rawTransferID, base: base, ext: ext)
+    }
+
+    /// File delivered by the DEBUG simulator-only link (no WCSessionFile
+    /// exists on the simulator). Writes the bytes into the same incoming
+    /// folder and builds the same sidecar record, so the import pipeline is
+    /// identical.
+    func acceptSimulated(data: Data, metadata: [String: Any]) -> WSEIncomingFileRecord? {
+        let directory = currentDirectory()
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        } catch {
+            logger.error("cannot create incoming directory")
+            return nil
+        }
+        let rawTransferID = metadata[WSEConstants.transferIDKey] as? String
+        let safeID = (rawTransferID ?? UUID().uuidString).filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
+        let base = (safeID.isEmpty ? UUID().uuidString : safeID) + "-" + String(UUID().uuidString.prefix(8))
+        let ext = "bin"
+        let target = directory.appendingPathComponent(base + "." + ext)
+        do {
+            try data.write(to: target, options: .atomic)
+        } catch {
+            logger.error("could not store incoming file: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+        return makeRecord(target: target, metadata: metadata, rawTransferID: rawTransferID, base: base, ext: ext)
+    }
+
+    private func makeRecord(target: URL, metadata: [String: Any], rawTransferID: String?, base: String, ext: String) -> WSEIncomingFileRecord? {
+        let directory = currentDirectory()
         let size = Int64((try? target.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         let manifestData: Data? = {
             if let data = metadata["wse.manifest"] as? Data { return data }
@@ -188,6 +219,10 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
     private var storedReachable = false
     private var storedCompanionInstalled = true
     private var outbox: [WSEEnvelope] = []
+    #if DEBUG && targetEnvironment(simulator)
+    /// DEBUG simulator-only localhost transport. Never compiled for device.
+    private let simLink = WSESimulatorLink(role: .watch)
+    #endif
 
     var onWSEEnvelope: (@Sendable (WSEEnvelope) -> Void)?
     var onLCWEnvelope: (@Sendable (LCWEnvelope) -> Void)?
@@ -213,6 +248,12 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
     }
 
     func activate() {
+        #if DEBUG && targetEnvironment(simulator)
+        // Apple WatchConnectivity is never paired inside the simulator, so the
+        // DEBUG build carries the same envelopes over a localhost link.
+        activateSimulatorLink()
+        return
+        #endif
         lock.lock()
         let already = session
         lock.unlock()
@@ -252,7 +293,35 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
         return storedCompanionInstalled
     }
 
+    #if DEBUG && targetEnvironment(simulator)
+    private func activateSimulatorLink() {
+        simLink.onReachability = { [weak self] connected in
+            guard let self else { return }
+            self.updateActivation(connected ? .activated : .inactive, reachable: connected, companionInstalled: true)
+        }
+        simLink.onDictionary = { [weak self] dictionary in
+            self?.deliver(dictionary)
+        }
+        simLink.onData = { [weak self] data in
+            self?.deliverInlineSnapshot(data)
+        }
+        simLink.onFile = { [weak self] data, metadata in
+            guard let self else { return }
+            guard let record = WSEWatchIncomingBox.shared.acceptSimulated(data: data, metadata: metadata) else {
+                LWDiagnostics.shared.increment("receiveFileFailures")
+                return
+            }
+            let handler = self.onFile
+            DispatchQueue.main.async { handler?(record) }
+        }
+        simLink.start()
+    }
+    #endif
+
     var hasContentPending: Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        if simLink.pendingCount > 0 { return true }
+        #endif
         lock.lock()
         let current = session
         lock.unlock()
@@ -260,11 +329,15 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
     }
 
     var pendingTransferCount: Int {
+        #if DEBUG && targetEnvironment(simulator)
+        return simLink.pendingCount
+        #else
         lock.lock()
         let current = session
         lock.unlock()
         guard let current else { return 0 }
         return current.outstandingUserInfoTransfers.count + current.outstandingFileTransfers.count
+        #endif
     }
 
     var facts: WSEWatchConnectionFacts {
@@ -284,13 +357,20 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
     @discardableResult
     func sendDurable(_ envelope: WSEEnvelope) -> Bool {
         guard let dictionary = try? WSECodec.dictionary(for: envelope) else { return false }
+        #if DEBUG && targetEnvironment(simulator)
+        return simLink.send(dictionary: dictionary)
+        #else
         return sendRawUserInfo(dictionary, fallbackEnvelope: envelope)
+        #endif
     }
 
     /// Latest replaceable state. Never used as an event journal.
     @discardableResult
     func sendContext(_ envelope: LCWEnvelope) -> Bool {
         guard let dictionary = try? LCWCodec.dictionary(for: envelope) else { return false }
+        #if DEBUG && targetEnvironment(simulator)
+        return simLink.send(dictionary: dictionary)
+        #else
         lock.lock()
         let current = session
         let state = storedActivation
@@ -304,11 +384,15 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
         } catch {
             return sendRawUserInfo(dictionary)
         }
+        #endif
     }
 
     @discardableResult
     func sendContext(_ envelope: WSEEnvelope) -> Bool {
         guard let dictionary = try? WSECodec.dictionary(for: envelope) else { return false }
+        #if DEBUG && targetEnvironment(simulator)
+        return simLink.send(dictionary: dictionary)
+        #else
         lock.lock()
         let current = session
         let state = storedActivation
@@ -323,10 +407,14 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
             Self.logger.error("updateApplicationContext failed: \(error.localizedDescription, privacy: .public)")
             return sendDurable(envelope)
         }
+        #endif
     }
 
     @discardableResult
     func sendRawUserInfo(_ dictionary: [String: Any], fallbackEnvelope: WSEEnvelope? = nil) -> Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        return simLink.send(dictionary: dictionary)
+        #else
         lock.lock()
         let current = session
         let state = storedActivation
@@ -342,11 +430,15 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
         }
         current.transferUserInfo(dictionary)
         return true
+        #endif
     }
 
     /// Sends a legacy LCW payload now when the iPhone is reachable.
     @discardableResult
     func sendRawInteractive(_ dictionary: [String: Any]) -> Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        return simLink.send(dictionary: dictionary)
+        #else
         lock.lock()
         let current = session
         let state = storedActivation
@@ -355,6 +447,7 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
         guard let current, state == .activated, reachable else { return false }
         current.sendMessage(dictionary, replyHandler: nil, errorHandler: nil)
         return true
+        #endif
     }
 
     /// Re-reads WCSession facts for the interface.
@@ -389,6 +482,10 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
 
     func sendInteractive(_ envelope: WSEEnvelope) async throws {
         let payload = try WSECodec.dictionary(for: envelope)
+        #if DEBUG && targetEnvironment(simulator)
+        if simLink.send(dictionary: payload) { return }
+        throw WSEWatchSessionError.unreachable
+        #else
         let (current, state, reachable) = interactiveContext()
         guard let current else { throw WSEWatchSessionError.notActivated }
         guard state == .activated || state == .inactive else { throw WSEWatchSessionError.notActivated }
@@ -404,6 +501,7 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
                 box.finish(throwing: WSEWatchSessionError.timeout)
             }
         }
+        #endif
     }
 
     // MARK: Receiving

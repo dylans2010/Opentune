@@ -28,6 +28,12 @@ final class LWAppCoordinator: ObservableObject {
     @Published private(set) var preferences = LCWSyncPreferences()
     @Published private(set) var lyrics: LCWLyricsSnapshot?
     @Published private(set) var isPaired = false
+    /// True after the wearer picked "Start Listening" on the watch itself.
+    @Published private(set) var onboardingCompleted = false
+    /// A short message shown when a stand-alone action cannot run yet.
+    @Published var playbackNotice: String?
+
+    private static let onboardingKey = "lcw.onboarding.completed"
 
     // MARK: Collaborators
 
@@ -84,6 +90,7 @@ final class LWAppCoordinator: ObservableObject {
     func start() {
         guard !started else { return }
         started = true
+        onboardingCompleted = UserDefaults.standard.bool(forKey: Self.onboardingKey)
         installationID = WSEWatchIdentity.installationID()
         capabilities = LWCapabilitiesDetector.detect()
         router.localInstallationID = installationID
@@ -131,10 +138,31 @@ final class LWAppCoordinator: ObservableObject {
         )
     }
 
-    // MARK: Pairing and sync actions
+    // MARK: Onboarding and pairing actions
+
+    /// Stand-alone start: the watch app works at once without an iPhone.
+    func startListeningStandalone() {
+        onboardingCompleted = true
+        UserDefaults.standard.set(true, forKey: Self.onboardingKey)
+        syncPublishedState()
+    }
+
+    /// Pairing is optional and can be reached later from Settings.
+    func openPairingFromSettings() {
+        onboardingCompleted = true
+        UserDefaults.standard.set(true, forKey: Self.onboardingKey)
+        syncPublishedState()
+    }
 
     func submitPairingCode(_ digits: String) {
+        // Pairing means the wearer chose to connect an iPhone; leave the
+        // onboarding choice behind so the sync screen can show.
+        if !onboardingCompleted {
+            onboardingCompleted = true
+            UserDefaults.standard.set(true, forKey: Self.onboardingKey)
+        }
         engine.submitPairingCode(digits)
+        syncPublishedState()
     }
 
     func cancelPairingVerification() {
@@ -192,11 +220,19 @@ final class LWAppCoordinator: ObservableObject {
     }
 
     func toggleFavorite(songID: String) {
-        engine.toggleFavorite(songID: songID)
+        if isPaired {
+            engine.toggleFavorite(songID: songID)
+        } else {
+            _ = library.toggleFavoriteLocally(songID: songID)
+            objectWillChange.send()
+        }
     }
 
     func isFavorite(songID: String) -> Bool {
-        engine.librarySnapshot?.favoriteSongIDs.contains(songID) == true
+        if isPaired {
+            return engine.librarySnapshot?.favoriteSongIDs.contains(songID) == true
+        }
+        return library.isFavorite(songID: songID)
     }
 
     func handleAppForeground() {
@@ -212,12 +248,27 @@ final class LWAppCoordinator: ObservableObject {
     /// library in library order.
     func playSong(songID: String, queueIDs: [String]? = nil) {
         guard downloadsByItemID[songID] != nil else {
-            send(command: .playSong(id: songID))
+            playRemotelyOrExplain(.playSong(id: songID))
             return
         }
         let ids = queueIDs ?? library.tracks.map { $0.track.id }
-        if playback.playLocal(songID: songID, queueIDs: ids) { return }
-        send(command: .playSong(id: songID))
+        if playback.playLocal(songID: songID, queueIDs: ids) {
+            playbackNotice = nil
+            return
+        }
+        playRemotelyOrExplain(.playSong(id: songID))
+    }
+
+    /// Never redirect playback silently: when the watch cannot play the song
+    /// itself and no iPhone is paired, say so.
+    private func playRemotelyOrExplain(_ command: LCWPlaybackCommand) {
+        playbackNotice = nil
+        if isPaired {
+            send(command: command)
+            return
+        }
+        playbackNotice = "This song is not downloaded to Apple Watch. Pair your iPhone to stream it, or download it to the watch."
+        objectWillChange.send()
     }
 
     /// Plays the first downloaded song in `songIDs` locally; returns false when
@@ -233,13 +284,13 @@ final class LWAppCoordinator: ObservableObject {
 
     func playPlaylist(id: String, songIDs: [String]) {
         if playLocalQueue(songIDs: songIDs) { return }
-        send(command: .playPlaylist(id: id))
+        playRemotelyOrExplain(.playPlaylist(id: id))
     }
 
     func playCollection(songIDs: [String]) {
         if playLocalQueue(songIDs: songIDs) { return }
         if let first = songIDs.first {
-            send(command: .playSong(id: first))
+            playRemotelyOrExplain(.playSong(id: first))
         }
     }
 
@@ -367,7 +418,13 @@ final class LWAppCoordinator: ObservableObject {
             self?.engine.setFavorite(songID: songID, liked: liked)
         }
         playback.onLocalTrackStarted = { [weak self] songID in
-            self?.engine.recordPlay(songID: songID)
+            guard let self else { return }
+            if self.isPaired {
+                self.engine.recordPlay(songID: songID)
+            } else {
+                self.library.recordLocalPlay(songID: songID)
+                self.objectWillChange.send()
+            }
         }
     }
 
@@ -499,7 +556,7 @@ final class LWAppCoordinator: ObservableObject {
 
     private func applyLibrary(_ snapshot: WSESongLibrarySnapshot?) {
         guard let snapshot else {
-            library.restore(tracks: [], playlists: [], updatedAt: nil)
+            // No paired snapshot: keep the local watch library untouched.
             objectWillChange.send()
             return
         }
@@ -563,6 +620,9 @@ final class LWAppCoordinator: ObservableObject {
 
     private func mirrorPairing() {
         let paired = engine.isPaired
+        if paired, !wasPaired {
+            reconcileLocalChoicesToEngine()
+        }
         isPaired = paired
         let syncing = engine.shouldShowSyncScreen
         if paired, !wasPaired || wasSyncing && !syncing {
@@ -628,10 +688,26 @@ final class LWAppCoordinator: ObservableObject {
         objectWillChange.send()
     }
 
+    /// Sends favourites and plays made on the watch without a pairing. Local
+    /// library data is never erased by pairing.
+    private func reconcileLocalChoicesToEngine() {
+        let favorites = library.takeLocalFavoritesForReconciliation()
+        for songID in favorites where engine.librarySnapshot?.favoriteSongIDs.contains(songID) != true {
+            engine.setFavorite(songID: songID, liked: true)
+        }
+        library.clearLocalFavorites(favorites)
+        for songID in library.takePendingLocalPlays() {
+            engine.recordPlay(songID: songID)
+        }
+    }
+
     private func resolvedAppState() -> LWAppState {
         if !started { return .launching }
-        if !engine.isPaired { return .needsSetup }
-        if engine.shouldShowSyncScreen { return .waitingForDevice }
+        if engine.isPaired {
+            if engine.shouldShowSyncScreen { return .waitingForDevice }
+            return .ready
+        }
+        if !onboardingCompleted { return .onboarding }
         return .ready
     }
 

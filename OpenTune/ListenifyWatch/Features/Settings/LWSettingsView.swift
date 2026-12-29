@@ -206,6 +206,16 @@ struct LWSettingsView: View {
                 }
                 .accessibilityElement(children: .combine)
 
+                if !app.engine.isPaired {
+                    NavigationLink {
+                        LWEnterCodeView()
+                    } label: {
+                        Label("Connect to iPhone", systemImage: "iphone")
+                            .font(.system(.footnote, design: .rounded))
+                    }
+                    .accessibilityIdentifier("watch.settings.connect")
+                }
+
                 if app.engine.isPaired {
                     Button(role: .destructive) {
                         LWHaptics.tap()

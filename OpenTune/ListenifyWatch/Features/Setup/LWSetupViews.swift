@@ -3,6 +3,79 @@ import SwiftUI
 // Every screen here shows state that really exists: pairing answers and sync
 // progress come from WSEWatchEngine. Nothing invents progress or percentages.
 
+// MARK: - Stand-alone onboarding
+
+/// First run on Apple Watch. Listenify is a music app on its own: the wearer
+/// can start listening at once, or choose to connect an iPhone now. Pairing is
+/// optional and can also be started later from Settings.
+@MainActor
+struct LWOnboardingView: View {
+    @EnvironmentObject private var app: LWAppCoordinator
+    @State private var showPairing = false
+
+    var body: some View {
+        NavigationStack {
+            // The wearer picked "Sync with iPhone": show the six-digit code
+            // screen. Pairing is also reachable later from Settings.
+            if showPairing {
+                LWEnterCodeView()
+            } else {
+                ScrollView {
+                    VStack(spacing: 10) {
+                        Image(systemName: "waveform")
+                            .font(.title2)
+                            .foregroundStyle(.green)
+                            .accessibilityHidden(true)
+                        Text("Listenify")
+                            .font(.headline)
+                        Text("Use Apple Watch on its own, or sync your library from iPhone.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+
+                        Button {
+                            LWHaptics.tap()
+                            app.startListeningStandalone()
+                        } label: {
+                            Text("Start Listening")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.green)
+                        .accessibilityIdentifier("watch.onboarding.start")
+
+                        Button {
+                            LWHaptics.tap()
+                            showPairing = true
+                        } label: {
+                            Text("Sync with iPhone")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("watch.onboarding.sync")
+
+                        Text("Syncing is optional. You can connect an iPhone later in Settings.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding(.horizontal, 4)
+                }
+                .navigationTitle("Listenify")
+                .onAppear {
+                    #if DEBUG
+                    // Automation hook: `-WSEPairingCode` opens the real code
+                    // entry screen directly for the validation run.
+                    if ProcessInfo.processInfo.arguments.contains("-WSEPairingCode") {
+                        showPairing = true
+                    }
+                    #endif
+                }
+            }
+        }
+    }
+}
+
 // MARK: - Enter pairing code
 
 /// The only setup screen the watch needs: type the six-digit code the iPhone
@@ -12,6 +85,19 @@ struct LWEnterCodeView: View {
     @EnvironmentObject private var app: LWAppCoordinator
     @State private var code = ""
     @FocusState private var codeFocused: Bool
+
+    /// DEBUG automation hook: `-WSEPairingCode 123456` types the code shown on
+    /// the paired iPhone Simulator. Never reads anything in release builds.
+    private var launchPairingCode: String? {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        guard let index = args.firstIndex(of: "-WSEPairingCode"), index + 1 < args.count else { return nil }
+        let value = args[index + 1]
+        return value.count == 6 ? value : nil
+        #else
+        return nil
+        #endif
+    }
 
     private var digits: String { code.filter(\.isNumber) }
     private var canConnect: Bool { digits.count == 6 && !isVerifying }
@@ -36,6 +122,7 @@ struct LWEnterCodeView: View {
 
                 TextField("000000", text: $code)
                     .textContentType(.oneTimeCode)
+                    .accessibilityIdentifier("watch.pairing.code")
                     .multilineTextAlignment(.center)
                     .font(.system(.title2, design: .rounded).monospacedDigit())
                     .focused($codeFocused)
@@ -61,6 +148,7 @@ struct LWEnterCodeView: View {
                 .buttonStyle(.borderedProminent)
                 .tint(.green)
                 .disabled(!canConnect)
+                .accessibilityIdentifier("watch.pairing.connect")
 
                 if isVerifying {
                     Text("Waiting for your iPhone to confirm the code.")
@@ -89,7 +177,18 @@ struct LWEnterCodeView: View {
             .padding(.horizontal, 4)
         }
         .navigationTitle("Listenify")
-        .onAppear { codeFocused = true }
+        .onAppear {
+            codeFocused = true
+            #if DEBUG
+            if let launchCode = launchPairingCode, digits.isEmpty {
+                code = launchCode
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(1.0))
+                    connect()
+                }
+            }
+            #endif
+        }
     }
 
     private func connect() {

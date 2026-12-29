@@ -106,6 +106,19 @@ struct OpenTuneApp: App {
         AppPerformanceIntegration.attach(library: library, player: player)
         registerDeferredStartup(library: library, player: player, suggestions: suggestions)
         AppPerformanceSystem.shared.startup.markEssentialComplete()
+        #if DEBUG
+        // Simulator validation hook: `-WSETestFixture` inserts the fixture
+        // playlist through the real library, starts the watch engine and
+        // prints a fresh pairing code for the automated run.
+        if ProcessInfo.processInfo.arguments.contains("-WSETestFixture") {
+            Task { @MainActor in
+                let inserted = WatchSyncTestKit.insertFixture(into: library)
+                LCWIntegrationCenter.shared.start(library: library)
+                let code = WSEEngineCoordinator.shared.generatePairingCode()
+                NSLog("WSE_TESTKIT inserted=\(inserted) pairingCode=\(code)")
+            }
+        }
+        #endif
     }
 
     private func registerDeferredStartup(library: Library, player: Player, suggestions: PlaylistSuggestionStore) {

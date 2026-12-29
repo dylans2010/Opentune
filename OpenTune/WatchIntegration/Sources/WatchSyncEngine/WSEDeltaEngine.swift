@@ -113,8 +113,9 @@ public enum WSEDeltaEngine {
         }
 
         // Songs
-        let oldSongs = Dictionary(uniqueKeysWithValues: oldClean.songs.map { ($0.id, $0) })
-        let newSongs = Dictionary(uniqueKeysWithValues: newClean.songs.map { ($0.id, $0) })
+        // Duplicate ids in persisted data must never trap the sync engine.
+        let oldSongs = Dictionary(oldClean.songs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let newSongs = Dictionary(newClean.songs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for song in newClean.songs {
             if let previous = oldSongs[song.id] {
                 if previous != song {
@@ -129,8 +130,8 @@ public enum WSEDeltaEngine {
         }
 
         // Playlists
-        let oldPlaylists = Dictionary(uniqueKeysWithValues: oldClean.playlists.map { ($0.id, $0) })
-        let newPlaylists = Dictionary(uniqueKeysWithValues: newClean.playlists.map { ($0.id, $0) })
+        let oldPlaylists = Dictionary(oldClean.playlists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let newPlaylists = Dictionary(newClean.playlists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for playlist in newClean.playlists {
             guard let previous = oldPlaylists[playlist.id] else {
                 record(playlist.id, .playlist, .playlistCreated, WSEChangePayload(playlist: playlist))

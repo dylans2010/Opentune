@@ -10,8 +10,8 @@ struct LWRootView: View {
             switch app.appState {
             case .launching:
                 LWLaunchView()
-            case .needsSetup:
-                LWEnterCodeView()
+            case .onboarding:
+                LWOnboardingView()
             case .waitingForDevice:
                 LWSyncProgressView()
             case .ready:

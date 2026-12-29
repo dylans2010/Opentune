@@ -185,7 +185,7 @@ final class LWArtworkCache: ObservableObject {
             index = [:]
             return
         }
-        index = Dictionary(uniqueKeysWithValues: entries.map { ($0.artworkID, $0) })
+        index = Dictionary(entries.map { ($0.artworkID, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     private func saveIndex() {

@@ -16,6 +16,12 @@ struct LWApp: App {
                 .environmentObject(coordinator.connection)
                 .task {
                     coordinator.start()
+                    #if DEBUG
+                    // Automation hook for the simulator validation runs.
+                    if ProcessInfo.processInfo.arguments.contains("-WSEStartStandalone") {
+                        coordinator.startListeningStandalone()
+                    }
+                    #endif
                 }
                 .onChange(of: scenePhase) { phase in
                     if phase == .active {

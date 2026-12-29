@@ -677,4 +677,23 @@ final class WatchSyncEngineTests: XCTestCase {
         let legacy = try WSECapabilities.negotiate(local: WSECapabilities(), remote: both)
         XCTAssertEqual(legacy.supportsInlineSnapshots, false)
     }
+
+    // Regression: duplicate song and playlist ids in persisted or synced data
+    // must never trap the dictionary lookups in the delta engine.
+    func testDuplicateIdsNeverTrapDeltaDiff() {
+        var library = sampleLibrary()
+        library.songs.append(library.songs[0])
+        library.playlists.append(library.playlists[0])
+        let changes = WSEDeltaEngine.diff(
+            from: library,
+            to: library,
+            sourceDeviceID: "iphone",
+            accountScope: "scope-1",
+            baseRevision: 1
+        )
+        XCTAssertTrue(changes.isEmpty)
+        let clean = library.normalized()
+        XCTAssertEqual(clean.songs.filter { $0.id == "s1" }.count, 1)
+        XCTAssertEqual(clean.playlists.filter { $0.id == "p1" }.count, 1)
+    }
 }

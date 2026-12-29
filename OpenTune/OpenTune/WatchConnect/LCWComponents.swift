@@ -418,6 +418,28 @@ struct LCWAppleWatchSection: View {
             } else {
                 setupCard
             }
+            #if DEBUG
+            Divider()
+            Text("Watch Sync Test Kit (DEBUG)")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AppTheme.subtle)
+            Button("Insert Watch Sync Test Playlist") {
+                WatchSyncTestKit.insertFixture(into: library)
+                engine.syncNow()
+                NSLog("WSE_TESTKIT %@", WatchSyncTestKit.exportCounts(from: library))
+            }
+            Button("Remove Watch Sync Test Playlist") {
+                WatchSyncTestKit.removeFixture(from: library)
+                engine.syncNow()
+            }
+            Button("Insert 1,000-Song Benchmark Library") {
+                WatchSyncTestKit.insertBenchmarkLibrary(into: library, count: 1000)
+                engine.syncNow()
+            }
+            Button("Export Fixture Counts") {
+                NSLog("WSE_TESTKIT %@", WatchSyncTestKit.exportCounts(from: library))
+            }
+            #endif
         } header: {
             Text("Apple Watch")
         } footer: {

@@ -63,6 +63,27 @@ private final class WSEIncomingBox: @unchecked Sendable {
         lock.unlock()
     }
 
+    #if DEBUG && targetEnvironment(simulator)
+    /// Stores a file delivered by the DEBUG simulator-only link (no temporary
+    /// WatchConnectivity file exists on the simulator).
+    func saveSimulated(data: Data, transferID: String) -> URL? {
+        lock.lock()
+        let directory = self.directory
+        lock.unlock()
+        guard let directory else { return nil }
+        let safe = transferID.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
+        let name = safe.isEmpty ? UUID().uuidString : safe + "-" + UUID().uuidString.prefix(8)
+        let target = directory.appendingPathComponent(name + ".bin")
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try data.write(to: target, options: .atomic)
+            return target
+        } catch {
+            return nil
+        }
+    }
+    #endif
+
     func moveIn(_ fileURL: URL, transferID: String) -> URL? {
         lock.lock()
         let directory = self.directory
@@ -106,6 +127,10 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
 
     @ObservationIgnored private var session: WCSession?
     @ObservationIgnored private var hasActivated = false
+    #if DEBUG && targetEnvironment(simulator)
+    /// DEBUG simulator-only localhost transport. Never compiled for device.
+    @ObservationIgnored private let simLink = WSESimulatorLink(role: .phone)
+    #endif
     @ObservationIgnored private var wseHandler: (@MainActor (WSEEnvelope) -> Void)?
     @ObservationIgnored private var lcwHandler: (@MainActor (LCWEnvelope) -> Void)?
     @ObservationIgnored private var incomingFileHandler: (@MainActor (URL) -> Void)?
@@ -146,6 +171,12 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
     }
 
     func activateIfNeeded() {
+        #if DEBUG && targetEnvironment(simulator)
+        // Apple WatchConnectivity is never paired inside the simulator, so the
+        // DEBUG build carries the same envelopes over a localhost link.
+        activateSimulatorLink()
+        return
+        #endif
         guard !hasActivated else {
             refreshState()
             return
@@ -160,6 +191,37 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
         session.delegate = self
         session.activate()
     }
+
+    #if DEBUG && targetEnvironment(simulator)
+    private func activateSimulatorLink() {
+        guard !hasActivated else { return }
+        hasActivated = true
+        activation = .active
+        isWatchPaired = true
+        isWatchAppInstalled = true
+        simLink.onReachability = { [weak self] connected in
+            Task { @MainActor in
+                self?.isReachable = connected
+                self?.activation = .active
+            }
+        }
+        simLink.onDictionary = { [weak self] dictionary in
+            self?.receive(dictionary)
+        }
+        simLink.onFile = { [weak self] data, metadata in
+            let transferID = metadata[WSEConstants.transferIDKey] as? String ?? UUID().uuidString
+            guard let moved = WSEIncomingBox.shared.saveSimulated(data: data, transferID: transferID) else {
+                return
+            }
+            Task { @MainActor in
+                self?.fileTransferCount += 1
+                self?.lastReceivedAt = Date()
+                self?.incomingFileHandler?(moved)
+            }
+        }
+        simLink.start()
+    }
+    #endif
 
     func refreshState() {
         guard let session else { return }
@@ -179,10 +241,15 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
     /// Immediate request/response. Only used when the watch is reachable;
     /// everything durable must use queued transports.
     func sendInteractive(_ envelope: WSEEnvelope, timeout: TimeInterval = 10) async throws {
+        let dictionary = try WSECodec.dictionary(for: envelope)
+        #if DEBUG && targetEnvironment(simulator)
+        lastSentAt = Date()
+        if simLink.send(dictionary: dictionary) { return }
+        throw WSETransportError.notReachable
+        #else
         guard let session else { throw WSETransportError.notActivated }
         guard session.activationState == .activated else { throw WSETransportError.notActivated }
         guard session.isReachable else { throw WSETransportError.notReachable }
-        let dictionary = try WSECodec.dictionary(for: envelope)
         lastSentAt = Date()
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             let resumer = WSEOnceResumer(continuation)
@@ -202,11 +269,17 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
                 resumer.resume(.failure(WSETransportError.timeout))
             }
         }
+        #endif
     }
 
     /// Immediate binary payload when the watch is reachable. Used by the
     /// inline snapshot fast path; anything durable must use queued transports.
     func sendMessageDataInteractive(_ data: Data, timeout: TimeInterval = 15) async throws {
+        #if DEBUG && targetEnvironment(simulator)
+        lastSentAt = Date()
+        if simLink.send(data: data) { return }
+        throw WSETransportError.notReachable
+        #else
         guard let session else { throw WSETransportError.notActivated }
         guard session.activationState == .activated else { throw WSETransportError.notActivated }
         guard session.isReachable else { throw WSETransportError.notReachable }
@@ -223,38 +296,64 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
                 resumer.resume(.failure(WSETransportError.timeout))
             }
         }
+        #endif
     }
 
     /// Durable queued message. Delivered by the system later when needed.
     func sendUserInfo(_ envelope: WSEEnvelope) throws {
+        let dictionary = try WSECodec.dictionary(for: envelope)
+        #if DEBUG && targetEnvironment(simulator)
+        lastSentAt = Date()
+        if simLink.send(dictionary: dictionary) { return }
+        throw WSETransportError.notActivated
+        #else
         guard let session else { throw WSETransportError.notActivated }
         guard session.activationState == .activated else { throw WSETransportError.notActivated }
-        let dictionary = try WSECodec.dictionary(for: envelope)
         session.transferUserInfo(dictionary)
         lastSentAt = Date()
+        #endif
     }
 
     /// Latest replaceable state. Never used as an event queue.
     func updateApplicationContext(_ envelope: WSEEnvelope) throws {
+        let dictionary = try WSECodec.dictionary(for: envelope)
+        #if DEBUG && targetEnvironment(simulator)
+        lastSentAt = Date()
+        if simLink.send(dictionary: dictionary) { return }
+        throw WSETransportError.notActivated
+        #else
         guard let session else { throw WSETransportError.notActivated }
         guard session.activationState == .activated else { throw WSETransportError.notActivated }
-        let dictionary = try WSECodec.dictionary(for: envelope)
         try session.updateApplicationContext(dictionary)
         lastSentAt = Date()
+        #endif
     }
 
     /// Raw legacy LCW user info for compatibility messages.
     func sendRawUserInfo(_ dictionary: [String: Any]) throws {
+        #if DEBUG && targetEnvironment(simulator)
+        lastSentAt = Date()
+        if simLink.send(dictionary: dictionary) { return }
+        throw WSETransportError.notActivated
+        #else
         guard let session else { throw WSETransportError.notActivated }
         guard session.activationState == .activated else { throw WSETransportError.notActivated }
         session.transferUserInfo(dictionary)
         lastSentAt = Date()
+        #endif
     }
 
     /// Queues a file. Returns false when an identical transfer is already
     /// outstanding so the same work is never scheduled twice.
     @discardableResult
     func transferFile(at url: URL, metadata: [String: Any]) -> Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        guard let data = try? Data(contentsOf: url) else { return false }
+        var merged = metadata
+        merged["wse.protocolVersion"] = WSEConstants.protocolVersion
+        lastSentAt = Date()
+        return simLink.sendFile(data: data, metadata: merged)
+        #else
         guard let session, session.activationState == .activated else { return false }
         let transferID = metadata[WSEConstants.transferIDKey] as? String
         if let transferID {
@@ -275,10 +374,15 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
         lastSentAt = Date()
         logger.debug("queued file transfer kind=\(String(describing: metadata[WSEConstants.fileKindKey]), privacy: .public)")
         return true
+        #endif
     }
 
     /// Transfer ids currently queued or in flight with the system.
     var outstandingTransferIDs: Set<String> {
+        #if DEBUG && targetEnvironment(simulator)
+        // The simulator link delivers files immediately; nothing stays queued.
+        return []
+        #else
         var ids = Set<String>()
         for transfer in session?.outstandingFileTransfers ?? [] {
             if let id = transfer.file.metadata?[WSEConstants.transferIDKey] as? String {
@@ -286,6 +390,7 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
             }
         }
         return ids
+        #endif
     }
 
     /// Cancels queued file transfers selected by `shouldCancel`, which sees the
@@ -296,6 +401,9 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
     /// caller can reconcile its own queue state.
     @discardableResult
     func cancelFileTransfers(where shouldCancel: (_ transferID: String?, _ kind: String?) -> Bool) -> Set<String> {
+        #if DEBUG && targetEnvironment(simulator)
+        return []
+        #else
         guard let session else { return [] }
         var cancelled = Set<String>()
         for transfer in session.outstandingFileTransfers {
@@ -307,11 +415,16 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
             if let transferID { cancelled.insert(transferID) }
         }
         return cancelled
+        #endif
     }
 
     var outstandingTransferCount: Int {
+        #if DEBUG && targetEnvironment(simulator)
+        return simLink.pendingCount
+        #else
         guard let session else { return 0 }
         return session.outstandingFileTransfers.count + session.outstandingUserInfoTransfers.count
+        #endif
     }
 
     // MARK: Receive

@@ -4,7 +4,7 @@ import WatchKit
 /// Top-level state of the watch app.
 enum LWAppState: Equatable {
     case launching
-    case needsSetup
+    case onboarding
     case waitingForDevice
     case ready
     case recovery
@@ -105,16 +105,44 @@ struct LWRecoveryError: Equatable, Identifiable {
     var actionTitle: String
 }
 
-/// Library metadata that came from the iPhone (or the last sync). Never
-/// invents a track: everything here was received.
+/// The watch library. When paired it holds the synced snapshot; without a
+/// pairing it keeps its own saved library, favourites and listening history
+/// in Application Support. Local choices are reconciled (never erased) when a
+/// pairing is added later.
 @MainActor
 final class LWLibraryStore: ObservableObject {
     @Published private(set) var tracks: [LCWLibraryTrack] = []
     @Published private(set) var playlists: [LCWPlaylistSummary] = []
     @Published private(set) var isLoading = false
     @Published private(set) var lastUpdated: Date?
+    /// True when the current tracks came from a paired iPhone snapshot.
+    @Published private(set) var isSynced = false
+    /// Song ids the wearer favourited on the watch before/without a pairing.
+    private(set) var localFavoriteIDs: Set<String> = []
+    /// Song ids played locally while unpaired; sent to the iPhone on pairing.
+    private(set) var pendingLocalPlays: [String] = []
 
     private var tracksByID: [String: LCWLibraryTrack] = [:]
+    private let storage = LWStorage()
+    private var libraryURL: URL { storage.root.appendingPathComponent("library.json") }
+
+    private struct PersistedLibrary: Codable {
+        var tracks: [LCWLibraryTrack]
+        var playlists: [LCWPlaylistSummary]
+        var updatedAt: Date?
+        var isSynced: Bool
+        var localFavoriteIDs: [String]
+        var pendingLocalPlays: [String]
+        var localPlayedAt: [String: Date]
+        var localPlayCounts: [String: Int]
+    }
+
+    private var localPlayedAt: [String: Date] = [:]
+    private var localPlayCounts: [String: Int] = [:]
+
+    init() {
+        loadPersisted()
+    }
 
     var recentlyPlayed: [LCWLibraryTrack] {
         tracks
@@ -133,12 +161,28 @@ final class LWLibraryStore: ObservableObject {
         Set(tracks.filter { $0.track.isAvailableOffline }.map(\.id))
     }
 
+    /// Applies a snapshot received from the paired iPhone. Local favourites and
+    /// listening history are kept on top of it until the iPhone acknowledges.
     func apply(_ snapshot: LCWLibrarySnapshot) {
         isLoading = false
-        tracks = snapshot.tracks
-        playlists = snapshot.playlists
         lastUpdated = snapshot.generatedAt
-        tracksByID = Dictionary(uniqueKeysWithValues: snapshot.tracks.map { ($0.id, $0) })
+        isSynced = true
+        let localFavorites = localFavoriteIDs
+        let playedAt = localPlayedAt
+        let counts = localPlayCounts
+        tracks = snapshot.tracks.map { item in
+            var copy = item
+            if localFavorites.contains(copy.id) { copy.favorite = true }
+            if let played = playedAt[copy.id], played > (copy.lastPlayedAt ?? .distantPast) {
+                copy.lastPlayedAt = played
+            }
+            copy.playCount = max(copy.playCount, counts[copy.id] ?? 0)
+            return copy
+        }
+        playlists = snapshot.playlists
+        // Duplicate ids in a synced snapshot must never trap the app.
+        tracksByID = Dictionary(tracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        persist()
     }
 
     func markLoading() {
@@ -150,12 +194,14 @@ final class LWLibraryStore: ObservableObject {
         guard let index = tracks.firstIndex(where: { $0.id == trackID }) else { return }
         tracks[index].track.isAvailableOffline = true
         tracksByID[trackID] = tracks[index]
+        persist()
     }
 
     func clearOffline(trackID: String) {
         guard let index = tracks.firstIndex(where: { $0.id == trackID }) else { return }
         tracks[index].track.isAvailableOffline = false
         tracksByID[trackID] = tracks[index]
+        persist()
     }
 
     func search(_ query: String) -> [LCWLibraryTrack] {
@@ -205,10 +251,102 @@ final class LWLibraryStore: ObservableObject {
     }
 
     func restore(tracks: [LCWLibraryTrack], playlists: [LCWPlaylistSummary], updatedAt: Date?) {
-        self.tracks = tracks
+        // Duplicate ids must never trap the app.
+        let deduped = Dictionary(tracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        self.tracks = deduped.values.sorted { $0.id < $1.id }
         self.playlists = playlists
         self.lastUpdated = updatedAt
-        tracksByID = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) })
+        tracksByID = Dictionary(self.tracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        persist()
+    }
+
+    // MARK: Local (unpaired) library changes
+
+    func isFavorite(songID: String) -> Bool {
+        tracksByID[songID]?.favorite == true
+    }
+
+    /// Toggles a favourite without a paired iPhone. The change is stored on
+    /// the watch and sent to the iPhone when a pairing exists later.
+    @discardableResult
+    func toggleFavoriteLocally(songID: String) -> Bool {
+        guard let index = tracks.firstIndex(where: { $0.id == songID }) else { return false }
+        let next = !tracks[index].favorite
+        tracks[index].favorite = next
+        tracksByID[songID] = tracks[index]
+        if next {
+            localFavoriteIDs.insert(songID)
+        } else {
+            localFavoriteIDs.remove(songID)
+        }
+        persist()
+        return next
+    }
+
+    /// Records a play on the watch when no iPhone is paired.
+    func recordLocalPlay(songID: String) {
+        guard let index = tracks.firstIndex(where: { $0.id == songID }) else { return }
+        let now = Date()
+        tracks[index].lastPlayedAt = now
+        tracks[index].playCount += 1
+        tracksByID[songID] = tracks[index]
+        localPlayedAt[songID] = now
+        localPlayCounts[songID] = (localPlayCounts[songID] ?? 0) + 1
+        if !pendingLocalPlays.contains(songID) { pendingLocalPlays.append(songID) }
+        persist()
+    }
+
+    /// Local favourites waiting to be pushed to the iPhone after pairing.
+    func takeLocalFavoritesForReconciliation() -> [String] {
+        Array(localFavoriteIDs)
+    }
+
+    func clearLocalFavorites(_ ids: [String]) {
+        for id in ids { localFavoriteIDs.remove(id) }
+        persist()
+    }
+
+    func takePendingLocalPlays() -> [String] {
+        let ids = pendingLocalPlays
+        pendingLocalPlays.removeAll()
+        persist()
+        return ids
+    }
+
+    // MARK: Persistence
+
+    private func loadPersisted() {
+        guard let data = try? Data(contentsOf: libraryURL),
+              let saved = try? LCWCodec.decode(PersistedLibrary.self, from: data) else { return }
+        tracks = saved.tracks
+        playlists = saved.playlists
+        lastUpdated = saved.updatedAt
+        isSynced = saved.isSynced
+        localFavoriteIDs = Set(saved.localFavoriteIDs)
+        pendingLocalPlays = saved.pendingLocalPlays
+        localPlayedAt = saved.localPlayedAt
+        localPlayCounts = saved.localPlayCounts
+        tracksByID = Dictionary(tracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private func persist() {
+        let snapshot = PersistedLibrary(
+            tracks: tracks,
+            playlists: playlists,
+            updatedAt: lastUpdated,
+            isSynced: isSynced,
+            localFavoriteIDs: Array(localFavoriteIDs),
+            pendingLocalPlays: pendingLocalPlays,
+            localPlayedAt: localPlayedAt,
+            localPlayCounts: localPlayCounts
+        )
+        do {
+            try FileManager.default.createDirectory(at: storage.root, withIntermediateDirectories: true)
+            let data = try LCWCodec.encode(snapshot)
+            try data.write(to: libraryURL, options: .atomic)
+        } catch {
+            // Persistence failure must not stop playback or the UI.
+        }
     }
 }
 
