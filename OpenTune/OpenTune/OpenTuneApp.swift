@@ -366,6 +366,7 @@ struct OpenTuneApp: App {
                     switch phase {
                     case .active:
                         WSESyncScheduler.shared.scheduleNextIfNeeded()
+                        WSEEngineCoordinator.shared.syncToAvailableWatches()
                         Task { await FeatureFlags.refreshRemoteFlags() }
                         Task { await DownloadManager.primaryInstance()?.reconcileBackgroundSession() }
                         Task { await PendingTransferPickup.consumeNext(openShare: openShare) }

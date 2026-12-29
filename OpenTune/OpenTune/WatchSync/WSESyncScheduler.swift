@@ -58,7 +58,11 @@ final class WSESyncScheduler {
     private func handle(_ task: BGAppRefreshTask) {
         scheduleNextIfNeeded()
         let work = Task { @MainActor in
-            WSEEngineCoordinator.shared.scheduledBackgroundSync()
+            let engine = WSEEngineCoordinator.shared
+            if engine.state.preferences.automatic.automaticEnabled {
+                engine.syncToAvailableWatches()
+                engine.scheduledBackgroundSync()
+            }
             task.setTaskCompleted(success: true)
         }
         task.expirationHandler = {

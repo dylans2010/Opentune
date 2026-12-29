@@ -423,6 +423,89 @@ struct LWArtworkView: View {
     }
 }
 
+/// Artwork tile used by Library and Playlist buttons. One song shows its cover;
+/// two to four songs show a 2×2 mosaic, like the iPhone app.
+struct LWArtworkMosaic: View {
+    @ObservedObject private var cache = LWArtworkCache.shared
+    let artworkIDs: [String?]
+    var size: CGFloat = 30
+    var cornerRadius: CGFloat = 7
+    var fallbackSymbol: String = "music.note"
+
+    private var ids: [String] {
+        Array(artworkIDs.compactMap { id -> String? in
+            guard let id, !id.isEmpty else { return nil }
+            return id
+        }.prefix(4))
+    }
+
+    var body: some View {
+        let _ = cache.updateToken
+        Group {
+            if ids.isEmpty {
+                ZStack {
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.24), Color.black.opacity(0.20)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    Image(systemName: fallbackSymbol)
+                        .font(.system(size: max(11, size * 0.40), weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.92))
+                }
+                .frame(width: size, height: size)
+            } else if ids.count == 1 {
+                tile(ids[0], width: size, height: size)
+            } else if ids.count == 2 {
+                HStack(spacing: gap) {
+                    tile(ids[0], width: half, height: size)
+                    tile(ids[1], width: half, height: size)
+                }
+            } else {
+                VStack(spacing: gap) {
+                    HStack(spacing: gap) {
+                        tile(ids[0], width: half, height: half)
+                        tile(ids[1], width: half, height: half)
+                    }
+                    HStack(spacing: gap) {
+                        tile(ids[2], width: half, height: half)
+                        if ids.count > 3 {
+                            tile(ids[3], width: half, height: half)
+                        } else {
+                            Color.black.opacity(0.22).frame(width: half, height: half)
+                        }
+                    }
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .accessibilityHidden(true)
+        .onAppear { requestArtwork() }
+        .onChange(of: artworkIDs) { _ in requestArtwork() }
+    }
+
+    private var gap: CGFloat { 0.8 }
+    private var half: CGFloat { (size - gap) / 2 }
+
+    @ViewBuilder
+    private func tile(_ id: String, width: CGFloat, height: CGFloat) -> some View {
+        if let bitmap = LWArtworkStore.shared.bitmap(for: id) {
+            Image(decorative: bitmap.image, scale: 1)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(width: width, height: height)
+                .clipped()
+        } else {
+            LWPalette.neutralArtwork.frame(width: width, height: height)
+        }
+    }
+
+    private func requestArtwork() {
+        for id in ids { cache.request(id) }
+    }
+}
+
 // MARK: - Shared pieces
 
 struct LWSectionHeader: View {

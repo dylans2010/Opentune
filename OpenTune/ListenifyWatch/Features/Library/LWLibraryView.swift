@@ -36,12 +36,12 @@ struct LWLibraryView: View {
                     .padding(.top, 12)
                 } else {
                     VStack(spacing: 7) {
-                        colorRow("Songs", symbol: "music.note", detail: "\(app.library.tracks.count)", destination: .songs, tint: libraryTint)
-                        colorRow("Albums", symbol: "square.stack", detail: "\(albumCount)", destination: .albums, tint: albumTint)
-                        colorRow("Artists", symbol: "music.mic", detail: "\(artistCount)", destination: .artists, tint: Color(red: 0.84, green: 0.36, blue: 0.64))
-                        colorRow("Playlists", symbol: "list.bullet", detail: "\(app.library.playlists.count)", destination: .playlists, tint: playlistTint)
-                        colorRow("Favourites", symbol: "heart.fill", detail: "\(favouriteCount)", destination: .favourites, tint: Color(red: 0.94, green: 0.28, blue: 0.42))
-                        colorRow("Recently Played", symbol: "clock.arrow.circlepath", detail: "", destination: .recent, tint: Color(red: 0.92, green: 0.58, blue: 0.22))
+                        colorRow("Songs", symbol: "music.note", detail: "\(app.library.tracks.count)", destination: .songs, tint: libraryTint, artworkIDs: songArtworkIDs)
+                        colorRow("Albums", symbol: "square.stack", detail: "\(albumCount)", destination: .albums, tint: albumTint, artworkIDs: albumArtworkIDs)
+                        colorRow("Artists", symbol: "music.mic", detail: "\(artistCount)", destination: .artists, tint: Color(red: 0.84, green: 0.36, blue: 0.64), artworkIDs: artistArtworkIDs)
+                        colorRow("Playlists", symbol: "list.bullet", detail: "\(app.library.playlists.count)", destination: .playlists, tint: playlistTint, artworkIDs: playlistArtworkIDs)
+                        colorRow("Favourites", symbol: "heart.fill", detail: "\(favouriteCount)", destination: .favourites, tint: Color(red: 0.94, green: 0.28, blue: 0.42), artworkIDs: favouriteArtworkIDs)
+                        colorRow("Recently Played", symbol: "clock.arrow.circlepath", detail: "", destination: .recent, tint: Color(red: 0.92, green: 0.58, blue: 0.22), artworkIDs: recentArtworkIDs)
                     }
                     .padding(.horizontal, 2)
                     .padding(.vertical, 4)
@@ -81,15 +81,66 @@ struct LWLibraryView: View {
         return LWArtworkStore.shared.color(for: track?.track.artworkID ?? playlist.artworkID)
     }
 
-    private func colorRow(_ title: String, symbol: String, detail: String, destination: LWLibraryDestination, tint: Color) -> some View {
+    private var songArtworkIDs: [String?] {
+        Array(app.library.tracks.prefix(4).map { $0.track.artworkID })
+    }
+
+    private var favouriteArtworkIDs: [String?] {
+        Array(app.library.tracks.filter(\.favorite).prefix(4).map { $0.track.artworkID })
+    }
+
+    private var recentArtworkIDs: [String?] {
+        let recent = app.library.recentlyPlayed
+        let source = recent.isEmpty ? app.library.tracks : recent
+        return Array(source.prefix(4).map { $0.track.artworkID })
+    }
+
+    private var albumArtworkIDs: [String?] {
+        var seen = Set<String>()
+        var result: [String?] = []
+        for item in app.library.tracks {
+            let key = "\(item.track.album)|\(item.track.artist)"
+            if seen.insert(key).inserted {
+                result.append(item.track.artworkID)
+                if result.count == 4 { break }
+            }
+        }
+        return result
+    }
+
+    private var artistArtworkIDs: [String?] {
+        var seen = Set<String>()
+        var result: [String?] = []
+        for item in app.library.tracks {
+            if seen.insert(item.track.artist).inserted {
+                result.append(item.track.artworkID)
+                if result.count == 4 { break }
+            }
+        }
+        return result
+    }
+
+    private var playlistArtworkIDs: [String?] {
+        var result: [String?] = []
+        for playlist in app.library.playlists.prefix(4) {
+            if let first = app.library.tracks.first(where: { $0.playlists.contains(playlist.id) }) {
+                result.append(first.track.artworkID)
+            } else {
+                result.append(playlist.artworkID)
+            }
+        }
+        return result
+    }
+
+    private func colorRow(_ title: String, symbol: String, detail: String, destination: LWLibraryDestination, tint: Color, artworkIDs: [String?]) -> some View {
         NavigationLink(value: destination) {
             LWColorCard(tint: tint, cornerRadius: 16) {
                 HStack(spacing: 9) {
-                    Image(systemName: symbol)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 28, height: 28)
-                        .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    LWArtworkMosaic(artworkIDs: artworkIDs, size: 30, cornerRadius: 8, fallbackSymbol: symbol)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(.white.opacity(0.28), lineWidth: 0.7)
+                        )
                     Text(title)
                         .font(.system(.footnote, design: .rounded).weight(.bold))
                         .foregroundStyle(.white)
@@ -130,6 +181,12 @@ struct LWPlaylistsView: View {
     @EnvironmentObject private var app: LWAppCoordinator
     @State private var showCreate = false
 
+    private func playlistArtworkIDs(for playlist: LCWPlaylistSummary) -> [String?] {
+        let tracks = app.library.tracks.filter { $0.playlists.contains(playlist.id) }.prefix(4)
+        if tracks.isEmpty { return [playlist.artworkID] }
+        return tracks.map { $0.track.artworkID }
+    }
+
     var body: some View {
         List {
             Section {
@@ -157,7 +214,12 @@ struct LWPlaylistsView: View {
                 ForEach(app.library.playlists) { playlist in
                     NavigationLink(value: LWLibraryDestination.playlist(id: playlist.id)) {
                         HStack(spacing: 8) {
-                            LWArtworkView(artworkID: playlist.artworkID, size: 32, cornerRadius: 6)
+                            LWArtworkMosaic(
+                                artworkIDs: playlistArtworkIDs(for: playlist),
+                                size: 32,
+                                cornerRadius: 7,
+                                fallbackSymbol: "list.bullet"
+                            )
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(playlist.name)
                                     .font(.system(.footnote, design: .rounded).weight(.medium))
@@ -195,7 +257,12 @@ struct LWPlaylistDetailView: View {
         List {
             Section {
                 HStack(spacing: 8) {
-                    LWArtworkView(artworkID: playlist?.artworkID, size: 44, cornerRadius: 9)
+                    LWArtworkMosaic(
+                        artworkIDs: tracks.isEmpty ? [playlist?.artworkID] : tracks.prefix(4).map { $0.track.artworkID },
+                        size: 44,
+                        cornerRadius: 10,
+                        fallbackSymbol: "list.bullet"
+                    )
                     VStack(alignment: .leading, spacing: 1) {
                         Text(playlist?.name ?? "Playlist")
                             .font(.system(.footnote, design: .rounded).weight(.semibold))

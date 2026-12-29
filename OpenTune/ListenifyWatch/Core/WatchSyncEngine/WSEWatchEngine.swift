@@ -40,6 +40,7 @@ final class WSEWatchEngine {
     /// Automatic recovery timer. Sync never gives up while paired.
     private var autoRetryTask: Task<Void, Never>?
     private var autoRetryAttempt = 0
+    private var lastAutomaticPairingRequestAt: Date?
 
     init(store: WSEWatchStore = WSEWatchStore(), session: WSEWatchSessionManager = .shared, artwork: LWArtworkCache = .shared) {
         self.store = store
@@ -193,7 +194,38 @@ final class WSEWatchEngine {
                 sendStateReport()
             }
             flushPendingMutationsIfNeeded()
+        } else {
+            sendAutomaticPairingRequest()
         }
+    }
+
+    /// Asks the iPhone to start automatic pairing. The iPhone accepts only
+    /// when Automatic Watch Sync is on and answers with an internal challenge
+    /// that this watch confirms without showing a code screen.
+    private func sendAutomaticPairingRequest(force: Bool = false) {
+        guard !isPaired else { return }
+        if !force, let last = lastAutomaticPairingRequestAt, Date().timeIntervalSince(last) < 5 { return }
+        lastAutomaticPairingRequestAt = Date()
+        let identity = WSEWatchIdentity.deviceIdentity()
+        let body = WSEPairingRequest(
+            sessionID: UUID().uuidString,
+            nonce: UUID().uuidString,
+            initiatorDeviceID: watchID,
+            accountScope: nil,
+            expiresAt: Date().addingTimeInterval(WSEConstants.pairingCodeLifetime),
+            device: identity,
+            capabilities: WSEWatchIdentity.capabilities()
+        )
+        guard let envelope = try? WSEEnvelope(
+            type: .pairingRequest,
+            originDeviceID: watchID,
+            destinationDeviceID: nil,
+            expiresAt: body.expiresAt,
+            requiresAcknowledgement: true,
+            body: body
+        ) else { return }
+        _ = session.sendDurable(envelope)
+        log("pairing", "automaticRequest")
     }
 
     private func isFileAlreadyProcessed(_ record: WSEIncomingFileRecord) -> Bool {
@@ -226,6 +258,8 @@ final class WSEWatchEngine {
             if librarySnapshot == nil || state.syncStatus.state == .failed {
                 scheduleAutoRetry(delay: 2)
             }
+        } else if reachable {
+            sendAutomaticPairingRequest()
         }
         publish(persist: false)
     }
@@ -238,13 +272,18 @@ final class WSEWatchEngine {
             if librarySnapshot == nil || state.syncStatus.state == .failed || state.snapshotProgress != nil {
                 scheduleAutoRetry(delay: 2)
             }
+        } else {
+            sendAutomaticPairingRequest()
         }
     }
 
     /// Called by the watchOS background refresh task to keep syncing even when
     /// the app is not on screen.
     func handleBackgroundRefresh() {
-        guard isPaired else { return }
+        guard isPaired else {
+            sendAutomaticPairingRequest(force: true)
+            return
+        }
         resumePendingWork()
         sendHello()
         sendStateReport()
@@ -734,6 +773,11 @@ final class WSEWatchEngine {
             }
         }
         switch envelope.type {
+        case .pairingChallenge:
+            if !isPaired, let challenge = try? envelope.decodePayload(WSEPairingChallenge.self) {
+                log("pairing", "automaticChallengeReceived")
+                submitPairingCode(challenge.confirmationCode)
+            }
         case .pairingApproved:
             handlePairingApproved(envelope)
         case .pairingRejected:

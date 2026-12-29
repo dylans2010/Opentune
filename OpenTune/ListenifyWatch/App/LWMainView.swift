@@ -79,6 +79,21 @@ struct LWMainView: View {
             if args.contains("-WSEOpenSearch") {
                 path.append(LWPage.search)
             }
+            if args.contains("-WSEOpenLibrary") {
+                selectedTab = 2
+            }
+            if args.contains("-WSEOpenPlaylistDetail") {
+                selectedTab = 2
+                Task { @MainActor in
+                    for _ in 0..<30 {
+                        if !app.library.playlists.isEmpty { break }
+                        try? await Task.sleep(for: .seconds(1))
+                    }
+                    if let first = app.library.playlists.first {
+                        path.append(LWLibraryDestination.playlist(id: first.id))
+                    }
+                }
+            }
             if args.contains("-WSEOpenPlaylists") {
                 selectedTab = 2
                 Task { @MainActor in

@@ -1,8 +1,11 @@
 import SwiftUI
 
+/// Full-screen Now Playing. The song cover fills the whole watch display, with
+/// controls layered on dark scrims so text stays readable on bright art.
 struct LWNowPlayingView: View {
     @EnvironmentObject private var app: LWAppCoordinator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var cache = LWArtworkCache.shared
 
     @State private var tint: Color = LWPalette.background
     @State private var isScrubbing = false
@@ -10,18 +13,33 @@ struct LWNowPlayingView: View {
     @State private var crownValue: Double = 0.5
 
     var body: some View {
-        ZStack {
-            backdrop
-            content
+        GeometryReader { geometry in
+            let _ = cache.updateToken
+            ZStack {
+                if let track = app.playback.snapshot?.track {
+                    let fullSize = CGSize(width: geometry.size.width * 2, height: geometry.size.height * 2)
+                    fullCover(artworkID: track.artworkID, size: fullSize)
+                    scrims.frame(width: fullSize.width, height: fullSize.height)
+                    content(track: track)
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                } else {
+                    backdrop
+                    emptyContent
+                }
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
         }
+        .ignoresSafeArea()
         .background(LWPalette.background)
         .navigationTitle("")
         .task {
             app.playback.beginTicking()
             await loadTint()
+            requestPlaybackArtwork()
         }
         .onDisappear { app.playback.endTicking() }
         .onChange(of: app.playback.snapshot?.track?.artworkID) { _ in
+            requestPlaybackArtwork()
             Task { await loadTint() }
         }
         .onChange(of: app.playback.snapshot?.volume) { newValue in
@@ -29,7 +47,31 @@ struct LWNowPlayingView: View {
         }
     }
 
-    // MARK: Background
+    // MARK: Full-bleed cover
+
+    @ViewBuilder
+    private func fullCover(artworkID: String?, size: CGSize) -> some View {
+        if let artworkID, let bitmap = LWArtworkStore.shared.bitmap(for: artworkID) {
+            Image(decorative: bitmap.image, scale: 1)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size.width, height: size.height)
+                .clipped()
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: artworkID)
+        } else {
+            ZStack {
+                LinearGradient(
+                    colors: [tint.opacity(0.95), tint.opacity(0.55), LWPalette.background],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                Image(systemName: "music.note")
+                    .font(.system(size: 72, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.16))
+            }
+            .frame(width: size.width, height: size.height)
+        }
+    }
 
     private var backdrop: some View {
         LinearGradient(
@@ -38,77 +80,96 @@ struct LWNowPlayingView: View {
             endPoint: .bottom
         )
         .ignoresSafeArea()
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: tint)
+    }
+
+    private var scrims: some View {
+        VStack(spacing: 0) {
+            LinearGradient(
+                colors: [.black.opacity(0.58), .black.opacity(0.18), .clear],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 74)
+            Spacer(minLength: 0)
+            LinearGradient(
+                colors: [.clear, .black.opacity(0.52), .black.opacity(0.86)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 188)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 
     // MARK: Content
 
     @ViewBuilder
-    private var content: some View {
-        if let track = app.playback.snapshot?.track {
-            VStack(spacing: 5) {
-                HStack(spacing: 4) {
-                    LWScreenTitle(title: "Now Playing", tint: tint, alpha: 0.85, compact: true)
-                    Spacer(minLength: 0)
-                    LWRemoteStateBanner(isReachable: app.isReachable, isIndependent: app.playback.isIndependent)
-                }
-                .padding(.horizontal, 2)
+    private func content(track: LCWTrackSnapshot) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                LWScreenTitle(title: "Now Playing", tint: .black, alpha: 0.45, compact: true)
+                Spacer(minLength: 0)
+                LWRemoteStateBanner(isReachable: app.isReachable, isIndependent: app.playback.isIndependent)
+            }
+            .padding(.horizontal, 4)
+            .padding(.top, 52)
 
-                LWArtworkView(artworkID: track.artworkID, size: 96, cornerRadius: 16)
-                    .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: track.artworkID)
+            Spacer(minLength: 0)
 
-                VStack(spacing: 1) {
+            VStack(spacing: 3) {
+                VStack(spacing: 0) {
                     Text(track.title)
-                        .font(.system(.headline, design: .rounded).weight(.semibold))
+                        .font(.system(.caption, design: .rounded).weight(.bold))
+                        .foregroundStyle(.white)
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
-                        .minimumScaleFactor(0.75)
+                        .minimumScaleFactor(0.7)
                     Text(track.artist)
-                        .font(.system(.caption, design: .rounded))
-                        .foregroundStyle(LWPalette.secondaryText)
+                        .font(.system(size: 11, design: .rounded).weight(.medium))
+                        .foregroundStyle(.white.opacity(0.72))
                         .lineLimit(1)
                 }
-                .padding(.horizontal, 4)
+                .padding(.horizontal, 6)
 
                 progressBar(track: track)
                 transport
                 secondaryControls
 
-                // During local playback the crown already drives system volume;
-                // the companion volume control only makes sense for iPhone audio.
                 if app.capabilities.supportsCrownVolume && !app.playback.isIndependent {
                     volumeControl
                 }
             }
             .padding(.horizontal, 4)
             .padding(.bottom, 4)
-        } else {
-            VStack(spacing: 10) {
-                LWEmptyState(
-                    symbol: "music.note.list",
-                    title: "Nothing Playing",
-                    message: app.isReachable
-                        ? "Start a song on your iPhone, or pick one in the Library."
-                        : "Your iPhone is not reachable. Open Listenify on your iPhone to keep listening."
-                )
-                LWPrimaryButton(title: "Refresh", systemImage: "arrow.clockwise") {
-                    app.refreshConnection()
-                }
-            }
-            .padding(.horizontal, 6)
         }
+    }
+
+    private var emptyContent: some View {
+        VStack(spacing: 10) {
+            LWEmptyState(
+                symbol: "music.note.list",
+                title: "Nothing Playing",
+                message: app.isReachable
+                    ? "Start a song on your iPhone, or pick one in the Library."
+                    : "Your iPhone is not reachable. Open Listenify on your iPhone to keep listening."
+            )
+            LWPrimaryButton(title: "Refresh", systemImage: "arrow.clockwise") {
+                app.refreshConnection()
+            }
+        }
+        .padding(.horizontal, 6)
     }
 
     private func progressBar(track: LCWTrackSnapshot) -> some View {
         let duration = max(app.playback.duration, track.duration, 1)
         let position = isScrubbing ? scrubValue : min(app.playback.position, duration)
-        return VStack(spacing: 2) {
+        return VStack(spacing: 1) {
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.18))
+                    Capsule().fill(Color.white.opacity(0.24))
                     Capsule()
-                        .fill(LWPalette.accent)
+                        .fill(Color.white)
                         .frame(width: max(0, geometry.size.width * CGFloat(min(1, position / duration))))
                 }
                 .contentShape(Rectangle())
@@ -144,7 +205,7 @@ struct LWNowPlayingView: View {
                 Text(LWFormat.signedTime(duration - position)).accessibilityHidden(true)
             }
             .font(.system(size: 9, design: .rounded).monospacedDigit())
-            .foregroundStyle(LWPalette.secondaryText)
+            .foregroundStyle(.white.opacity(0.72))
         }
     }
 
@@ -154,7 +215,9 @@ struct LWNowPlayingView: View {
                 LWHaptics.tap()
                 app.playback.previous()
             } label: {
-                Image(systemName: "backward.fill").font(.system(size: 17))
+                Image(systemName: "backward.fill")
+                    .font(.system(size: 17))
+                    .foregroundStyle(.white)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Previous song")
@@ -164,10 +227,10 @@ struct LWNowPlayingView: View {
                 app.playback.toggle()
             } label: {
                 ZStack {
-                    Circle().fill(Color.white.opacity(0.16)).frame(width: 46, height: 46)
+                    Circle().fill(Color.white).frame(width: 42, height: 42)
                     Image(systemName: app.playback.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(.black)
                 }
             }
             .buttonStyle(.plain)
@@ -177,12 +240,13 @@ struct LWNowPlayingView: View {
                 LWHaptics.tap()
                 app.playback.next()
             } label: {
-                Image(systemName: "forward.fill").font(.system(size: 17))
+                Image(systemName: "forward.fill")
+                    .font(.system(size: 17))
+                    .foregroundStyle(.white)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Next song")
         }
-        .foregroundStyle(.white)
     }
 
     private var secondaryControls: some View {
@@ -192,7 +256,7 @@ struct LWNowPlayingView: View {
                 app.playback.setShuffle(!(app.playback.snapshot?.shuffleEnabled ?? false))
             } label: {
                 Image(systemName: "shuffle")
-                    .foregroundStyle(isShuffling ? LWPalette.accent : LWPalette.secondaryText)
+                    .foregroundStyle(isShuffling ? LWPalette.accent : Color.white.opacity(0.68))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Shuffle")
@@ -203,7 +267,7 @@ struct LWNowPlayingView: View {
                 app.playback.setRepeat(nextRepeatMode)
             } label: {
                 Image(systemName: repeatSymbol)
-                    .foregroundStyle(isRepeating ? LWPalette.accent : LWPalette.secondaryText)
+                    .foregroundStyle(isRepeating ? LWPalette.accent : Color.white.opacity(0.68))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Repeat")
@@ -214,7 +278,7 @@ struct LWNowPlayingView: View {
                 app.playback.setLiked(!isLiked)
             } label: {
                 Image(systemName: isLiked ? "heart.fill" : "heart")
-                    .foregroundStyle(isLiked ? LWPalette.accent : LWPalette.secondaryText)
+                    .foregroundStyle(isLiked ? LWPalette.accent : Color.white.opacity(0.68))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(isLiked ? "Remove from favourites" : "Add to favourites")
@@ -222,7 +286,7 @@ struct LWNowPlayingView: View {
             NavigationLink {
                 LWQueueView()
             } label: {
-                Image(systemName: "list.bullet").foregroundStyle(LWPalette.secondaryText)
+                Image(systemName: "list.bullet").foregroundStyle(Color.white.opacity(0.68))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Queue")
@@ -230,28 +294,26 @@ struct LWNowPlayingView: View {
             NavigationLink {
                 LWLyricsView()
             } label: {
-                Image(systemName: "quote.bubble").foregroundStyle(LWPalette.secondaryText)
+                Image(systemName: "quote.bubble").foregroundStyle(Color.white.opacity(0.68))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Lyrics")
         }
-        .font(.system(size: 14))
+        .font(.system(size: 13))
     }
 
-    /// Digital Crown volume. The crown only changes the volume the iPhone
-    /// reports; the system volume is never changed from here.
     private var volumeControl: some View {
         HStack(spacing: 5) {
             Image(systemName: crownValue <= 0.001 ? "speaker.slash.fill" : "speaker.wave.2.fill")
                 .font(.system(size: 10))
-                .foregroundStyle(LWPalette.secondaryText)
+                .foregroundStyle(.white.opacity(0.72))
             Text("Crown")
                 .font(.system(size: 9, design: .rounded))
-                .foregroundStyle(LWPalette.secondaryText)
+                .foregroundStyle(.white.opacity(0.72))
             Spacer(minLength: 0)
             Text("\(Int((crownValue * 100).rounded()))%")
                 .font(.system(size: 9, design: .rounded).monospacedDigit())
-                .foregroundStyle(LWPalette.secondaryText)
+                .foregroundStyle(.white.opacity(0.72))
         }
         .padding(.horizontal, 4)
         .digitalCrownRotation($crownValue)
@@ -296,5 +358,11 @@ struct LWNowPlayingView: View {
 
     private func loadTint() async {
         tint = LWArtworkStore.shared.color(for: app.playback.snapshot?.track?.artworkID)
+    }
+
+    private func requestPlaybackArtwork() {
+        if let artworkID = app.playback.snapshot?.track?.artworkID, !artworkID.isEmpty {
+            cache.request(artworkID)
+        }
     }
 }

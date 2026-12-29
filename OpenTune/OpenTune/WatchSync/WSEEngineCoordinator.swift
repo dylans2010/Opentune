@@ -46,6 +46,8 @@ final class WSEEngineCoordinator {
     @ObservationIgnored private var suppressingLibraryChanges = false
     @ObservationIgnored private var performance = WSEPerformanceMonitor()
     @ObservationIgnored private var fileObserver: NSObjectProtocol?
+    @ObservationIgnored private var sessionObserver: NSObjectProtocol?
+    @ObservationIgnored private var lastAutomaticChallengeAt: Date?
     @ObservationIgnored private var activeSnapshotID: String?
     /// True from `startBootstrap` until `finishPreparingSnapshot` resolves —
     /// covers the build window before queue tasks exist.
@@ -144,6 +146,70 @@ final class WSEEngineCoordinator {
             if state.queue.pendingCount > 0 || authoritativeSnapshot != nil {
                 pumpQueue()
             }
+        }
+        sessionObserver = NotificationCenter.default.addObserver(forName: .wseSessionStateChanged, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.syncToAvailableWatches() }
+        }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            self?.syncToAvailableWatches()
+        }
+    }
+
+    /// Automatic Watch Sync: runs on app start, on foreground and when a
+    /// paired watch becomes reachable. Syncs every available paired watch
+    /// without a code. When no relationship exists yet, sends an internal
+    /// challenge and lets the watch confirm it automatically.
+    func syncToAvailableWatches() {
+        guard state.preferences.automatic.automaticEnabled else { return }
+        if pairing.isPaired {
+            clearError()
+            _ = syncAuthoritativeFromLibrary(send: true)
+            sendHello()
+            reconcileFromWatch()
+            enqueueOfflineAudioIfNeeded()
+            pumpQueue()
+            refreshHealthReport()
+            WSESyncScheduler.shared.scheduleNextIfNeeded()
+            log("sync", "availableWatch")
+            return
+        }
+        guard session.activation == .active, session.isWatchPaired else { return }
+        let code: String
+        if pairing.isAwaitingResponse, let active = pairing.confirmationCode {
+            code = active
+        } else {
+            code = generatePairingCode()
+        }
+        sendAutomaticPairingChallenge(code: code)
+    }
+
+    private func sendAutomaticPairingChallenge(code: String) {
+        guard !pairing.isPaired, let expires = pairing.codeExpiresAt else { return }
+        if let last = lastAutomaticChallengeAt, Date().timeIntervalSince(last) < 1.5 { return }
+        let local = WSELocalDevice.identity(role: .iPhone)
+        let body = WSEPairingChallenge(
+            sessionID: "auto-\(UUID().uuidString)",
+            confirmationCode: code,
+            responderDeviceID: local.installationID,
+            expiresAt: expires,
+            device: local,
+            capabilities: WSELocalDevice.capabilities()
+        )
+        guard let envelope = try? WSEEnvelope(
+            type: .pairingChallenge,
+            originDeviceID: WSEKeychain.installationID,
+            destinationDeviceID: nil,
+            expiresAt: expires,
+            requiresAcknowledgement: true,
+            body: body
+        ) else { return }
+        do {
+            try session.sendUserInfo(envelope)
+            lastAutomaticChallengeAt = Date()
+            log("pairing", "automaticChallengeSent")
+        } catch {
+            logger.debug("automatic pairing challenge queued: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -1484,6 +1550,8 @@ final class WSEEngineCoordinator {
             return
         }
         switch envelope.type {
+        case .pairingRequest:
+            handlePairingRequest(envelope)
         case .pairingResponse:
             handlePairingResponse(envelope)
         case .hello:
@@ -1551,6 +1619,28 @@ final class WSEEngineCoordinator {
         default:
             break
         }
+    }
+
+    private func handlePairingRequest(_ envelope: WSEEnvelope) {
+        guard state.preferences.automatic.automaticEnabled else {
+            let rejection = pairing.rejectionEnvelope(
+                to: envelope.originDeviceID,
+                reason: "Automatic Watch Sync is off. Enter the code from your iPhone."
+            )
+            try? session.sendUserInfo(rejection)
+            return
+        }
+        if pairing.isPaired {
+            sendHello()
+            return
+        }
+        let code: String
+        if pairing.isAwaitingResponse, let active = pairing.confirmationCode {
+            code = active
+        } else {
+            code = generatePairingCode()
+        }
+        sendAutomaticPairingChallenge(code: code)
     }
 
     private func handlePairingResponse(_ envelope: WSEEnvelope) {
@@ -1949,7 +2039,7 @@ final class WSEEngineCoordinator {
             artist: song.artist,
             album: song.albumName ?? "",
             duration: Double(song.durationMs) / 1000,
-            artworkID: song.videoId,
+            artworkID: song.thumbnailUrl,
             providerID: "listenify",
             isExplicit: song.isExplicit == true,
             isLocal: song.isLocalTrack,

@@ -383,19 +383,52 @@ struct LCWStatusBadge: View {
     let text: String
     let isPositive: Bool
 
+    private var isWorking: Bool {
+        text.localizedCaseInsensitiveContains("transfer") ||
+        text.localizedCaseInsensitiveContains("prepar") ||
+        text.localizedCaseInsensitiveContains("sync") ||
+        text.localizedCaseInsensitiveContains("queued") ||
+        text.localizedCaseInsensitiveContains("applying") ||
+        text.localizedCaseInsensitiveContains("waiting") ||
+        text.localizedCaseInsensitiveContains("recover")
+    }
+
+    private var symbol: String {
+        if isPositive { return "checkmark.circle.fill" }
+        if isWorking { return "arrow.triangle.2.circlepath" }
+        return "exclamationmark.circle.fill"
+    }
+
+    private var tint: Color {
+        if isPositive { return Color(red: 0.18, green: 0.78, blue: 0.45) }
+        if isWorking { return Color(red: 0.98, green: 0.62, blue: 0.20) }
+        return Color(red: 0.95, green: 0.36, blue: 0.38)
+    }
+
     var body: some View {
         HStack(spacing: 5) {
-            Circle()
-                .fill(isPositive ? AppTheme.accent : AppTheme.subtle)
-                .frame(width: 6, height: 6)
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .bold))
+                .symbolEffect(.pulse, options: .repeating, isActive: isWorking && !isPositive)
             Text(text)
-                .font(.caption2.weight(.semibold))
+                .font(.system(.caption2, design: .rounded).weight(.bold))
                 .lineLimit(1)
         }
-        .padding(.horizontal, 9)
+        .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background((isPositive ? AppTheme.accent : AppTheme.subtle).opacity(0.14), in: Capsule())
-        .foregroundStyle(isPositive ? AppTheme.textAccent : AppTheme.subtle)
+        .foregroundStyle(.white)
+        .background(
+            LinearGradient(
+                colors: [tint, tint.opacity(0.78)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: Capsule()
+        )
+        .overlay(
+            Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 0.6)
+        )
+        .shadow(color: tint.opacity(0.28), radius: 5, y: 2)
     }
 }
 
@@ -448,6 +481,10 @@ struct LCWAppleWatchSection: View {
 
     // MARK: Not paired
 
+    private var automaticSyncEnabled: Bool {
+        engine.state.preferences.automatic.automaticEnabled
+    }
+
     private var setupCard: some View {
         VStack(alignment: .leading, spacing: AppSpacing.md) {
             HStack(alignment: .top, spacing: AppSpacing.sm) {
@@ -456,31 +493,69 @@ struct LCWAppleWatchSection: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Listenify on Apple Watch")
                         .font(.headline)
-                    Text("Generate a code and type it in Listenify on your watch. Your music then syncs over Wi-Fi.")
-                        .font(.footnote)
-                        .foregroundStyle(AppTheme.subtle)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if integrationEnabled && automaticSyncEnabled {
+                        Text("Keep your Apple Watch near and open Listenify. It connects and syncs by itself, with no code.")
+                            .font(.footnote)
+                            .foregroundStyle(AppTheme.subtle)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text("Generate a code and type it in Listenify on your watch. Your music then syncs over Wi-Fi.")
+                            .font(.footnote)
+                            .foregroundStyle(AppTheme.subtle)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
 
                 Spacer(minLength: 0)
             }
 
-            Button {
-                showSetup = true
-            } label: {
-                Label("Pair Apple Watch", systemImage: "number.square.fill")
-            }
-            .buttonStyle(LCWProminentButtonStyle())
-            .disabled(!integrationEnabled)
+            if integrationEnabled && automaticSyncEnabled {
+                HStack(spacing: AppSpacing.sm) {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(AppTheme.accent)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Syncing to Apple Watch…")
+                            .font(.subheadline.weight(.semibold))
+                        Text("Automatic Watch Sync is on and checks again every 12 hours.")
+                            .font(.caption2)
+                            .foregroundStyle(AppTheme.subtle)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(AppSpacing.sm)
+                .background(
+                    LinearGradient(
+                        colors: [AppTheme.accent.opacity(0.16), AppTheme.accent.opacity(0.05)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(AppTheme.accent.opacity(0.18), lineWidth: 0.8)
+                )
+            } else {
+                Button {
+                    showSetup = true
+                } label: {
+                    Label("Pair Apple Watch", systemImage: "number.square.fill")
+                }
+                .buttonStyle(LCWProminentButtonStyle())
+                .disabled(!integrationEnabled)
 
-            HStack(spacing: 6) {
-                Image(systemName: "info.circle")
-                Text("The code is single use and expires in five minutes.")
+                HStack(spacing: 6) {
+                    Image(systemName: "info.circle")
+                    Text("The code is single use and expires in five minutes.")
+                }
+                .font(.caption2)
+                .foregroundStyle(AppTheme.subtle)
             }
-            .font(.caption2)
-            .foregroundStyle(AppTheme.subtle)
         }
         .padding(.vertical, AppSpacing.xxs)
+        .onAppear { engine.syncToAvailableWatches() }
     }
 
     // MARK: Paired
@@ -498,16 +573,11 @@ struct LCWAppleWatchSection: View {
                         height: 70
                     )
 
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 6) {
                         Text(watch.deviceName)
                             .font(.headline)
                             .foregroundStyle(AppTheme.primaryText)
-                        Text("watchOS \(watch.systemVersion) · Listenify \(watch.appVersion.isEmpty ? "—" : watch.appVersion)")
-                            .font(.footnote)
-                            .foregroundStyle(AppTheme.subtle)
-                            .lineLimit(1)
                         LCWStatusBadge(text: engine.syncState.title, isPositive: positive)
-                            .padding(.top, 2)
                     }
 
                     Spacer(minLength: 0)
@@ -521,13 +591,6 @@ struct LCWAppleWatchSection: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Manage Watch")
             .accessibilityHint("Opens watch sync settings and tools")
-
-            VStack(spacing: AppSpacing.xs) {
-                LCWInfoRow(title: "Library", value: "\(engine.importedSongCount) songs · \(engine.importedPlaylistCount) playlists")
-                rowDivider
-                LCWInfoRow(title: "Last sync", value: LCWFormatters.relative(engine.lastSyncAt))
-            }
-            .lcwInnerSurface()
 
             if engine.syncState.isWorking {
                 VStack(alignment: .leading, spacing: 4) {

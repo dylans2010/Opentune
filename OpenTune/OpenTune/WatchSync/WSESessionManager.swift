@@ -203,6 +203,7 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
             Task { @MainActor in
                 self?.isReachable = connected
                 self?.activation = .active
+                NotificationCenter.default.post(name: .wseSessionStateChanged, object: nil)
             }
         }
         simLink.onDictionary = { [weak self] dictionary in
@@ -234,6 +235,7 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
         case .notActivated: activation = .notActivated
         @unknown default: activation = .unknown
         }
+        NotificationCenter.default.post(name: .wseSessionStateChanged, object: nil)
     }
 
     // MARK: Transports
@@ -557,4 +559,5 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
 
 extension Notification.Name {
     static let wseFileTransferFailed = Notification.Name("com.opentune.ios.wse.fileTransferFailed")
+    static let wseSessionStateChanged = Notification.Name("com.opentune.ios.wse.sessionStateChanged")
 }

@@ -101,9 +101,6 @@ struct LWManageSettingsView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(engine.pairedWatch?.deviceName ?? "Apple Watch")
                         .font(.headline)
-                    Text("watchOS \(engine.pairedWatch?.systemVersion ?? "—") · Listenify \((engine.pairedWatch?.appVersion ?? "").isEmpty ? "—" : engine.pairedWatch?.appVersion ?? "")")
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.subtle)
                     LCWStatusBadge(
                         text: engine.syncState.title,
                         isPositive: engine.syncState == .synchronized || engine.syncState == .paired
@@ -112,6 +109,9 @@ struct LWManageSettingsView: View {
                 Spacer(minLength: 0)
             }
             LCWInfoRow(title: "Model", value: engine.pairedWatch?.modelIdentifier ?? "Unknown")
+            LCWInfoRow(title: "watchOS version", value: engine.pairedWatch?.systemVersion ?? "—")
+            LCWInfoRow(title: "Listenify version", value: (engine.pairedWatch?.appVersion ?? "").isEmpty ? "—" : engine.pairedWatch?.appVersion ?? "—")
+            LCWInfoRow(title: "Library", value: "\(engine.importedSongCount) songs · \(engine.importedPlaylistCount) playlists")
             LCWInfoRow(title: "Connection", value: engine.session.connectionSummary)
             LCWInfoRow(title: "Protocol", value: "v\(WSEConstants.protocolVersion) · schema \(WSEConstants.schemaVersion)")
             LCWInfoRow(title: "Last successful sync", value: LCWFormatters.relative(engine.lastSyncAt))
@@ -188,7 +188,18 @@ struct LWManageSettingsView: View {
             } label: {
                 Label("Rebuild Watch Library", systemImage: "arrow.clockwise")
             }
-            Toggle("Automatic Sync", isOn: preferenceBinding(\.automatic.automaticEnabled))
+            Toggle("Automatic Watch Sync", isOn: Binding(
+                get: { engine.state.preferences.automatic.automaticEnabled },
+                set: { enabled in
+                    update { preferences in
+                        preferences.automatic.automaticEnabled = enabled
+                    }
+                    if enabled {
+                        engine.syncToAvailableWatches()
+                    }
+                }
+            ))
+            LCWInfoRow(title: "Automatic pairing", value: engine.state.preferences.automatic.automaticEnabled ? "On · no code needed" : "Off")
             Button {
                 engine.scheduledBackgroundSync()
             } label: {
