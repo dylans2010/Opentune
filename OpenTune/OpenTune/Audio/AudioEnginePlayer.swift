@@ -679,7 +679,7 @@ final class AudioEnginePlayer {
         realtimeSeekLoopTask = Task { @MainActor [weak self] in
             guard let self else { return }
             defer {
-                self.singSeek.finishIfDrained()
+                _ = self.singSeek.finishIfDrained()
                 self.realtimeSeekLoopTask = nil
             }
             while let request = self.singSeek.takeLatest() {

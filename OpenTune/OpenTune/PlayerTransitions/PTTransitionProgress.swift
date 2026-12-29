@@ -50,7 +50,6 @@ enum PTProgress {
     /// Damped spring bump: 0 at both endpoints, overshoots slightly past 1.
     static func springBell(_ x: CGFloat, resistance: CGFloat = 1) -> CGFloat {
         let t = clamp(x)
-        let decay = exp(-2.2 * t)
         return sin(pi * 3 * t) * (1 - t) * resistance
     }
 

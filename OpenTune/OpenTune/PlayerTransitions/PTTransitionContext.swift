@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import OpenTuneCore
 
 /// A plain RGB triple so transition math stays free of SwiftUI types and
 /// stays `Sendable`.

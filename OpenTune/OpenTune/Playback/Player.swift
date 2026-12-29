@@ -1992,6 +1992,10 @@ final class Player: ObservableObject {
                     default: kind = .quickPicks
                     }
                     originID = collection.id
+                case let .playlist(id):
+                    kind = .playlist
+                    originID = id
+                    playlistID = id
                 case let .localCollection(title, _, _):
                     kind = .playlist
                     originID = title

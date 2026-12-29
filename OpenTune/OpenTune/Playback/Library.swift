@@ -1032,7 +1032,7 @@ final class Library: ObservableObject {
             song.thumbnailUrl = nil
         }
 
-        store.updateImportedTrack(song)
+        _ = store.updateImportedTrack(song)
         refresh()
     }
 

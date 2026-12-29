@@ -25,9 +25,7 @@ enum SiriActionRegistry {
         var intents = playbackIntents + queueIntents + playlistIntents + libraryIntents + shuffleIntents + djIntents
             + recommendationIntents + audioIntents + downloadIntents + lyricsIntents + rewindIntents
             + radioIntents + socialIntents + navigationIntents + workflowIntents + routineIntents + cleanMusicIntents
-        if #available(iOS 27.3, *) {
-            intents += musicBrainzIntents
-        }
+        intents += musicBrainzIntents
         return intents
     }
 

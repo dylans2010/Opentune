@@ -101,6 +101,7 @@ private final class BackgroundFlushTask: @unchecked Sendable {
     private let lock = NSLock()
     private var identifier: UIBackgroundTaskIdentifier = .invalid
 
+    @MainActor
     init(name: String) {
         let id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
             self?.end()
@@ -116,10 +117,14 @@ private final class BackgroundFlushTask: @unchecked Sendable {
         }
         guard id != .invalid else { return }
         if Thread.isMainThread {
-            UIApplication.shared.endBackgroundTask(id)
+            MainActor.assumeIsolated {
+                UIApplication.shared.endBackgroundTask(id)
+            }
         } else {
             DispatchQueue.main.async {
-                UIApplication.shared.endBackgroundTask(id)
+                MainActor.assumeIsolated {
+                    UIApplication.shared.endBackgroundTask(id)
+                }
             }
         }
     }

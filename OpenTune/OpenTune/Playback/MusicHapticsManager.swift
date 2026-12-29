@@ -699,7 +699,7 @@ public final class MusicHapticsManager: ObservableObject {
         return nil
     }
 
-    nonisolated private static func isSampleSong(_ song: Song) -> Bool {
+    private static func isSampleSong(_ song: Song) -> Bool {
         let title = song.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let artist = song.artist.lowercased()
         return title == Self.sampleTitle.lowercased() && artist.contains(Self.sampleArtist.lowercased())
@@ -711,7 +711,12 @@ public final class MusicHapticsManager: ObservableObject {
         let localFile = library.offline(videoId)?.url
         sampleHapticsTask = Task { [weak self] in
             let cached = await HapticTimelineStore.shared.cached(videoId)
-            let events = cached ?? await HapticTimelineStore.shared.timeline(for: videoId, localFile: localFile)
+            let events: [HapticEvent]?
+            if let cached {
+                events = cached
+            } else {
+                events = await HapticTimelineStore.shared.timeline(for: videoId, localFile: localFile)
+            }
             guard !Task.isCancelled, let self, token == self.sampleGeneration, self.sampleState == .playing else { return }
             guard let events, !events.isEmpty else { return }
             guard !HapticTimelinePlayer.filtered(events, mixMode: self.mixMode).isEmpty else { return }
