@@ -15,7 +15,7 @@ struct LWNowPlayingView: View {
             content
         }
         .background(LWPalette.background)
-        .navigationTitle("Now Playing")
+        .navigationTitle("")
         .task {
             app.playback.beginTicking()
             await loadTint()
@@ -47,7 +47,12 @@ struct LWNowPlayingView: View {
     private var content: some View {
         if let track = app.playback.snapshot?.track {
             VStack(spacing: 5) {
-                LWRemoteStateBanner(isReachable: app.isReachable, isIndependent: app.playback.isIndependent)
+                HStack(spacing: 4) {
+                    LWScreenTitle(title: "Now Playing", tint: tint, alpha: 0.85, compact: true)
+                    Spacer(minLength: 0)
+                    LWRemoteStateBanner(isReachable: app.isReachable, isIndependent: app.playback.isIndependent)
+                }
+                .padding(.horizontal, 2)
 
                 LWArtworkView(artworkID: track.artworkID, size: 96, cornerRadius: 16)
                     .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
@@ -96,7 +101,7 @@ struct LWNowPlayingView: View {
     }
 
     private func progressBar(track: LCWTrackSnapshot) -> some View {
-        let duration = max(track.duration, 1)
+        let duration = max(app.playback.duration, track.duration, 1)
         let position = isScrubbing ? scrubValue : min(app.playback.position, duration)
         return VStack(spacing: 2) {
             GeometryReader { geometry in

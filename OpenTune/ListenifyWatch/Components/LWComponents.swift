@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import SwiftUI
+import UIKit
 
 // MARK: - Palette
 
@@ -14,7 +15,240 @@ enum LWPalette {
     static let secondaryText = Color.white.opacity(0.62)
     static let warning = Color(red: 1.0, green: 0.72, blue: 0.28)
     static let negative = Color(red: 1.0, green: 0.38, blue: 0.38)
-    static let neutralArtwork = Color(red: 0.22, green: 0.22, blue: 0.24)
+    static let neutralArtwork = Color(red: 0.30, green: 0.28, blue: 0.40)
+}
+
+/// Chooses readable title and indicator colours from the colour behind them.
+/// Dark artwork gets white text; bright artwork gets near-black text, so a
+/// title or scroll bar never disappears into the background.
+enum LWContrast {
+    struct RGB {
+        var r: Double
+        var g: Double
+        var b: Double
+        var a: Double
+    }
+
+    static func components(_ color: Color) -> RGB {
+        let ui = UIColor(color)
+        var r: CGFloat = 0
+        var g: CGFloat = 0
+        var b: CGFloat = 0
+        var a: CGFloat = 1
+        if ui.getRed(&r, green: &g, blue: &b, alpha: &a) {
+            return RGB(r: Double(r), g: Double(g), b: Double(b), a: Double(a))
+        }
+        var white: CGFloat = 0
+        if ui.getWhite(&white, alpha: &a) {
+            return RGB(r: Double(white), g: Double(white), b: Double(white), a: Double(a))
+        }
+        return RGB(r: 0.2, g: 0.2, b: 0.2, a: 1)
+    }
+
+    static func linear(_ value: Double) -> Double {
+        let clamped = min(1, max(0, value))
+        return clamped <= 0.03928 ? clamped / 12.92 : pow((clamped + 0.055) / 1.055, 2.4)
+    }
+
+    static func luminance(_ color: Color) -> Double {
+        let c = components(color)
+        return luminance(r: c.r, g: c.g, b: c.b)
+    }
+
+    static func luminance(r: Double, g: Double, b: Double) -> Double {
+        0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+    }
+
+    static func contrastRatio(_ a: Double, _ b: Double) -> Double {
+        (max(a, b) + 0.05) / (min(a, b) + 0.05)
+    }
+
+    /// Effective colour of a tint drawn at `alpha` over the dark watch base.
+    static func blendedLuminance(onTint tint: Color, alpha: Double, base: Color = LWPalette.background) -> Double {
+        let t = components(tint)
+        let b = components(base)
+        let a = min(1, max(0, alpha))
+        let r = t.r * a + b.r * (1 - a)
+        let g = t.g * a + b.g * (1 - a)
+        let bl = t.b * a + b.b * (1 - a)
+        return luminance(r: r, g: g, b: bl)
+    }
+
+    static func prefersDarkText(onTint tint: Color, alpha: Double) -> Bool {
+        let bg = blendedLuminance(onTint: tint, alpha: alpha)
+        let whiteContrast = contrastRatio(1.0, bg)
+        let darkContrast = contrastRatio(0.04, bg)
+        return darkContrast > whiteContrast
+    }
+
+    static func foreground(on tint: Color, alpha: Double = 0.7) -> Color {
+        prefersDarkText(onTint: tint, alpha: alpha)
+            ? Color(red: 0.04, green: 0.04, blue: 0.05)
+            : .white
+    }
+
+    static func secondaryForeground(on tint: Color, alpha: Double = 0.7) -> Color {
+        prefersDarkText(onTint: tint, alpha: alpha)
+            ? Color(red: 0.04, green: 0.04, blue: 0.05).opacity(0.72)
+            : .white.opacity(0.72)
+    }
+}
+
+/// Title that switches colour from the colour behind it and carries a faint
+/// contrasting capsule, so it stays readable over artwork and gradients.
+struct LWScreenTitle: View {
+    let title: String
+    var tint: Color = LWPalette.neutralArtwork
+    var alpha: Double = 0.65
+    var compact: Bool = false
+
+    var body: some View {
+        let dark = LWContrast.prefersDarkText(onTint: tint, alpha: alpha)
+        let foreground = dark ? Color(red: 0.04, green: 0.04, blue: 0.05) : Color.white
+        Text(title)
+            .font(.system(compact ? .footnote : .headline, design: .rounded).weight(.bold))
+            .foregroundStyle(foreground)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .padding(.horizontal, compact ? 8 : 10)
+            .padding(.vertical, compact ? 3 : 4)
+            .background(
+                (dark ? Color.white.opacity(0.62) : Color.black.opacity(0.34)),
+                in: Capsule()
+            )
+            .overlay {
+                Capsule().strokeBorder(foreground.opacity(0.16), lineWidth: 0.5)
+            }
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+private struct LWScrollFrameKey: PreferenceKey {
+    static var defaultValue: CGRect { .zero }
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        value = nextValue()
+    }
+}
+
+/// Scroll container with a contrast-aware scroll indicator. The system
+/// indicator is hidden because it can vanish on bright artwork.
+struct LWAdaptiveScrollView<Content: View>: View {
+    var tint: Color = LWPalette.neutralArtwork
+    var indicatorAlpha: Double = 0.65
+    @ViewBuilder var content: () -> Content
+
+    @State private var frame: CGRect = .zero
+
+    var body: some View {
+        GeometryReader { proxy in
+            ScrollView {
+                content()
+                    .background(
+                        GeometryReader { inner in
+                            Color.clear.preference(
+                                key: LWScrollFrameKey.self,
+                                value: inner.frame(in: .named("LWAdaptiveScroll"))
+                            )
+                        }
+                    )
+            }
+            .coordinateSpace(name: "LWAdaptiveScroll")
+            .scrollIndicators(.hidden)
+            .onPreferenceChange(LWScrollFrameKey.self) { newFrame in
+                frame = newFrame
+            }
+            .overlay(alignment: .trailing) {
+                scrollIndicator(viewportHeight: proxy.size.height)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func scrollIndicator(viewportHeight: CGFloat) -> some View {
+        let contentHeight = frame.height
+        if contentHeight > viewportHeight + 12, viewportHeight > 0 {
+            let dark = LWContrast.prefersDarkText(onTint: tint, alpha: indicatorAlpha)
+            let fg = dark ? Color(red: 0.04, green: 0.04, blue: 0.05) : Color.white
+            let trackHeight = max(44, viewportHeight - 34)
+            let thumbHeight = max(22, min(trackHeight, trackHeight * viewportHeight / max(contentHeight, 1)))
+            let scrollable = max(1, contentHeight - viewportHeight)
+            let progress = min(1, max(0, -frame.minY / scrollable))
+            ZStack(alignment: .top) {
+                Capsule()
+                    .fill(fg.opacity(0.22))
+                    .frame(width: 3.5, height: trackHeight)
+                Capsule()
+                    .fill(fg.opacity(0.92))
+                    .frame(width: 3.5, height: thumbHeight)
+                    .offset(y: (trackHeight - thumbHeight) * progress)
+            }
+            .frame(height: trackHeight)
+            .padding(.trailing, 10)
+            .allowsHitTesting(false)
+            .animation(.easeOut(duration: 0.18), value: progress)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+/// Full-screen colour wash built from an artwork colour. Gives every page a
+/// lively backdrop instead of a plain black field.
+struct LWGradientBackground: View {
+    var tint: Color = LWPalette.neutralArtwork
+
+    var body: some View {
+        ZStack {
+            LWPalette.background
+            LinearGradient(
+                colors: [tint.opacity(0.72), tint.opacity(0.30), LWPalette.background],
+                startPoint: .topLeading,
+                endPoint: .bottom
+            )
+            RadialGradient(
+                colors: [tint.opacity(0.55), .clear],
+                center: .topTrailing,
+                startRadius: 4,
+                endRadius: 190
+            )
+            LinearGradient(
+                colors: [.clear, .black.opacity(0.35)],
+                startPoint: .center,
+                endPoint: .bottom
+            )
+        }
+        .ignoresSafeArea()
+    }
+}
+
+/// A rounded colour card tinted by album artwork. Used across Home, Library
+/// and Now Playing so the watch UI reads as colour cards, not grey boxes.
+struct LWColorCard<Content: View>: View {
+    var tint: Color = LWPalette.neutralArtwork
+    var cornerRadius: CGFloat = 16
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        content()
+            .background(
+                ZStack {
+                    LinearGradient(
+                        colors: [tint.opacity(0.92), tint.opacity(0.48)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    LinearGradient(
+                        colors: [.white.opacity(0.10), .clear, .black.opacity(0.22)],
+                        startPoint: .topLeading,
+                        endPoint: .bottom
+                    )
+                }
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(.white.opacity(0.16), lineWidth: 0.5)
+            )
+    }
 }
 
 // MARK: - Formatting
@@ -68,45 +302,29 @@ final class LWArtworkStore {
     func bitmap(for artworkID: String?) -> LWBitmapBox? {
         guard let artworkID, !artworkID.isEmpty else { return nil }
         if let cached = images.object(forKey: artworkID as NSString) { return cached }
-        guard let url = Self.fileURL(for: artworkID), let box = Self.decode(url: url) else { return nil }
+        guard let data = LWArtworkCache.shared.data(for: artworkID),
+              let image = LWArtworkCache.decode(data) else { return nil }
+        let box = LWBitmapBox(image: image, color: Self.averageColor(of: image))
         images.setObject(box, forKey: artworkID as NSString)
         return box
     }
 
-    /// Colour for a Quick Pick tile. Neutral gray when the artwork is absent.
+    /// Colour for a card. Neutral purple when the artwork is absent.
     func color(for artworkID: String?) -> Color {
         guard let artworkID, !artworkID.isEmpty else { return LWPalette.neutralArtwork }
         return bitmap(for: artworkID)?.color ?? LWPalette.neutralArtwork
     }
 
     static func fileURL(for artworkID: String) -> URL? {
-        let safe = artworkID.replacingOccurrences(of: "/", with: "_")
-        let manager = FileManager.default
-        var candidates: [URL] = []
-        if let caches = manager.urls(for: .cachesDirectory, in: .userDomainMask).first {
-            candidates.append(caches.appendingPathComponent("LWArtwork", isDirectory: true).appendingPathComponent(safe + ".jpg"))
-            candidates.append(caches.appendingPathComponent("OpenTune/WatchArtwork", isDirectory: true).appendingPathComponent(safe + ".jpg"))
-        }
-        if let support = manager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
-            candidates.append(support.appendingPathComponent("OpenTune/WatchArtwork", isDirectory: true).appendingPathComponent(safe + ".jpg"))
-        }
-        return candidates.first { manager.fileExists(atPath: $0.path) }
+        guard LWArtworkCache.shared.has(artworkID: artworkID) else { return nil }
+        return LWStorage.cacheRoot().appendingPathComponent(LWArtworkCache.fileName(for: artworkID))
     }
 
-    private static func decode(url: URL) -> LWBitmapBox? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 360,
-        ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-            return nil
-        }
-        return LWBitmapBox(image: image, color: averageColor(of: image))
+    func clear() {
+        images.removeAllObjects()
     }
 
-    private static func averageColor(of image: CGImage) -> Color {
+    static func averageColor(of image: CGImage) -> Color {
         let width = 6
         let height = 6
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
@@ -153,20 +371,30 @@ final class LWArtworkStore {
             let level = min(0.42, max(0.16, maximum))
             return Color(red: level, green: level, blue: level)
         }
-        let lift = 0.92 / maximum
+        // Push the artwork colour toward a richer, more saturated tint so
+        // cards and backgrounds read clearly as album colours.
+        let mean = (red + green + blue) / 3
+        let saturationBoost = 1.45
+        red = min(1, max(0, mean + (red - mean) * saturationBoost))
+        green = min(1, max(0, mean + (green - mean) * saturationBoost))
+        blue = min(1, max(0, mean + (blue - mean) * saturationBoost))
+        let peak = max(red, max(green, blue))
+        let lift = 0.78 / peak
         func lifted(_ value: Double) -> Double {
-            min(1, max(0.08, value * lift))
+            min(0.96, max(0.06, value * lift))
         }
         return Color(red: lifted(red), green: lifted(green), blue: lifted(blue))
     }
 }
 
 struct LWArtworkView: View {
+    @ObservedObject private var cache = LWArtworkCache.shared
     let artworkID: String?
     var size: CGFloat = 40
     var cornerRadius: CGFloat = 8
 
     var body: some View {
+        let _ = cache.updateToken
         Group {
             if let bitmap = LWArtworkStore.shared.bitmap(for: artworkID) {
                 Image(decorative: bitmap.image, scale: 1)
@@ -184,6 +412,14 @@ struct LWArtworkView: View {
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .accessibilityHidden(true)
+        .onAppear { requestIfNeeded() }
+        .onChange(of: artworkID) { _ in requestIfNeeded() }
+    }
+
+    private func requestIfNeeded() {
+        if let artworkID, !artworkID.isEmpty {
+            cache.request(artworkID)
+        }
     }
 }
 
@@ -327,39 +563,43 @@ struct LWTrackRow: View {
     var queueSongIDs: [String]? = nil
 
     var body: some View {
+        let tint = LWArtworkStore.shared.color(for: track.artworkID)
         Button {
             LWHaptics.tap()
             app.playSong(songID: track.id, queueIDs: queueSongIDs)
         } label: {
-            HStack(spacing: 8) {
-                if showsArtwork {
-                    LWArtworkView(artworkID: track.artworkID, size: 32, cornerRadius: 6)
-                }
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(track.title)
-                        .font(.system(.footnote, design: .rounded).weight(.medium))
-                        .lineLimit(1)
-                        .foregroundStyle(LWPalette.primaryText)
-                    HStack(spacing: 3) {
-                        Text(track.artist)
-                            .lineLimit(1)
-                        if showsAvailability {
-                            Text("·")
-                            Image(systemName: track.isAvailableOffline ? "arrow.down.circle.fill" : "iphone")
-                                .font(.system(size: 8))
-                        }
+            LWColorCard(tint: tint, cornerRadius: 14) {
+                HStack(spacing: 8) {
+                    if showsArtwork {
+                        LWArtworkView(artworkID: track.artworkID, size: 34, cornerRadius: 7)
                     }
-                    .font(.system(.caption2, design: .rounded))
-                    .foregroundStyle(LWPalette.secondaryText)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(track.title)
+                            .font(.system(.footnote, design: .rounded).weight(.semibold))
+                            .lineLimit(1)
+                            .foregroundStyle(.white)
+                        HStack(spacing: 3) {
+                            Text(track.artist)
+                                .lineLimit(1)
+                            if showsAvailability {
+                                Text("·")
+                                Image(systemName: track.isAvailableOffline ? "arrow.down.circle.fill" : "iphone")
+                                    .font(.system(size: 8))
+                            }
+                        }
+                        .font(.system(.caption2, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.78))
+                    }
+                    Spacer(minLength: 2)
+                    if isCurrent {
+                        Image(systemName: "waveform")
+                            .font(.caption2)
+                            .foregroundStyle(.white)
+                    }
                 }
-                Spacer(minLength: 2)
-                if isCurrent {
-                    Image(systemName: "waveform")
-                        .font(.caption2)
-                        .foregroundStyle(LWPalette.accent)
-                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
             }
-            .padding(.vertical, 2)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

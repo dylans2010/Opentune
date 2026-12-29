@@ -28,6 +28,10 @@
 	</array>
 	<key>WKApplication</key>
 	<true/>
+	<key>WKBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>WKCompanionAppBundleIdentifier</key>
 	<string>com.opentune.ios</string>
 	<key>WKRunsIndependentlyOfCompanionApp</key>

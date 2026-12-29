@@ -32,7 +32,7 @@ struct LCWPairingSetupView: View {
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text("The code works once, for two minutes, and only connects the two Listenify apps. It never changes Apple's own watch pairing.")
+                Text("The code works once, for five minutes, and only connects the two Listenify apps. It never changes Apple's own watch pairing.")
                     .font(.caption2)
                     .foregroundStyle(AppTheme.subtle)
                     .fixedSize(horizontal: false, vertical: true)

@@ -200,7 +200,8 @@ final class WPEPlaybackEngine: ObservableObject {
         }
         let item = queue[index]
         currentItem = item
-        duration = max(0, item.track.duration)
+        let measured = Self.audioFileDuration(url: item.fileURL)
+        duration = measured > 0 ? measured : max(0, item.track.duration)
         position = 0
         tearDownEndObserver()
         let asset = AVURLAsset(url: item.fileURL)
@@ -222,6 +223,35 @@ final class WPEPlaybackEngine: ObservableObject {
         }
         publishNowPlaying()
         onTrackBecameCurrent?(item)
+    }
+
+    /// Reads the duration from the MP4 `mvhd` header. AVPlayer can report a
+    /// doubled duration for some downloaded AAC files, so this is preferred.
+    private static func audioFileDuration(url: URL) -> Double {
+        guard let data = try? Data(contentsOf: url),
+              let marker = data.range(of: Data([0x6d, 0x76, 0x68, 0x64])) else { return 0 }
+        let tail = [UInt8](data[marker.lowerBound...].prefix(48))
+        guard tail.count >= 36 else { return 0 }
+        let version = tail[4]
+        func be32(_ offset: Int) -> UInt32 {
+            (UInt32(tail[offset]) << 24) | (UInt32(tail[offset + 1]) << 16)
+                | (UInt32(tail[offset + 2]) << 8) | UInt32(tail[offset + 3])
+        }
+        func be64(_ offset: Int) -> UInt64 {
+            (UInt64(be32(offset)) << 32) | UInt64(be32(offset + 4))
+        }
+        let timescale: UInt32
+        let ticks: UInt64
+        if version == 1 {
+            timescale = be32(24)
+            ticks = be64(28)
+        } else {
+            timescale = be32(16)
+            ticks = UInt64(be32(20))
+        }
+        guard timescale > 0 else { return 0 }
+        let seconds = Double(ticks) / Double(timescale)
+        return seconds.isFinite && seconds > 0 ? seconds : 0
     }
 
     private func advance(by delta: Int) {
@@ -301,6 +331,14 @@ final class WPEPlaybackEngine: ObservableObject {
             Task { @MainActor in
                 guard let self, self.isActive else { return }
                 self.position = time.seconds.isFinite ? time.seconds : 0
+                // Fallback only: some files report no usable duration until
+                // the player has loaded them.
+                if self.duration <= 0.2 {
+                    let itemDuration = self.player.currentItem?.duration.seconds ?? 0
+                    if itemDuration.isFinite, itemDuration > 0.2 {
+                        self.duration = itemDuration
+                    }
+                }
                 self.publishNowPlaying()
             }
         }
@@ -386,14 +424,19 @@ final class WPEPlaybackEngine: ObservableObject {
         }
         if let artworkID = item.track.artworkID,
            let bitmap = LWArtworkStore.shared.bitmap(for: artworkID) {
-            let artwork = MPMediaItemArtwork(boundsSize: CGSize(width: 300, height: 300)) { _ in
-                UIImage(cgImage: bitmap.image)
-            }
-            info[MPMediaItemPropertyArtwork] = artwork
+            // MediaPlayer invokes this handler on its own access queue. Build
+            // it in a nonisolated helper so the closure does not inherit main
+            // actor isolation (which traps under Swift concurrency checks).
+            let image = UIImage(cgImage: bitmap.image)
+            info[MPMediaItemPropertyArtwork] = Self.makeNowPlayingArtwork(image: image)
         }
         center.nowPlayingInfo = info
         installRemoteCommands(active: true)
         #endif
+    }
+
+    private nonisolated static func makeNowPlayingArtwork(image: UIImage) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: CGSize(width: 300, height: 300)) { _ in image }
     }
 
     private func installRemoteCommands(active: Bool) {

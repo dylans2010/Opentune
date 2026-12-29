@@ -240,8 +240,10 @@ final class LWPlaybackManager: ObservableObject {
                 localLiked = synced
             }
         }
+        var track = item.track
+        if engine.duration > 0 { track.duration = engine.duration }
         snapshot = LCWPlaybackSnapshot(
-            track: item.track,
+            track: track,
             isPlaying: engine.isPlaying,
             position: engine.position,
             timestamp: Date(),

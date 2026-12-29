@@ -25,7 +25,9 @@ final class LCWAccountBridge {
 
     static let shared = LCWAccountBridge()
 
-    static let grantLifetime: TimeInterval = 30 * 24 * 60 * 60
+    /// The pairing relationship lasts until the watch is unlinked; the grant
+    /// never expires on a timer.
+    static let grantLifetime: TimeInterval = 60 * 60 * 24 * 365 * 100
 
     private let logger = Logger(subsystem: "com.opentune.ios", category: "watch.account")
 
@@ -77,7 +79,7 @@ final class LCWAccountBridge {
         now: Date = Date()
     ) throws -> LCWAuthorizationGrant? {
         if case .valid = validate(grant, accountID: accountID, watchInstallationID: watchInstallationID, now: now),
-           grant.expiresAt.timeIntervalSince(now) > 7 * 24 * 60 * 60 {
+           grant.expiresAt.timeIntervalSince(now) > 365 * 24 * 60 * 60 {
             return nil
         }
         return try makeGrant(accountID: accountID, watchInstallationID: watchInstallationID)

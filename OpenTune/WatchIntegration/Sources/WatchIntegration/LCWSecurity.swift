@@ -86,7 +86,7 @@ public struct LCWPairingSession: Codable, Sendable, Equatable, Identifiable {
         responderInstallationID: String? = nil,
         accountScope: String? = nil,
         createdAt: Date = Date(),
-        expiresAt: Date = Date().addingTimeInterval(120),
+        expiresAt: Date = Date().addingTimeInterval(300),
         isConfirmed: Bool = false
     ) {
         self.id = id

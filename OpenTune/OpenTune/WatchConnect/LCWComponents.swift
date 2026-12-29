@@ -399,6 +399,10 @@ struct LCWStatusBadge: View {
     }
 }
 
+extension Notification.Name {
+    static let wseOpenManageWatch = Notification.Name("wse.openManageWatch")
+}
+
 // MARK: - Apple Watch section on the Listenify Connect screen
 
 struct LCWAppleWatchSection: View {
@@ -407,9 +411,6 @@ struct LCWAppleWatchSection: View {
     @State private var engine = WSEEngineCoordinator.shared
     @State private var showSetup = false
     @State private var showManagement = false
-    @State private var showDiagnostics = false
-    @State private var confirmUnpair = false
-    @State private var confirmRebuild = false
 
     var body: some View {
         Section {
@@ -418,33 +419,11 @@ struct LCWAppleWatchSection: View {
             } else {
                 setupCard
             }
-            #if DEBUG
-            Divider()
-            Text("Watch Sync Test Kit (DEBUG)")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(AppTheme.subtle)
-            Button("Insert Watch Sync Test Playlist") {
-                WatchSyncTestKit.insertFixture(into: library)
-                engine.syncNow()
-                NSLog("WSE_TESTKIT %@", WatchSyncTestKit.exportCounts(from: library))
-            }
-            Button("Remove Watch Sync Test Playlist") {
-                WatchSyncTestKit.removeFixture(from: library)
-                engine.syncNow()
-            }
-            Button("Insert 1,000-Song Benchmark Library") {
-                WatchSyncTestKit.insertBenchmarkLibrary(into: library, count: 1000)
-                engine.syncNow()
-            }
-            Button("Export Fixture Counts") {
-                NSLog("WSE_TESTKIT %@", WatchSyncTestKit.exportCounts(from: library))
-            }
-            #endif
         } header: {
             Text("Apple Watch")
         } footer: {
             Text(integrationEnabled
-                 ? "Listenify uses the watch app from Apple's Watch app. Apple Watch needs watchOS 9 or later."
+                 ? "Songs, playlists, favourites, artwork and downloaded audio stay in sync while paired."
                  : "Apple Watch support is turned off in Feature Flags (Device Sync).")
         }
         .task {
@@ -457,25 +436,9 @@ struct LCWAppleWatchSection: View {
             LCWPairingSetupView(accountID: cloud.currentAccountID?.description)
                 .environmentObject(library)
         }
-        .sheet(isPresented: $showManagement) {
-            NavigationStack {
-                LCWDeviceManagementView(accountID: cloud.currentAccountID?.description)
-            }
-            .environmentObject(library)
-        }
-        .confirmationDialog("Rebuild Watch Library?", isPresented: $confirmRebuild, titleVisibility: .visible) {
-            Button("Rebuild Watch Library") { engine.rebuildWatchLibrary() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Listenify builds a fresh compressed snapshot of your library and sends it to the watch. The watch keeps its current library until the new one is imported and checked.")
-        }
-        .confirmationDialog("Unpair Apple Watch?", isPresented: $confirmUnpair, titleVisibility: .visible) {
-            Button("Unpair Apple Watch", role: .destructive) {
-                engine.unpair()
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This cuts the watch off and removes its synced music. To connect it again you must generate a new pairing code and type it on the watch. Apple's own watch pairing is not changed.")
+        .navigationDestination(isPresented: $showManagement) {
+            LWManageSettingsView(accountID: cloud.currentAccountID?.description)
+                .environmentObject(library)
         }
     }
 
@@ -512,7 +475,7 @@ struct LCWAppleWatchSection: View {
 
             HStack(spacing: 6) {
                 Image(systemName: "info.circle")
-                Text("The code is single use and expires in two minutes.")
+                Text("The code is single use and expires in five minutes.")
             }
             .font(.caption2)
             .foregroundStyle(AppTheme.subtle)
@@ -524,69 +487,61 @@ struct LCWAppleWatchSection: View {
 
     private func connectedCard(_ watch: WSEDeviceIdentity) -> some View {
         let positive = engine.syncState == .synchronized || engine.syncState == .paired
-        return VStack(alignment: .leading, spacing: AppSpacing.md) {
-            HStack(alignment: .top, spacing: AppSpacing.sm) {
-                LCWIconTile(symbol: "applewatch", size: 46)
+        return VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            Button {
+                showManagement = true
+            } label: {
+                HStack(alignment: .center, spacing: AppSpacing.sm) {
+                    LCWWatchDeviceImageView(
+                        modelIdentifier: watch.modelIdentifier,
+                        deviceName: watch.deviceName,
+                        height: 70
+                    )
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(watch.deviceName)
-                        .font(.headline)
-                    Text("watchOS \(watch.systemVersion) · Listenify \(watch.appVersion.isEmpty ? "—" : watch.appVersion)")
-                        .font(.footnote)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(watch.deviceName)
+                            .font(.headline)
+                            .foregroundStyle(AppTheme.primaryText)
+                        Text("watchOS \(watch.systemVersion) · Listenify \(watch.appVersion.isEmpty ? "—" : watch.appVersion)")
+                            .font(.footnote)
+                            .foregroundStyle(AppTheme.subtle)
+                            .lineLimit(1)
+                        LCWStatusBadge(text: engine.syncState.title, isPositive: positive)
+                            .padding(.top, 2)
+                    }
+
+                    Spacer(minLength: 0)
+
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(AppTheme.subtle)
-                        .lineLimit(1)
                 }
-
-                Spacer(minLength: 0)
-
-                LCWStatusBadge(text: engine.syncState.title, isPositive: positive)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Manage Watch")
+            .accessibilityHint("Opens watch sync settings and tools")
 
             VStack(spacing: AppSpacing.xs) {
-                LCWInfoRow(title: "Connection", value: engine.session.connectionSummary)
-                rowDivider
-                LCWInfoRow(title: "Pairing", value: engine.isPaired ? "Paired" : "Not paired")
+                LCWInfoRow(title: "Library", value: "\(engine.importedSongCount) songs · \(engine.importedPlaylistCount) playlists")
                 rowDivider
                 LCWInfoRow(title: "Last sync", value: LCWFormatters.relative(engine.lastSyncAt))
-                rowDivider
-                LCWInfoRow(title: "Phase", value: engine.syncState.title)
-                rowDivider
-                LCWInfoRow(title: "Imported", value: "\(engine.importedSongCount) songs · \(engine.importedPlaylistCount) playlists")
-                rowDivider
-                LCWInfoRow(title: "Pending changes", value: "\(engine.pendingChangeCount)")
-                rowDivider
-                LCWInfoRow(title: "Watch revision", value: "\(engine.watchRevision)")
-                rowDivider
-                LCWInfoRow(title: "iPhone revision", value: "\(engine.libraryRevision)")
-                rowDivider
-                LCWInfoRow(title: "Watch storage", value: engine.watchState.flatMap { $0.availableStorageBytes > 0 ? LCWFormatters.bytes($0.availableStorageBytes) + " free" : nil } ?? "Not reported yet")
             }
             .lcwInnerSurface()
 
-            if let fraction = engine.transferFraction {
+            if engine.syncState.isWorking {
                 VStack(alignment: .leading, spacing: 4) {
-                    ProgressView(value: fraction)
-                        .tint(AppTheme.accent)
-                    Text("\(LCWFormatters.bytes(engine.transferProgress.bytesTransferred)) of \(LCWFormatters.bytes(engine.transferProgress.bytesExpected))")
+                    if let fraction = engine.transferFraction, fraction > 0, fraction < 1 {
+                        ProgressView(value: fraction)
+                            .tint(AppTheme.accent)
+                    } else {
+                        ProgressView()
+                            .tint(AppTheme.accent)
+                    }
+                    Text("Syncing with your Apple Watch…")
                         .font(.caption2)
                         .foregroundStyle(AppTheme.subtle)
                 }
-            } else if engine.syncState.isWorking {
-                HStack(spacing: AppSpacing.xs) {
-                    ProgressView()
-                    Text("Waiting for the Apple Watch to confirm.")
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.subtle)
-                }
-            }
-
-            if !engine.session.isReachable, engine.syncState == .synchronized || engine.syncState == .paired {
-                HStack(alignment: .top, spacing: 6) {
-                    Image(systemName: "wifi.slash")
-                    Text("Not reachable right now. The watch stays paired and returns when it reconnects.")
-                }
-                .font(.caption)
-                .foregroundStyle(AppTheme.subtle)
             }
 
             if let message = engine.lastError ?? engine.state.syncStatus.lastError {
@@ -598,56 +553,8 @@ struct LCWAppleWatchSection: View {
                 .foregroundStyle(.orange)
                 .fixedSize(horizontal: false, vertical: true)
             }
-
-            Button {
-                showManagement = true
-            } label: {
-                Label("Manage Apple Watch", systemImage: "slider.horizontal.3")
-            }
-            .buttonStyle(LCWProminentButtonStyle())
-
-            HStack(spacing: AppSpacing.xs) {
-                Button {
-                    engine.syncNow()
-                } label: {
-                    Label("Sync Now", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.caption.weight(.semibold))
-                }
-                .buttonStyle(.bordered)
-                .tint(AppTheme.accent)
-
-                Button {
-                    confirmRebuild = true
-                } label: {
-                    Label("Rebuild Library", systemImage: "arrow.clockwise")
-                        .font(.caption.weight(.semibold))
-                }
-                .buttonStyle(.bordered)
-
-                #if DEBUG
-                Button {
-                    showDiagnostics = true
-                } label: {
-                    Image(systemName: "waveform.path.ecg")
-                }
-                .buttonStyle(.bordered)
-                .accessibilityLabel("Synchronization Diagnostics")
-                #endif
-            }
-
-            Button(role: .destructive) {
-                confirmUnpair = true
-            } label: {
-                Label("Unpair Apple Watch", systemImage: "applewatch.slash")
-                    .font(.caption.weight(.semibold))
-            }
         }
         .padding(.vertical, AppSpacing.xxs)
-        #if DEBUG
-        .sheet(isPresented: $showDiagnostics) {
-            NavigationStack { WSEWatchDiagnosticsView() }
-        }
-        #endif
     }
 
     private var rowDivider: some View {

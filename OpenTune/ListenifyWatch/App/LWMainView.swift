@@ -46,6 +46,7 @@ enum LWPage: String, Hashable, CaseIterable, Identifiable {
 struct LWMainView: View {
     @EnvironmentObject private var app: LWAppCoordinator
     @State private var path = NavigationPath()
+    @State private var selectedTab = 0
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -53,21 +54,102 @@ struct LWMainView: View {
                 .navigationDestination(for: LWPage.self) { page in
                     LWPageView(page: page)
                 }
+                .navigationDestination(for: LWLibraryDestination.self) { destination in
+                    LWLibraryDestinationView(destination: destination)
+                }
         }
     }
 
     @ViewBuilder
     private var pagedTabs: some View {
-        let tabs = TabView {
-            LWHomeView()
-            LWNowPlayingView()
-            LWLibraryView()
-            LWMenuView()
+        let tabs = TabView(selection: $selectedTab) {
+            LWHomeView().tag(0)
+            LWNowPlayingView().tag(1)
+            LWLibraryView().tag(2)
+            LWMenuView().tag(3)
         }
-        if #available(watchOS 10.0, *) {
-            tabs.tabViewStyle(.verticalPage)
-        } else {
-            tabs.tabViewStyle(.page)
+        .onAppear {
+            #if DEBUG
+            let args = ProcessInfo.processInfo.arguments
+            // Simulator validation hook: open the Now Playing page so the
+            // playback progress can be recorded.
+            if args.contains("-WSEOpenNowPlaying") {
+                selectedTab = 1
+            }
+            if args.contains("-WSEOpenSearch") {
+                path.append(LWPage.search)
+            }
+            if args.contains("-WSEOpenPlaylists") {
+                selectedTab = 2
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(1))
+                    path.append(LWLibraryDestination.playlists)
+                }
+            }
+            if let index = args.firstIndex(of: "-WSECreatePlaylistDemo"), index + 1 < args.count {
+                let name = args[index + 1]
+                Task { @MainActor in
+                    for _ in 0..<30 {
+                        if !app.library.tracks.isEmpty { break }
+                        try? await Task.sleep(for: .seconds(1))
+                    }
+                    let ids = app.library.tracks.prefix(3).map(\.track.id)
+                    guard !ids.isEmpty else { return }
+                    let id = app.createPlaylist(name: name, songIDs: Array(ids))
+                    NSLog("WSE_TESTKIT playlistCreated id=%@ count=%d", id, ids.count)
+                    try? await Task.sleep(for: .seconds(1))
+                    selectedTab = 2
+                    path.append(LWLibraryDestination.playlists)
+                }
+            }
+            #endif
+        }
+        Group {
+            if #available(watchOS 10.0, *) {
+                tabs.tabViewStyle(.verticalPage)
+            } else {
+                tabs.tabViewStyle(.page)
+            }
+        }
+        // Keeps the vertical page indicator readable over bright artwork.
+        .overlay(alignment: .trailing) {
+            LinearGradient(
+                colors: [.clear, .black.opacity(0.16), .black.opacity(0.34)],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(width: 26)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+/// Library destinations registered at the root so paths work from any tab.
+struct LWLibraryDestinationView: View {
+    let destination: LWLibraryDestination
+
+    var body: some View {
+        switch destination {
+        case .playlists:
+            LWPlaylistsView()
+        case .albums:
+            LWAlbumsView()
+        case .artists:
+            LWArtistsView()
+        case .songs:
+            LWSongsView()
+        case .favourites:
+            LWFavoriteSongsView()
+        case .recent:
+            LWRecentlyPlayedView()
+        case .playlist(let id):
+            LWPlaylistDetailView(id: id)
+        case .album(let name, let artist):
+            LWAlbumDetailView(album: name, artist: artist)
+        case .artist(let name):
+            LWArtistDetailView(artist: name)
         }
     }
 }

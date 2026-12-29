@@ -39,6 +39,9 @@ final class WSEEngineCoordinator {
     @ObservationIgnored private var replayGuard = WSEReplayGuard()
     @ObservationIgnored private var debounceTask: Task<Void, Never>?
     @ObservationIgnored private var retryTasks: [String: Task<Void, Never>] = [:]
+    /// Automatic recovery timer. Sync never stops on its own; only an explicit
+    /// watch unlink ends it.
+    @ObservationIgnored private var reconcileRetryTask: Task<Void, Never>?
     @ObservationIgnored private var inFlightChecksums: Set<String> = []
     @ObservationIgnored private var suppressingLibraryChanges = false
     @ObservationIgnored private var performance = WSEPerformanceMonitor()
@@ -239,6 +242,7 @@ final class WSEEngineCoordinator {
         log("lifecycle", "foreground")
         guard pairing.isPaired else { return }
         reconcileOutstandingOnLaunch()
+        enqueueOfflineAudioIfNeeded()
         if state.queue.pendingCount > 0 {
             pumpQueue()
         }
@@ -333,6 +337,7 @@ final class WSEEngineCoordinator {
         syncAuthoritativeFromLibrary(send: false)
         precomputed.prepare(snapshot: authoritativeSnapshot, accountScope: accountScope)
         startBootstrap(reason: "pairing")
+        WSESyncScheduler.shared.scheduleNextIfNeeded()
     }
 
     /// Sends the legacy LCW authorization grant the watch authorization manager
@@ -357,7 +362,7 @@ final class WSEEngineCoordinator {
                 accountScope: accountScope,
                 scopes: ["watch.library.read", "watch.playback.control", "watch.lyrics.read", "watch.transfer.receive"],
                 issuedAt: issuedAt,
-                expiresAt: issuedAt.addingTimeInterval(30 * 24 * 60 * 60)
+                expiresAt: issuedAt.addingTimeInterval(60 * 60 * 24 * 365 * 100)
             )
         }
         guard let envelope = try? LCWEnvelope(
@@ -416,12 +421,15 @@ final class WSEEngineCoordinator {
         state.journal = WSEChangeJournal()
         state.syncStatus = WSESyncStatusRecord(state: .unpaired)
         state.preferences = LCWSyncPreferences()
+        reconcileRetryTask?.cancel()
+        reconcileRetryTask = nil
         activeSnapshotID = nil
         bootstrapInFlight = false
         execution.releaseAllForegroundSync()
         clearError()
         persist()
         refreshHealthReport()
+        WSESyncScheduler.shared.cancel()
         log("pairing", "revoked")
     }
 
@@ -903,17 +911,40 @@ final class WSEEngineCoordinator {
                 updateState(.transferCompleted, fallback: .awaitingAcknowledgment)
             }
         } else if state.snapshotFailureStreak >= Self.maximumSnapshotFailureStreak {
-            // Bounded retries exhausted: stay in a recoverable failure until
-            // the user asks for Sync Now or the library changes.
-            if state.syncStatus.state != .failed {
-                fail(WSEError.transferFailed("The library transfer keeps failing. Try Sync Now."), stage: "snapshot reconciliation")
+            // Retrying forever is intentional: sync stops only when the user
+            // unlinks the watch. Back off between full re-sends instead of
+            // giving up with a terminal error.
+            if state.syncStatus.state != .awaitingAcknowledgment {
+                updateState(.transferCompleted, fallback: .awaitingAcknowledgment)
             }
-            updateState(.failure, fallback: .failed)
+            scheduleAutomaticReconcile()
         } else {
             // Journal cannot serve this range (or the watch is ahead): a
             // replacement snapshot fixes it without re-pairing.
             log("sync", "replacementSnapshot", text: String(watchRevision))
             startBootstrap(reason: "reconcile")
+        }
+    }
+
+    /// Schedules another replacement snapshot after a failure. The task keeps
+    /// the paired watch alive until it converges; only `unpair()` stops it.
+    private func scheduleAutomaticReconcile() {
+        guard pairing.isPaired, reconcileRetryTask == nil else { return }
+        let attempt = max(1, state.snapshotFailureStreak)
+        let delay = min(60, 5 * Double(min(attempt, 12)))
+        reconcileRetryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard let self else { return }
+                self.reconcileRetryTask = nil
+                guard self.pairing.isPaired else { return }
+                if self.authoritativeSnapshot == nil {
+                    _ = self.syncAuthoritativeFromLibrary(send: false)
+                }
+                self.log("sync", "automaticReconcile", number: Double(attempt))
+                self.startBootstrap(reason: "auto-reconcile")
+            }
         }
     }
 
@@ -947,6 +978,7 @@ final class WSEEngineCoordinator {
         }
         pumpQueue()
         refreshHealthReport()
+        WSESyncScheduler.shared.scheduleNextIfNeeded()
     }
 
     // MARK: Queue and transfers
@@ -1208,6 +1240,11 @@ final class WSEEngineCoordinator {
             "wse.itemID": itemID,
             "wse.checksum": checksum,
             "wse.size": task.sizeBytes,
+            // WatchConnectivity hands the receiver a temporary URL whose
+            // extension is not guaranteed. Send the real name so the watch
+            // stores the audio with a playable extension.
+            "wse.fileName": url.lastPathComponent,
+            "wse.fileExtension": url.pathExtension.lowercased(),
         ]
         state.queue.markTransferring(transferID: task.transferID)
         _ = session.transferFile(at: url, metadata: metadata)
@@ -1221,6 +1258,18 @@ final class WSEEngineCoordinator {
             // Terminal transport failure counts toward the bounded bootstrap
             // budget so reconciliation cannot loop forever.
             state.snapshotFailureStreak += 1
+        }
+        if !retry, task.kind == .audio {
+            // Audio keeps retrying forever (with a pause between long retry
+            // cycles) until it succeeds or the watch is unlinked.
+            state.queue.retry(transferID: task.transferID)
+            state.queue.update(transferID: task.transferID) { item in
+                item.nextAttemptAt = Date().addingTimeInterval(30)
+                item.failure = reason
+            }
+            persist()
+            scheduleRetry(for: task.transferID)
+            return
         }
         persist()
         if retry { scheduleRetry(for: task.transferID) }
@@ -1281,11 +1330,37 @@ final class WSEEngineCoordinator {
 
     private func enqueueOfflineAudioIfNeeded() {
         guard let library, let credential = pairing.credential else { return }
+        guard state.preferences.automatic.downloadNewEligibleMusic else {
+            // Streaming from iPhone: keep audio off the watch.
+            if !state.preferences.syncedTrackIDs.isEmpty {
+                state.preferences.syncedTrackIDs = []
+                persist()
+                sendSettings()
+            }
+            return
+        }
         let files = WSELibraryBridge.offlineAudio(in: library)
         let revision = authoritativeSnapshot?.revision ?? 0
+        var enqueued = false
         for item in files {
-            let existing = state.queue.tasks.contains { $0.kind == .audio && $0.itemID == item.song.videoId && $0.state != .failed && $0.state != .cancelled }
-            if existing { continue }
+            let matching = state.queue.tasks.filter { $0.kind == .audio && $0.itemID == item.song.videoId }
+            if matching.contains(where: { $0.state != .failed && $0.state != .cancelled }) { continue }
+            if let dead = matching.last(where: { $0.state == .failed || $0.state == .cancelled }) {
+                // Never give up on an audio file: revive the failed task with
+                // the current source path and send it again. Sync only stops
+                // when the watch is unlinked.
+                state.queue.retry(transferID: dead.transferID)
+                state.queue.update(transferID: dead.transferID) { task in
+                    task.sourceFilePath = item.url.path
+                    task.sizeBytes = item.bytes
+                    task.targetRevision = revision
+                    task.metadata["title"] = item.song.title
+                    task.metadata["artist"] = item.song.artist
+                    task.nextAttemptAt = nil
+                }
+                enqueued = true
+                continue
+            }
             var task = WSETransferTask(
                 transactionID: "audio|\(item.song.videoId)|\(revision)",
                 kind: .audio,
@@ -1299,9 +1374,13 @@ final class WSEEngineCoordinator {
             )
             task.sourceFilePath = item.url.path
             state.queue.enqueue(task)
+            enqueued = true
         }
         state.preferences.syncedTrackIDs = files.map(\.song.videoId)
         persist()
+        // Tell the watch which audio it should accept before files arrive.
+        sendSettings()
+        if enqueued { pumpQueue() }
     }
 
     func removeAudioDownload(itemID: String) {
@@ -1320,6 +1399,72 @@ final class WSEEngineCoordinator {
     func clearArtworkCache() {
         artwork.clear()
         log("artwork", "cacheCleared")
+    }
+
+    /// Changes a Manage Watch preference and makes it take effect immediately:
+    /// the watch receives the new settings and audio is queued or pruned.
+    func updatePreferences(_ mutate: (inout LCWSyncPreferences) -> Void) {
+        mutate(&state.preferences)
+        persist()
+        if state.preferences.automatic.downloadNewEligibleMusic {
+            sendSettings()
+            enqueueOfflineAudioIfNeeded()
+        } else {
+            cancelAudioTransfersForStreaming()
+        }
+        log("settings", "managementChanged")
+        refreshHealthReport()
+        WSESyncScheduler.shared.scheduleNextIfNeeded()
+    }
+
+    /// Removes every audio download from the watch and stops audio transfers.
+    func removeAllAudioFromWatch() {
+        guard pairing.isPaired else { return }
+        for task in state.queue.tasks where task.kind == .audio && task.state != .cancelled {
+            state.queue.cancel(transferID: task.transferID)
+            retryTasks[task.transferID]?.cancel()
+        }
+        _ = session.cancelFileTransfers { _, kind in kind == WSETransferKind.audio.rawValue }
+        state.preferences.syncedTrackIDs = []
+        persist()
+        sendSettings()
+        log("audio", "removedAll")
+        refreshHealthReport()
+    }
+
+    private func cancelAudioTransfersForStreaming() {
+        // Completed tasks are reset too: when streaming is turned off later,
+        // the same files must download again because the watch removed them.
+        for task in state.queue.tasks where task.kind == .audio && task.state != .cancelled {
+            state.queue.cancel(transferID: task.transferID)
+            retryTasks[task.transferID]?.cancel()
+        }
+        _ = session.cancelFileTransfers { _, kind in kind == WSETransferKind.audio.rawValue }
+        state.preferences.syncedTrackIDs = []
+        persist()
+        sendSettings()
+        log("audio", "streamingFromIPhone")
+    }
+
+    /// Called by the 12-hour background refresh: reconcile library changes,
+    /// resend pending deltas and resume waiting audio transfers.
+    func scheduledBackgroundSync() {
+        guard pairing.isPaired, state.preferences.automatic.automaticEnabled else { return }
+        clearError()
+        _ = syncAuthoritativeFromLibrary(send: true)
+        sendHello()
+        reconcileFromWatch()
+        enqueueOfflineAudioIfNeeded()
+        pumpQueue()
+        refreshHealthReport()
+        WSESyncScheduler.shared.scheduleNextIfNeeded()
+        log("sync", "scheduled12h")
+    }
+
+    func refreshWatchStatus() {
+        guard pairing.isPaired else { return }
+        sendHello()
+        refreshHealthReport()
     }
 
     // MARK: Incoming messages
@@ -1484,7 +1629,8 @@ final class WSEEngineCoordinator {
             return
         }
         let supported: Set<WSEChangeKind> = [
-            .favoriteAdded, .favoriteRemoved, .playlistRenamed, .playlistReordered,
+            .favoriteAdded, .favoriteRemoved, .playlistCreated, .playlistUpdated,
+            .playlistDeleted, .playlistRenamed, .playlistReordered,
             .songAddedToPlaylist, .songRemovedFromPlaylist, .historyUpdated,
         ]
         var supportedMutations: [WSEChangeRecord] = []
@@ -1596,6 +1742,22 @@ final class WSEEngineCoordinator {
                 if library.isLiked(song) != shouldLike {
                     library.toggleLike(song)
                 }
+            case .playlistCreated, .playlistUpdated:
+                guard let record = payload.playlist else { continue }
+                let songs = record.songIDs.compactMap { WSELibraryBridge.findSong(id: $0, in: library) }
+                let created = record.createdAt ?? Date()
+                let updated = record.updatedAt ?? created
+                let playlist = LocalPlaylist(
+                    id: mutation.entityID,
+                    name: record.name,
+                    songs: songs,
+                    createdAt: created,
+                    updatedAt: updated,
+                    description: record.descriptionText
+                )
+                library.applyCloudPlaylist(playlist)
+            case .playlistDeleted:
+                library.applyCloudPlaylistDeletion(payload.playlistID ?? mutation.entityID)
             case .playlistRenamed:
                 if let name = payload.name {
                     library.renamePlaylist(mutation.entityID, to: name)
@@ -1633,6 +1795,7 @@ final class WSEEngineCoordinator {
         switch envelope.type {
         case .artworkRequest:
             guard let request = try? envelope.decodePayload(LWArtworkTransfer.self) else { return }
+            guard state.preferences.automatic.syncArtwork else { return }
             guard execution.allowsArtworkTransfersNow else {
                 // Retry later when power/thermal allow; nothing discarded.
                 Task { [weak self] in

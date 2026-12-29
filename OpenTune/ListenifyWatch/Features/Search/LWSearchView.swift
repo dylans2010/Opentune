@@ -7,10 +7,25 @@ struct LWSearchView: View {
     @State private var results: [LCWLibraryTrack] = []
     @State private var isSearching = false
     @State private var searchTask: Task<Void, Never>?
+    @State private var showCreate = false
     @AppStorage("lcw.recentSearches") private var recentStorage = ""
+
+    init() {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        if let index = args.firstIndex(of: "-WSESearchQuery"), index + 1 < args.count {
+            _query = State(initialValue: args[index + 1])
+        }
+        #endif
+    }
 
     var body: some View {
         List {
+            Section {
+                LWScreenTitle(title: "Search", tint: LWPalette.neutralArtwork, alpha: 0.55, compact: true)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+            }
             Section {
                 TextField("Search", text: $query)
                     .submitLabel(.search)
@@ -44,7 +59,7 @@ struct LWSearchView: View {
             } else {
                 Section {
                     ForEach(results) { item in
-                        LWTrackRow(track: item.track)
+                        LWTrackRow(track: item.track, queueSongIDs: results.map(\.id))
                     }
                 } header: {
                     Text("\(results.count) results")
@@ -52,9 +67,30 @@ struct LWSearchView: View {
             }
         }
         .listStyle(.carousel)
-        .navigationTitle("Search")
+        .navigationTitle("")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    LWHaptics.tap()
+                    showCreate = true
+                } label: {
+                    Image(systemName: "text.badge.plus")
+                }
+                .accessibilityLabel("Create playlist")
+            }
+        }
+        .sheet(isPresented: $showCreate) {
+            NavigationStack {
+                LWPlaylistEditorView(playlistID: nil)
+            }
+        }
         .onChange(of: query) { newValue in
             scheduleSearch(for: newValue)
+        }
+        .onAppear {
+            if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                scheduleSearch(for: query)
+            }
         }
         .onDisappear { searchTask?.cancel() }
     }

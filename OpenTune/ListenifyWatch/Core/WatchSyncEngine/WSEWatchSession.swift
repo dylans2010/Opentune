@@ -97,7 +97,8 @@ private final class WSEWatchIncomingBox: @unchecked Sendable {
         let rawTransferID = metadata[WSEConstants.transferIDKey] as? String
         let safeID = (rawTransferID ?? UUID().uuidString).filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
         let base = (safeID.isEmpty ? UUID().uuidString : safeID) + "-" + String(UUID().uuidString.prefix(8))
-        let ext = file.fileURL.pathExtension.isEmpty ? "bin" : file.fileURL.pathExtension
+        let fileExt = file.fileURL.pathExtension.lowercased()
+        let ext = Self.preferredExtension(metadata: metadata, fallback: fileExt.isEmpty ? "bin" : fileExt)
         let target = directory.appendingPathComponent(base + "." + ext)
         do {
             try? manager.removeItem(at: target)
@@ -128,7 +129,10 @@ private final class WSEWatchIncomingBox: @unchecked Sendable {
         let rawTransferID = metadata[WSEConstants.transferIDKey] as? String
         let safeID = (rawTransferID ?? UUID().uuidString).filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
         let base = (safeID.isEmpty ? UUID().uuidString : safeID) + "-" + String(UUID().uuidString.prefix(8))
-        let ext = "bin"
+        // The simulator link has no WCSessionFile, so recover the extension
+        // from the sender's metadata (or the file's own magic bytes).
+        let declared = Self.preferredExtension(metadata: metadata, fallback: "")
+        let ext = declared.isEmpty ? (Self.sniffExtension(data) ?? "bin") : declared
         let target = directory.appendingPathComponent(base + "." + ext)
         do {
             try data.write(to: target, options: .atomic)
@@ -137,6 +141,41 @@ private final class WSEWatchIncomingBox: @unchecked Sendable {
             return nil
         }
         return makeRecord(target: target, metadata: metadata, rawTransferID: rawTransferID, base: base, ext: ext)
+    }
+
+    /// Chooses a safe file extension, preferring the sender's original file
+    /// name/extension when the transport gives us a generic temporary URL.
+    static func preferredExtension(metadata: [String: Any], fallback: String) -> String {
+        let allowed: Set<String> = ["m4a", "mp3", "aac", "wav", "aif", "aiff", "flac", "caf", "jpg", "jpeg", "png", "heic", "bin"]
+        func clean(_ raw: String) -> String? {
+            let ext = raw.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            return allowed.contains(ext) ? ext : nil
+        }
+        if let direct = metadata["wse.fileExtension"] as? String, let ext = clean(direct), ext != "bin" {
+            return ext
+        }
+        if let name = metadata["wse.fileName"] as? String {
+            let ext = URL(fileURLWithPath: name).pathExtension
+            if let valid = clean(ext), valid != "bin" { return valid }
+        }
+        if let fb = clean(fallback) { return fb }
+        return "bin"
+    }
+
+    /// Detects common media containers from their magic bytes.
+    static func sniffExtension(_ data: Data) -> String? {
+        let bytes = [UInt8](data.prefix(16))
+        guard bytes.count >= 12 else { return nil }
+        if bytes[4] == 0x66, bytes[5] == 0x74, bytes[6] == 0x79, bytes[7] == 0x70 { return "m4a" }
+        if bytes[0] == 0x49, bytes[1] == 0x44, bytes[2] == 0x33 { return "mp3" }
+        if bytes[0] == 0xFF, (bytes[1] & 0xE0) == 0xE0 { return "mp3" }
+        if bytes[0] == 0x52, bytes[1] == 0x49, bytes[2] == 0x46, bytes[3] == 0x46 { return "wav" }
+        if bytes[0] == 0x66, bytes[1] == 0x4C, bytes[2] == 0x61, bytes[3] == 0x43 { return "flac" }
+        if bytes[0] == 0x46, bytes[1] == 0x4F, bytes[2] == 0x52, bytes[3] == 0x4D { return "aiff" }
+        if bytes[0] == 0x63, bytes[1] == 0x61, bytes[2] == 0x66, bytes[3] == 0x66 { return "caf" }
+        if bytes[0] == 0xFF, bytes[1] == 0xD8, bytes[2] == 0xFF { return "jpg" }
+        if bytes[0] == 0x89, bytes[1] == 0x50, bytes[2] == 0x4E, bytes[3] == 0x47 { return "png" }
+        return nil
     }
 
     private func makeRecord(target: URL, metadata: [String: Any], rawTransferID: String?, base: String, ext: String) -> WSEIncomingFileRecord? {
@@ -690,10 +729,14 @@ final class WSEWatchBackgroundCoordinator {
                 watchConnectivityTasks.append(refresh)
                 startWatchdog(for: refresh)
                 LWDiagnostics.shared.increment("wcBackgroundTasks")
+            } else if let refresh = task as? WKApplicationRefreshBackgroundTask {
+                // WatchOS granted a background refresh: catch up the sync state.
+                Task { @MainActor in
+                    LWBackgroundRefresh.runSyncCheck()
+                    refresh.setTaskCompletedWithSnapshot(true)
+                }
+                LWDiagnostics.shared.increment("appRefreshTasks")
             } else {
-                // No snapshot, URL session or app refresh work is scheduled by
-                // this app; complete unsupported tasks immediately instead of
-                // holding them.
                 task.setTaskCompletedWithSnapshot(false)
                 sawOther = true
             }

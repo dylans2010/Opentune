@@ -16,7 +16,7 @@ struct LCWAuthorizationGrant: Codable, Sendable, Equatable {
         accountScope: String,
         grantID: String = UUID().uuidString,
         issuedAt: Date = Date(),
-        expiresAt: Date = Date().addingTimeInterval(60 * 60 * 24 * 30),
+        expiresAt: Date = Date().addingTimeInterval(60 * 60 * 24 * 365 * 100),
         scopes: [String] = ["playback", "library", "sync"]
     ) {
         self.watchInstallationID = watchInstallationID

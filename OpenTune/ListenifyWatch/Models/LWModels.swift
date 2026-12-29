@@ -218,6 +218,90 @@ final class LWLibraryStore: ObservableObject {
         tracks.filter { $0.playlists.contains(id) }
     }
 
+    /// Creates a playlist on the watch without a paired iPhone. The tracks keep
+    /// their playlist membership in the persisted local library. A `watch-` id
+    /// lets the coordinator push the playlist to the iPhone when pairing is
+    /// added later.
+    @discardableResult
+    func createLocalPlaylist(id: String, name: String, songIDs: [String]) -> LCWPlaylistSummary {
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedName = cleanName.isEmpty ? "New Playlist" : String(cleanName.prefix(80))
+        let validIDs = songIDs.filter { tracksByID[$0] != nil }
+        let uniqueIDs = validIDs.reduce(into: [String]()) { result, id in
+            if !result.contains(id) { result.append(id) }
+        }
+        for index in tracks.indices where uniqueIDs.contains(tracks[index].id) {
+            if !tracks[index].playlists.contains(id) {
+                tracks[index].playlists.append(id)
+            }
+            tracksByID[tracks[index].id] = tracks[index]
+        }
+        let artwork = uniqueIDs.lazy.compactMap { self.tracksByID[$0]?.track.artworkID }.first
+        let summary = LCWPlaylistSummary(
+            id: id,
+            name: resolvedName,
+            trackCount: uniqueIDs.count,
+            artworkID: artwork,
+            updatedAt: Date()
+        )
+        playlists.removeAll { $0.id == id }
+        playlists.insert(summary, at: 0)
+        persist()
+        return summary
+    }
+
+    func renameLocalPlaylist(id: String, name: String) {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, let index = playlists.firstIndex(where: { $0.id == id }) else { return }
+        playlists[index].name = String(clean.prefix(80))
+        playlists[index].updatedAt = Date()
+        persist()
+    }
+
+    func deleteLocalPlaylist(id: String) {
+        playlists.removeAll { $0.id == id }
+        for index in tracks.indices where tracks[index].playlists.contains(id) {
+            tracks[index].playlists.removeAll { $0 == id }
+            tracksByID[tracks[index].id] = tracks[index]
+        }
+        persist()
+    }
+
+    func addLocalSong(songID: String, toPlaylist id: String) {
+        guard let index = tracks.firstIndex(where: { $0.id == songID }) else { return }
+        guard let playlistIndex = playlists.firstIndex(where: { $0.id == id }) else { return }
+        if !tracks[index].playlists.contains(id) {
+            tracks[index].playlists.append(id)
+            tracksByID[songID] = tracks[index]
+            playlists[playlistIndex].trackCount = tracks.filter { $0.playlists.contains(id) }.count
+            playlists[playlistIndex].updatedAt = Date()
+            persist()
+        }
+    }
+
+    func removeLocalSong(songID: String, fromPlaylist id: String) {
+        guard let index = tracks.firstIndex(where: { $0.id == songID }) else { return }
+        if tracks[index].playlists.contains(id) {
+            tracks[index].playlists.removeAll { $0 == id }
+            tracksByID[songID] = tracks[index]
+        }
+        if let playlistIndex = playlists.firstIndex(where: { $0.id == id }) {
+            playlists[playlistIndex].trackCount = tracks.filter { $0.playlists.contains(id) }.count
+            playlists[playlistIndex].updatedAt = Date()
+        }
+        persist()
+    }
+
+    /// Playlists created on the watch before an iPhone was paired, ready to
+    /// send into the sync engine.
+    func pendingLocalPlaylists() -> [(id: String, name: String, songIDs: [String])] {
+        playlists
+            .filter { $0.id.hasPrefix("watch-") }
+            .map { playlist in
+                (playlist.id, playlist.name, tracks.filter { $0.playlists.contains(playlist.id) }.map(\.id))
+            }
+    }
+
     func albumGroups() -> [(album: String, artist: String, tracks: [LCWLibraryTrack])] {
         var order: [String] = []
         var groups: [String: [LCWLibraryTrack]] = [:]

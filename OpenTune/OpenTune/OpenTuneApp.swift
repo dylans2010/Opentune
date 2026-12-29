@@ -67,6 +67,7 @@ struct OpenTuneApp: App {
         }
         GlobalCacheManager.shared.playlistSuggestionStore = suggestions
         registerLyricsBackgroundRefresh(library: library)
+        WSESyncScheduler.shared.register()
         // Background App Intents can execute before SwiftUI ever appears. Restore
         // the persisted queue here so transport shortcuts act on the real session
         // instead of seeing an empty cold-start player.
@@ -107,6 +108,98 @@ struct OpenTuneApp: App {
         registerDeferredStartup(library: library, player: player, suggestions: suggestions)
         AppPerformanceSystem.shared.startup.markEssentialComplete()
         #if DEBUG
+        // Simulator validation hook: import a local audio file through the
+        // real library import path, then ask the watch engine to sync it. Used
+        // to test stand-alone playback on the watch.
+        let launchArgs = ProcessInfo.processInfo.arguments
+        // Simulator validation hook: suppress "What's New" sheets that would
+        // otherwise cover the pairing screen during the automated run.
+        if launchArgs.contains("-WSESkipWhatsNew") {
+            UserDefaults.standard.set([
+                "search-rebuilt-2", "now-playing-3", "lyrics-explain-2", "app-icons-2",
+                "sound-quality-1", "performance-1", "rewind-2", "library-welcome-1",
+                "dj-welcome-1", "sing-welcome-1", "video-sing-1", "radio-welcome-1",
+                "social-welcome-1", "automix-welcome-1", "transfer-welcome-1", "settings-welcome-1",
+            ], forKey: "whatsNew.seenAnnouncements")
+        }
+        if launchArgs.contains("-WSEUnpair") {
+            WSEEngineCoordinator.shared.unpair()
+            NSLog("WSE_TESTKIT unpairRequested")
+        }
+        if launchArgs.contains("-WSEOpenConnect") {
+            Task { @MainActor in
+                // Close any restored Now Playing cover so Listenify Connect is
+                // visible when the pairing screen finishes.
+                try? await Task.sleep(for: .seconds(1.5))
+                PlayerTransitionCoordinator.shared.dismissImmediately()
+                SiriNavigator.shared.open(tab: .home, [.settings(.deviceSync)])
+                try? await Task.sleep(for: .seconds(1.2))
+                PlayerTransitionCoordinator.shared.dismissImmediately()
+            }
+        }
+        if let renameIndex = launchArgs.firstIndex(of: "-WSERenamePlaylistDemo"), renameIndex + 1 < launchArgs.count {
+            let newName = launchArgs[renameIndex + 1]
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(5))
+                if let playlist = library.playlists.first {
+                    library.renamePlaylist(playlist.id, to: newName)
+                    NSLog("WSE_TESTKIT iphoneRenamed id=%@ name=%@", playlist.id, newName)
+                    try? await Task.sleep(for: .seconds(2))
+                    WSEEngineCoordinator.shared.scheduledBackgroundSync()
+                }
+            }
+        }
+        if launchArgs.contains("-WSEStreamFromIPhone") {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(5))
+                WSEEngineCoordinator.shared.updatePreferences { preferences in
+                    preferences.automatic.downloadNewEligibleMusic = false
+                    preferences.playbackMode = .companion
+                    preferences.syncedTrackIDs = []
+                }
+                NSLog("WSE_TESTKIT streamFromIPhone")
+            }
+        }
+        if launchArgs.contains("-WSEStreamOff") {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(5))
+                WSEEngineCoordinator.shared.updatePreferences { preferences in
+                    preferences.automatic.downloadNewEligibleMusic = true
+                    preferences.playbackMode = .independent
+                }
+                NSLog("WSE_TESTKIT streamOff")
+            }
+        }
+        if let importIndex = launchArgs.firstIndex(of: "-WSEImportLocalAudio"), importIndex + 1 < launchArgs.count {
+            let importPath = launchArgs[importIndex + 1]
+            Task { @MainActor in
+                do {
+                    let song = try await library.importLocalAudio(from: URL(fileURLWithPath: importPath))
+                    NSLog("WSE_TESTKIT importedLocal=\(song.videoId) title=\(song.title)")
+                    LCWIntegrationCenter.shared.start(library: library)
+                    WSEEngineCoordinator.shared.syncNow()
+                } catch {
+                    NSLog("WSE_TESTKIT importedLocalFailed=%@", error.localizedDescription)
+                }
+            }
+        }
+        // Simulator validation hook: `-WSEPrepareLibraryTestContent` favorites
+        // saved songs and creates a playlist through the real library API so
+        // the sync test covers favorites and playlists too.
+        if launchArgs.contains("-WSEPrepareLibraryTestContent") {
+            Task { @MainActor in
+                let songs = library.savedSongs
+                for song in songs.prefix(2) where !library.isLiked(song) {
+                    library.toggleLike(song)
+                }
+                if !library.playlists.contains(where: { $0.name == "Search Mix" }), !songs.isEmpty {
+                    _ = library.createPlaylist("Search Mix", description: "Songs added from Search", songs: songs)
+                }
+                NSLog("WSE_TESTKIT prepared liked=%d playlists=%d", library.liked.count, library.playlists.count)
+                LCWIntegrationCenter.shared.start(library: library)
+                WSEEngineCoordinator.shared.syncNow()
+            }
+        }
         // Simulator validation hook: `-WSETestFixture` inserts the fixture
         // playlist through the real library, starts the watch engine and
         // prints a fresh pairing code for the automated run.
@@ -272,6 +365,7 @@ struct OpenTuneApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
                     case .active:
+                        WSESyncScheduler.shared.scheduleNextIfNeeded()
                         Task { await FeatureFlags.refreshRemoteFlags() }
                         Task { await DownloadManager.primaryInstance()?.reconcileBackgroundSession() }
                         Task { await PendingTransferPickup.consumeNext(openShare: openShare) }
@@ -287,6 +381,7 @@ struct OpenTuneApp: App {
                             NotificationCenter.default.post(name: .openTuneShowNowPlaying, object: nil)
                         }
                     case .background:
+                        WSESyncScheduler.shared.scheduleNextIfNeeded()
                         CleanMusicEngine.shared.handleAppBackground()
                         player.saveSession()
                         player.flushListeningSessionIfIdle()

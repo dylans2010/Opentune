@@ -37,6 +37,9 @@ final class WSEWatchEngine {
     private var processingTask: Task<Void, Never>?
     private var assemblyInFlight: String?
     private var assemblyRetryUsed = false
+    /// Automatic recovery timer. Sync never gives up while paired.
+    private var autoRetryTask: Task<Void, Never>?
+    private var autoRetryAttempt = 0
 
     init(store: WSEWatchStore = WSEWatchStore(), session: WSEWatchSessionManager = .shared, artwork: LWArtworkCache = .shared) {
         self.store = store
@@ -220,6 +223,9 @@ final class WSEWatchEngine {
             if let progress = state.snapshotProgress, progress.isComplete, assemblyInFlight != progress.snapshotID {
                 runAssembly(progress)
             }
+            if librarySnapshot == nil || state.syncStatus.state == .failed {
+                scheduleAutoRetry(delay: 2)
+            }
         }
         publish(persist: false)
     }
@@ -229,6 +235,22 @@ final class WSEWatchEngine {
         resumePendingWork()
         if isPaired {
             sendStateReport()
+            if librarySnapshot == nil || state.syncStatus.state == .failed || state.snapshotProgress != nil {
+                scheduleAutoRetry(delay: 2)
+            }
+        }
+    }
+
+    /// Called by the watchOS background refresh task to keep syncing even when
+    /// the app is not on screen.
+    func handleBackgroundRefresh() {
+        guard isPaired else { return }
+        resumePendingWork()
+        sendHello()
+        sendStateReport()
+        if librarySnapshot == nil || state.syncStatus.state == .failed || state.snapshotProgress != nil {
+            sendSnapshotRequest(reason: "background-refresh", full: true)
+            scheduleAutoRetry()
         }
     }
 
@@ -269,12 +291,49 @@ final class WSEWatchEngine {
         // error once instead of re-alerting on every retry cycle.
         if state.lastError == message, state.syncStatus.state == .failed {
             if let newState { setSyncState(newState) }
+            scheduleAutoRetry()
             return
         }
         state.lastError = message
         state.syncStatus.lastError = message
         if let newState { setSyncState(newState) }
         log("error", "failure", text: String(message.prefix(40)))
+        scheduleAutoRetry()
+    }
+
+    /// Keeps trying to converge with the paired iPhone. There is no attempt
+    /// limit and no time limit; only unpairing stops the loop.
+    private func scheduleAutoRetry(delay: TimeInterval? = nil) {
+        guard isPaired, autoRetryTask == nil else { return }
+        let seconds = delay ?? min(30, 2 * pow(2, Double(min(autoRetryAttempt, 4))))
+        autoRetryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard let self else { return }
+                self.autoRetryTask = nil
+                guard self.isPaired else { return }
+                self.performAutomaticRecovery()
+            }
+        }
+    }
+
+    private func performAutomaticRecovery() {
+        guard isPaired else { return }
+        autoRetryAttempt += 1
+        sendHello()
+        sendStateReport()
+        flushPendingMutationsIfNeeded()
+        let needsSnapshot = librarySnapshot == nil
+            || state.syncStatus.state == .failed
+            || state.snapshotProgress != nil
+        if needsSnapshot {
+            sendSnapshotRequest(reason: "auto-retry", full: true)
+        }
+        log("sync", "autoRetry", number: Double(autoRetryAttempt))
+        if needsSnapshot {
+            scheduleAutoRetry()
+        }
     }
 
     // MARK: - Pairing
@@ -377,6 +436,7 @@ final class WSEWatchEngine {
         log("pairing", "approved")
         publish()
         sendHello()
+        scheduleAutoRetry(delay: 2)
         // The iPhone starts the initial bootstrap as soon as pairing succeeds.
         // A snapshot request is sent only when no transfer shows up after a
         // failure; requestSync covers that path.
@@ -439,6 +499,7 @@ final class WSEWatchEngine {
         state.lastSnapshotAck = nil
         state.lastSnapshotTransferID = nil
         state.preferences = LCWSyncPreferences()
+        cancelAutoRetry()
         state.syncStatus = WSESyncStatusRecord(state: .unpaired)
         state.pairingError = reason
         state.lastError = nil
@@ -593,6 +654,12 @@ final class WSEWatchEngine {
         log("sync", "stateReport", number: Double(report.watchRevision))
     }
 
+    private func cancelAutoRetry() {
+        autoRetryTask?.cancel()
+        autoRetryTask = nil
+        autoRetryAttempt = 0
+    }
+
     private func sendSnapshotRequest(reason: String, full: Bool) {
         guard isPaired else { return }
         guard let envelope = try? WSEEnvelope(
@@ -614,11 +681,8 @@ final class WSEWatchEngine {
     func reportMalformedInlineSnapshot() {
         guard isPaired else { return }
         state.retryCount += 1
-        if state.retryCount <= 3 {
-            sendSnapshotRequest(reason: "inline-malformed", full: true)
-        } else {
-            fail("The library snapshot arrived damaged.", state: .failed)
-        }
+        sendSnapshotRequest(reason: "inline-malformed", full: true)
+        scheduleAutoRetry()
         publish()
     }
 
@@ -739,7 +803,12 @@ final class WSEWatchEngine {
 
     private func handleSettingsUpdate(_ update: LCWSettingsUpdate) {
         state.preferences = update.preferences
-        applyOfflineSelection(update.preferences.syncedTrackIDs)
+        if update.preferences.automatic.downloadNewEligibleMusic {
+            applyOfflineSelection(update.preferences.syncedTrackIDs)
+        } else {
+            // Streaming from iPhone: keep the watch storage empty.
+            applyOfflineSelection([])
+        }
         log("settings", "updated")
         publish()
         sendStateReport()
@@ -879,6 +948,7 @@ final class WSEWatchEngine {
             state.syncStatus.lastError = nil
             state.lastError = nil
             state.retryCount = 0
+            cancelAutoRetry()
             state.pairingError = nil
             state.hasDismissedSyncScreen = true
             state.syncStatus.state = .applyingPendingChanges
@@ -929,9 +999,8 @@ final class WSEWatchEngine {
             persistOnly()
             sendSnapshotAck(receipt)
             sendStateReport()
-            if state.retryCount <= 3 {
-                sendSnapshotRequest(reason: "inline-import-failed", full: true)
-            }
+            sendSnapshotRequest(reason: "inline-import-failed", full: true)
+            scheduleAutoRetry()
             log("bootstrap", "inlineImportFailed", number: Double(state.retryCount))
             isBusy = pendingProcessing > 0
             WSEWatchBackgroundCoordinator.shared.engineBusyStateChanged()
@@ -1103,6 +1172,7 @@ final class WSEWatchEngine {
             state.syncStatus.lastError = nil
             state.lastError = nil
             state.retryCount = 0
+            cancelAutoRetry()
             state.pairingError = nil
             state.hasDismissedSyncScreen = true
             state.syncStatus.state = .applyingPendingChanges
@@ -1156,9 +1226,8 @@ final class WSEWatchEngine {
             persistOnly()
             sendSnapshotAck(receipt)
             sendStateReport()
-            if state.retryCount <= 3 {
-                sendSnapshotRequest(reason: "import-failed", full: true)
-            }
+            sendSnapshotRequest(reason: "import-failed", full: true)
+            scheduleAutoRetry()
             log("bootstrap", "importFailed", number: Double(state.retryCount))
             publish()
             WSEWatchBackgroundCoordinator.shared.engineBusyStateChanged()
@@ -1306,6 +1375,7 @@ final class WSEWatchEngine {
             state.lastSyncAt = Date()
             state.syncStatus.lastError = nil
             state.lastError = nil
+            cancelAutoRetry()
             for change in delta.changes {
                 state.appliedMutations.record(change.mutationID)
                 if change.kind == .playlistDeleted || change.kind == .songRemoved {
@@ -1334,6 +1404,7 @@ final class WSEWatchEngine {
             if case WSEError.journalGap = error {
                 sendSnapshotRequest(reason: "delta-gap", full: false)
             }
+            scheduleAutoRetry()
         }
     }
 
@@ -1426,6 +1497,164 @@ final class WSEWatchEngine {
         )
         state.pendingMutations.append(mutation)
         log("mutation", "historyUpdated")
+        store.save(snapshot, to: store.libraryURL)
+        persistOnly()
+        onLibraryChanged?(snapshot)
+        onChange?()
+        flushPendingMutationsIfNeeded()
+    }
+
+    // MARK: - Playlist mutations (watch -> iPhone)
+
+    /// Creates a playlist on the watch. The watch stays usable offline: the
+    /// playlist is applied to the local replica immediately and the mutation
+    /// waits for the iPhone until the connection is back.
+    func createPlaylist(id: String, name: String, songIDs: [String]) {
+        guard isPaired, var snapshot = librarySnapshot, WSEWatchProcessing.isSafeItemID(id) else { return }
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedName = cleanName.isEmpty ? "New Playlist" : String(cleanName.prefix(80))
+        let validIDs = songIDs.filter { songID in
+            WSEWatchProcessing.isSafeItemID(songID) && snapshot.songs.contains(where: { $0.id == songID })
+        }
+        let now = Date()
+        let record = WSEPlaylistRecord(
+            id: id,
+            name: resolvedName,
+            songIDs: validIDs,
+            createdAt: now,
+            updatedAt: now
+        )
+        snapshot.playlists.removeAll { $0.id == id }
+        snapshot.playlists.append(record)
+        snapshot = snapshot.normalized()
+        librarySnapshot = snapshot
+        state.logicalClock += 1
+        let mutation = WSEChangeRecord(
+            entityID: id,
+            entityType: .playlist,
+            kind: .playlistCreated,
+            sourceDeviceID: watchID,
+            accountScope: accountScope,
+            baseRevision: localRevision,
+            logicalClock: state.logicalClock,
+            payload: WSEChangePayload(playlist: record)
+        )
+        state.pendingMutations.append(mutation)
+        log("mutation", "playlistCreated")
+        store.save(snapshot, to: store.libraryURL)
+        persistOnly()
+        onLibraryChanged?(snapshot)
+        onChange?()
+        flushPendingMutationsIfNeeded()
+    }
+
+    func renamePlaylist(id: String, name: String) {
+        guard isPaired, var snapshot = librarySnapshot,
+              let index = snapshot.playlists.firstIndex(where: { $0.id == id }) else { return }
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        snapshot.playlists[index].name = String(clean.prefix(80))
+        snapshot.playlists[index].updatedAt = Date()
+        snapshot = snapshot.normalized()
+        librarySnapshot = snapshot
+        state.logicalClock += 1
+        let mutation = WSEChangeRecord(
+            entityID: id,
+            entityType: .playlist,
+            kind: .playlistRenamed,
+            sourceDeviceID: watchID,
+            accountScope: accountScope,
+            baseRevision: localRevision,
+            logicalClock: state.logicalClock,
+            payload: WSEChangePayload(playlistID: id, name: snapshot.playlists.first(where: { $0.id == id })?.name ?? clean)
+        )
+        state.pendingMutations.append(mutation)
+        log("mutation", "playlistRenamed")
+        store.save(snapshot, to: store.libraryURL)
+        persistOnly()
+        onLibraryChanged?(snapshot)
+        onChange?()
+        flushPendingMutationsIfNeeded()
+    }
+
+    func deletePlaylist(id: String) {
+        guard isPaired, var snapshot = librarySnapshot,
+              snapshot.playlists.contains(where: { $0.id == id }) else { return }
+        snapshot.playlists.removeAll { $0.id == id }
+        for index in snapshot.folders.indices {
+            snapshot.folders[index].playlistIDs.removeAll { $0 == id }
+        }
+        snapshot = snapshot.normalized()
+        librarySnapshot = snapshot
+        state.logicalClock += 1
+        let mutation = WSEChangeRecord(
+            entityID: id,
+            entityType: .playlist,
+            kind: .playlistDeleted,
+            sourceDeviceID: watchID,
+            accountScope: accountScope,
+            baseRevision: localRevision,
+            logicalClock: state.logicalClock,
+            payload: WSEChangePayload(playlistID: id)
+        )
+        state.pendingMutations.append(mutation)
+        log("mutation", "playlistDeleted")
+        store.save(snapshot, to: store.libraryURL)
+        persistOnly()
+        onLibraryChanged?(snapshot)
+        onChange?()
+        flushPendingMutationsIfNeeded()
+    }
+
+    func addSongToPlaylist(playlistID: String, songID: String) {
+        guard isPaired, var snapshot = librarySnapshot,
+              let index = snapshot.playlists.firstIndex(where: { $0.id == playlistID }),
+              snapshot.songs.contains(where: { $0.id == songID }),
+              !snapshot.playlists[index].songIDs.contains(songID) else { return }
+        snapshot.playlists[index].songIDs.append(songID)
+        snapshot.playlists[index].updatedAt = Date()
+        snapshot = snapshot.normalized()
+        librarySnapshot = snapshot
+        state.logicalClock += 1
+        let mutation = WSEChangeRecord(
+            entityID: playlistID,
+            entityType: .playlist,
+            kind: .songAddedToPlaylist,
+            sourceDeviceID: watchID,
+            accountScope: accountScope,
+            baseRevision: localRevision,
+            logicalClock: state.logicalClock,
+            payload: WSEChangePayload(songID: songID, playlistID: playlistID)
+        )
+        state.pendingMutations.append(mutation)
+        log("mutation", "songAddedToPlaylist")
+        store.save(snapshot, to: store.libraryURL)
+        persistOnly()
+        onLibraryChanged?(snapshot)
+        onChange?()
+        flushPendingMutationsIfNeeded()
+    }
+
+    func removeSongFromPlaylist(playlistID: String, songID: String) {
+        guard isPaired, var snapshot = librarySnapshot,
+              let index = snapshot.playlists.firstIndex(where: { $0.id == playlistID }) else { return }
+        snapshot.playlists[index].songIDs.removeAll { $0 == songID }
+        snapshot.playlists[index].updatedAt = Date()
+        snapshot = snapshot.normalized()
+        librarySnapshot = snapshot
+        state.logicalClock += 1
+        let mutation = WSEChangeRecord(
+            entityID: playlistID,
+            entityType: .playlist,
+            kind: .songRemovedFromPlaylist,
+            sourceDeviceID: watchID,
+            accountScope: accountScope,
+            baseRevision: localRevision,
+            logicalClock: state.logicalClock,
+            payload: WSEChangePayload(songID: songID, playlistID: playlistID)
+        )
+        state.pendingMutations.append(mutation)
+        log("mutation", "songRemovedFromPlaylist")
         store.save(snapshot, to: store.libraryURL)
         persistOnly()
         onLibraryChanged?(snapshot)
@@ -1597,6 +1826,8 @@ final class WSEWatchEngine {
             state.audioDownloads.removeAll { $0.itemID == itemID }
             state.audioDownloads.append(download)
             state.pendingAudioOffers.removeAll { $0.transferID == transferID }
+            // A successful transfer clears any older audio error.
+            if state.lastError != nil { state.lastError = nil }
             log("audio", "stored", number: Double(outcome.byteSize))
             let receipt = WSETransferReceipt(
                 transferID: transferID,
@@ -1627,6 +1858,7 @@ final class WSEWatchEngine {
             store.save(state, to: store.stateURL)
             session.discardIncoming(record)
             onAudioChanged?()
+            scheduleAutoRetry()
             finishProcessing()
             onChange?()
         }
@@ -1657,7 +1889,6 @@ final class WSEWatchEngine {
     /// Removes local audio copies no longer listed by the iPhone. An empty list
     /// means "no instruction", so it never wipes audio on its own.
     private func applyOfflineSelection(_ desiredIDs: [String]) {
-        guard !desiredIDs.isEmpty else { return }
         let desired = Set(desiredIDs)
         let removed = state.audioDownloads.filter { !desired.contains($0.itemID) }
         guard !removed.isEmpty else { return }

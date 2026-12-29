@@ -44,7 +44,8 @@ final class WatchSyncEngineTests: XCTestCase {
         XCTAssertEqual(manager.validate("123456", at: now.addingTimeInterval(2)), .alreadyUsed)
         manager.generate(at: now, code: "654321")
         XCTAssertEqual(manager.validate("000000", at: now.addingTimeInterval(1)), .invalidCode)
-        XCTAssertEqual(manager.validate("654321", at: now.addingTimeInterval(200)), .expired)
+        XCTAssertEqual(manager.validate("654321", at: now.addingTimeInterval(200)), .valid)
+        XCTAssertEqual(manager.validate("654321", at: now.addingTimeInterval(400)), .expired)
     }
 
     func testPairingCodeAttemptLimitBurnsCode() {

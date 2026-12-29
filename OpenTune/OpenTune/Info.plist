@@ -2,6 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>ADKITAdMobBannerUnitID</key>
+	<string>$(ADKIT_ADMOB_BANNER_UNIT_ID)</string>
+	<key>ADKITAdMobInterstitialUnitID</key>
+	<string>$(ADKIT_ADMOB_INTERSTITIAL_UNIT_ID)</string>
+	<key>ADKITAdMobNativeUnitID</key>
+	<string>$(ADKIT_ADMOB_NATIVE_UNIT_ID)</string>
+	<key>ADKITAdMobRewardedUnitID</key>
+	<string>$(ADKIT_ADMOB_REWARDED_UNIT_ID)</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.opentune.downloads.refresh</string>
@@ -12,6 +20,7 @@
 		<string>com.opentune.intelligence.refresh</string>
 		<string>com.opentune.maintenance.refresh</string>
 		<string>com.opentune.cleanmusic.prepare</string>
+		<string>com.opentune.watch.sync.refresh</string>
 	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
@@ -92,6 +101,8 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>GADApplicationIdentifier</key>
+	<string>$(ADKIT_ADMOB_APP_ID)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
@@ -127,139 +138,14 @@
 	<array>
 		<string>com.opentune.ios.playing</string>
 	</array>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>Listenify does not request tracking permission automatically. If a chosen advertising provider requires tracking authorization, iOS shows this explanation before asking. Advertising is off by default and Apple Music is never monetized with advertisements.</string>
 	<key>OTSpotifyAccessMode</key>
 	<string>$(SPOTIFY_ACCESS_MODE)</string>
 	<key>OTSpotifyClientID</key>
 	<string>$(SPOTIFY_CLIENT_ID)</string>
 	<key>OTSpotifyRedirectURI</key>
 	<string>$(SPOTIFY_REDIRECT_URI)</string>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>audio</string>
-		<string>processing</string>
-		<string>remote-notification</string>
-	</array>
-	<key>UILaunchStoryboardName</key>
-	<string>LaunchScreen</string>
-	<key>UISupportedInterfaceOrientations</key>
-	<array>
-		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
-	</array>
-	<key>UISupportedInterfaceOrientations~ipad</key>
-	<array>
-		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationPortraitUpsideDown</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
-	</array>
-	<key>UISupportsDocumentBrowser</key>
-	<false/>
-	<key>UTExportedTypeDeclarations</key>
-	<array>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.json</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>Open Share Playlist</string>
-			<key>UTTypeIdentifier</key>
-			<string>org.openshare.playlist</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>openshare</string>
-				</array>
-				<key>public.mime-type</key>
-				<array>
-					<string>application/vnd.openshare+json</string>
-				</array>
-			</dict>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.json</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>Listenify Style</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.listenify.style</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>listenifystyle</string>
-				</array>
-				<key>public.mime-type</key>
-				<array>
-					<string>application/vnd.listenify.style+json</string>
-				</array>
-			</dict>
-		</dict>
-	</array>
-	<key>UTImportedTypeDeclarations</key>
-	<array>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.plain-text</string>
-				<string>public.playlist</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>PLS Playlist</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.opentune.pls-playlist</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>pls</string>
-				</array>
-				<key>public.mime-type</key>
-				<array>
-					<string>audio/x-scpls</string>
-				</array>
-			</dict>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.xml</string>
-				<string>public.playlist</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>XSPF Playlist</string>
-			<key>UTTypeIdentifier</key>
-			<string>org.xspf.playlist</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>xspf</string>
-				</array>
-				<key>public.mime-type</key>
-				<array>
-					<string>application/xspf+xml</string>
-				</array>
-			</dict>
-		</dict>
-	</array>
-	<key>GADApplicationIdentifier</key>
-	<string>$(ADKIT_ADMOB_APP_ID)</string>
-	<key>ADKITAdMobNativeUnitID</key>
-	<string>$(ADKIT_ADMOB_NATIVE_UNIT_ID)</string>
-	<key>ADKITAdMobBannerUnitID</key>
-	<string>$(ADKIT_ADMOB_BANNER_UNIT_ID)</string>
-	<key>ADKITAdMobRewardedUnitID</key>
-	<string>$(ADKIT_ADMOB_REWARDED_UNIT_ID)</string>
-	<key>ADKITAdMobInterstitialUnitID</key>
-	<string>$(ADKIT_ADMOB_INTERSTITIAL_UNIT_ID)</string>
-	<key>NSUserTrackingUsageDescription</key>
-	<string>Listenify does not request tracking permission automatically. If a chosen advertising provider requires tracking authorization, iOS shows this explanation before asking. Advertising is off by default and Apple Music is never monetized with advertisements.</string>
 	<key>SKAdNetworkItems</key>
 	<array>
 		<dict>
@@ -461,6 +347,122 @@
 		<dict>
 			<key>SKAdNetworkIdentifier</key>
 			<string>3qcr597p9d.skadnetwork</string>
+		</dict>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+		<string>fetch</string>
+		<string>processing</string>
+		<string>remote-notification</string>
+	</array>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportsDocumentBrowser</key>
+	<false/>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.json</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Open Share Playlist</string>
+			<key>UTTypeIdentifier</key>
+			<string>org.openshare.playlist</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>openshare</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/vnd.openshare+json</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.json</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Listenify Style</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.listenify.style</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>listenifystyle</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/vnd.listenify.style+json</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.plain-text</string>
+				<string>public.playlist</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>PLS Playlist</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.opentune.pls-playlist</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>pls</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>audio/x-scpls</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.xml</string>
+				<string>public.playlist</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>XSPF Playlist</string>
+			<key>UTTypeIdentifier</key>
+			<string>org.xspf.playlist</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>xspf</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/xspf+xml</string>
+				</array>
+			</dict>
 		</dict>
 	</array>
 </dict>

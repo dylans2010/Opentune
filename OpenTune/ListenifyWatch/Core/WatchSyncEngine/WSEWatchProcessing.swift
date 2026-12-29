@@ -162,9 +162,15 @@ enum WSEWatchProcessing {
         guard manager.fileExists(atPath: source.path) else { throw WSEWatchProcessingError.missingFile }
         let size = Int64((try? source.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         guard size > 0 else { throw WSEWatchProcessingError.emptyFile }
-        let ext = source.pathExtension.lowercased()
-        guard audioExtensions.contains(ext) else {
-            throw WSEWatchProcessingError.unsupportedAudioType(ext)
+        var ext = source.pathExtension.lowercased()
+        if !audioExtensions.contains(ext) {
+            // Some transports give the incoming file a generic extension
+            // (for example `.bin`). Detect the real container so the saved
+            // file is playable with the right extension.
+            guard let sniffed = Self.sniffedAudioExtension(of: source) else {
+                throw WSEWatchProcessingError.unsupportedAudioType(ext)
+            }
+            ext = sniffed
         }
         if let expectedSize, expectedSize > 0, expectedSize != size {
             throw WSEWatchProcessingError.sizeMismatch(expected: expectedSize, actual: size)
@@ -238,6 +244,24 @@ enum WSEWatchProcessing {
             throw WSEWatchProcessingError.fileOperationFailed
         }
         return WSEWatchAudioOutcome(fileName: fileName, byteSize: size, checksum: checksum)
+    }
+
+    /// Reads the first bytes of a received file and maps common audio
+    /// containers to a safe extension.
+    static func sniffedAudioExtension(of url: URL) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        let data = (try? handle.read(upToCount: 16)) ?? Data()
+        let b = [UInt8](data)
+        guard b.count >= 4 else { return nil }
+        if b.count >= 8, b[4] == 0x66, b[5] == 0x74, b[6] == 0x79, b[7] == 0x70 { return "m4a" }
+        if b[0] == 0x49, b[1] == 0x44, b[2] == 0x33 { return "mp3" }
+        if b[0] == 0xFF, (b[1] & 0xE0) == 0xE0 { return "mp3" }
+        if b[0] == 0x52, b[1] == 0x49, b[2] == 0x46, b[3] == 0x46 { return "wav" }
+        if b[0] == 0x66, b[1] == 0x4C, b[2] == 0x61, b[3] == 0x43 { return "flac" }
+        if b[0] == 0x46, b[1] == 0x4F, b[2] == 0x52, b[3] == 0x4D { return "aiff" }
+        if b[0] == 0x63, b[1] == 0x61, b[2] == 0x66, b[3] == 0x66 { return "caf" }
+        return nil
     }
 
     /// True for Cocoa `NSFileWriteOutOfSpaceError` and POSIX `ENOSPC`.

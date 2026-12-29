@@ -35,6 +35,7 @@ public final class WSESimulatorLink: @unchecked Sendable {
     private var connected = false
     private var started = false
     private var retryWork: DispatchWorkItem?
+    private var retryDelay: TimeInterval = 0.5
 
     public init(role: Role, port: UInt16 = WSESimulatorLink.defaultPort) {
         self.role = role
@@ -182,12 +183,14 @@ public final class WSESimulatorLink: @unchecked Sendable {
     private func scheduleRetry(_ work: @escaping () -> Void) {
         guard started else { return }
         retryWork?.cancel()
+        let delay = retryDelay
+        retryDelay = min(retryDelay * 2, 5.0)
         let item = DispatchWorkItem { [weak self] in
             guard let self, self.started else { return }
             work()
         }
         retryWork = item
-        queue.asyncAfter(deadline: .now() + 0.5, execute: item)
+        queue.asyncAfter(deadline: .now() + delay, execute: item)
     }
 
     private func adopt(_ newConnection: NWConnection) {
@@ -198,6 +201,7 @@ public final class WSESimulatorLink: @unchecked Sendable {
             guard let self, let newConnection else { return }
             switch state {
             case .ready:
+                self.retryDelay = 0.5
                 self.beginReceiving(on: newConnection)
                 self.setConnected(true)
             case .failed:

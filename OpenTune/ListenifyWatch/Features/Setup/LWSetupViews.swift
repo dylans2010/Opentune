@@ -169,7 +169,7 @@ struct LWEnterCodeView: View {
                         .multilineTextAlignment(.center)
                 }
 
-                Text("The code works once and expires in two minutes. It only connects the two Listenify apps. Apple's own watch pairing is not changed.")
+                Text("The code works once and expires in five minutes. It only connects the two Listenify apps. Apple's own watch pairing is not changed.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

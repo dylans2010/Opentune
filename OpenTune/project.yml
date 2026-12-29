@@ -161,7 +161,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchStoryboardName: LaunchScreen
-        UIBackgroundModes: [audio, processing, remote-notification]
+        UIBackgroundModes: [audio, fetch, processing, remote-notification]
         MusicHapticsSupported: true
         BGTaskSchedulerPermittedIdentifiers:
           - com.opentune.downloads.refresh
@@ -172,6 +172,7 @@ targets:
           - com.opentune.intelligence.refresh
           - com.opentune.maintenance.refresh
           - com.opentune.cleanmusic.prepare
+          - com.opentune.watch.sync.refresh
         ITSAppUsesNonExemptEncryption: false
         NSSupportsLiveActivities: true
         NSUserActivityTypes:
@@ -317,6 +318,10 @@ targets:
           - ListenifyWatch.entitlements
       - path: WatchIntegration/Sources/WatchIntegration
       - path: WatchIntegration/Sources/WatchSyncEngine
+    dependencies:
+      - target: ListenifyWatchWidgets
+        embed: true
+        platformFilter: watchOS
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.opentune.ios.watch
@@ -324,6 +329,11 @@ targets:
         TARGETED_DEVICE_FAMILY: "4"
         SKIP_INSTALL: NO
         GENERATE_INFOPLIST_FILE: NO
+    entitlements:
+      path: ListenifyWatch/ListenifyWatch.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.opentune.ios
     info:
       path: ListenifyWatch/Info.plist
       properties:
@@ -336,8 +346,38 @@ targets:
         WKRunsIndependentlyOfCompanionApp: true
         NSAppleMusicUsageDescription: "Listenify plays the music in your Listenify library on this Apple Watch."
         UIBackgroundModes: [audio]
+        WKBackgroundModes: [audio]
         # Independent playback keeps working with the wrist down and the
         # display asleep; the audio background mode is what makes that legal.
+  ListenifyWatchWidgets:
+    type: app-extension
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: ListenifyWatchWidgets
+        excludes:
+          - Info.plist
+          - ListenifyWatchWidgets.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.opentune.ios.watch.widgets
+        PRODUCT_NAME: ListenifyWatchWidgets
+        TARGETED_DEVICE_FAMILY: "4"
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: NO
+    entitlements:
+      path: ListenifyWatchWidgets/ListenifyWatchWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.opentune.ios
+    info:
+      path: ListenifyWatchWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Listenify
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
   OpenTuneWidgets:
     type: app-extension
     platform: iOS

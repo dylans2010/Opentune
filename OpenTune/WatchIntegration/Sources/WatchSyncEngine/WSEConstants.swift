@@ -20,7 +20,7 @@ public enum WSEConstants {
 
     /// Pairing code length and lifetime.
     public static let pairingCodeLength = 6
-    public static let pairingCodeLifetime: TimeInterval = 120
+    public static let pairingCodeLifetime: TimeInterval = 300
     /// Wrong codes accepted for one generated code before it is burned.
     public static let maximumVerificationAttempts = 5
 

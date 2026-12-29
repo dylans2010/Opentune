@@ -101,6 +101,19 @@ final class LWAppCoordinator: ObservableObject {
         engine.onAudioChanged = { [weak self] in self?.refreshLibraryOfflineFlags() }
         engine.onPlaybackUnavailable = { [weak self] unavailable in self?.playback.markCompanionUnavailable(unavailable) }
 
+        // Artwork arrivals refresh every screen that draws artwork colours.
+        artwork.objectWillChange
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
+        playback.objectWillChange
+            .sink { [weak self] _ in
+                guard let self else { return }
+                Task { @MainActor in
+                    LWWidgetBridge.update(app: self)
+                    self.objectWillChange.send()
+                }
+            }
+            .store(in: &cancellables)
         wireSession()
         registerLegacyHandlers()
         wirePlayback()
@@ -224,6 +237,56 @@ final class LWAppCoordinator: ObservableObject {
             engine.toggleFavorite(songID: songID)
         } else {
             _ = library.toggleFavoriteLocally(songID: songID)
+            objectWillChange.send()
+        }
+    }
+
+    // MARK: Playlist editing (works on the watch alone)
+
+    @discardableResult
+    func createPlaylist(name: String, songIDs: [String]) -> String {
+        let id = "watch-" + UUID().uuidString.prefix(8).lowercased()
+        if isPaired {
+            engine.createPlaylist(id: id, name: name, songIDs: songIDs)
+        } else {
+            library.createLocalPlaylist(id: id, name: name, songIDs: songIDs)
+            objectWillChange.send()
+        }
+        return id
+    }
+
+    func renamePlaylist(id: String, name: String) {
+        if isPaired {
+            engine.renamePlaylist(id: id, name: name)
+        } else {
+            library.renameLocalPlaylist(id: id, name: name)
+            objectWillChange.send()
+        }
+    }
+
+    func deletePlaylist(id: String) {
+        if isPaired {
+            engine.deletePlaylist(id: id)
+        } else {
+            library.deleteLocalPlaylist(id: id)
+            objectWillChange.send()
+        }
+    }
+
+    func addSong(songID: String, toPlaylist id: String) {
+        if isPaired {
+            engine.addSongToPlaylist(playlistID: id, songID: songID)
+        } else {
+            library.addLocalSong(songID: songID, toPlaylist: id)
+            objectWillChange.send()
+        }
+    }
+
+    func removeSong(songID: String, fromPlaylist id: String) {
+        if isPaired {
+            engine.removeSongFromPlaylist(playlistID: id, songID: songID)
+        } else {
+            library.removeLocalSong(songID: songID, fromPlaylist: id)
             objectWillChange.send()
         }
     }
@@ -607,7 +670,38 @@ final class LWAppCoordinator: ObservableObject {
         )
         library.apply(librarySnapshot)
         refreshLocalPlaybackIndex()
+        prefetchArtwork(for: snapshot)
         objectWillChange.send()
+    }
+
+    /// Asks the iPhone for small artwork thumbnails so colour cards render.
+    /// The first song of every playlist and the first library rows go first;
+    /// everything else is fetched as its view appears.
+    private func prefetchArtwork(for snapshot: WSESongLibrarySnapshot) {
+        guard isPaired, engine.state.preferences.automatic.syncArtwork else { return }
+        var ordered: [String] = []
+        var seen = Set<String>()
+        func add(_ id: String?) {
+            guard let id, !id.isEmpty, seen.insert(id).inserted else { return }
+            ordered.append(id)
+        }
+        for playlist in snapshot.playlists {
+            if let first = playlist.songIDs.first,
+               let song = snapshot.songs.first(where: { $0.id == first }) {
+                add(song.artworkID)
+            }
+        }
+        for song in snapshot.songs.prefix(40) {
+            add(song.artworkID)
+        }
+        guard !ordered.isEmpty else { return }
+        Task { @MainActor [weak self] in
+            for id in ordered {
+                guard let self, !self.artwork.has(artworkID: id) else { continue }
+                self.artwork.request(id)
+                try? await Task.sleep(for: .milliseconds(60))
+            }
+        }
     }
 
     private func refreshLibraryOfflineFlags() {
@@ -685,6 +779,7 @@ final class LWAppCoordinator: ObservableObject {
         )
         let next = resolvedAppState()
         if appState != next { appState = next }
+        LWWidgetBridge.update(app: self)
         objectWillChange.send()
     }
 
@@ -698,6 +793,13 @@ final class LWAppCoordinator: ObservableObject {
         library.clearLocalFavorites(favorites)
         for songID in library.takePendingLocalPlays() {
             engine.recordPlay(songID: songID)
+        }
+        // Playlists built on the watch before pairing are sent as normal
+        // playlist mutations once the pairing is approved.
+        for playlist in library.pendingLocalPlaylists() {
+            if engine.librarySnapshot?.playlists.contains(where: { $0.id == playlist.id }) != true {
+                engine.createPlaylist(id: playlist.id, name: playlist.name, songIDs: playlist.songIDs)
+            }
         }
     }
 

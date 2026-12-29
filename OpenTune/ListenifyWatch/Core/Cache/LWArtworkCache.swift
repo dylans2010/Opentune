@@ -34,6 +34,8 @@ final class LWArtworkCache: ObservableObject {
     var onRequest: ((String) -> Void)?
 
     @Published private(set) var lastError: String?
+    /// Bumped whenever artwork arrives, so views showing artwork colours redraw.
+    @Published private(set) var updateToken = UUID()
 
     init(directory: URL = LWStorage.cacheRoot()) {
         self.directory = directory
@@ -77,6 +79,12 @@ final class LWArtworkCache: ObservableObject {
         guard !artworkID.isEmpty, !has(artworkID: artworkID), !inFlight.contains(artworkID) else { return }
         inFlight.insert(artworkID)
         onRequest?(artworkID)
+        // A lost request must not block future attempts forever.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard let self, !self.has(artworkID: artworkID) else { return }
+            self.inFlight.remove(artworkID)
+        }
     }
 
     // MARK: Writing
@@ -102,6 +110,7 @@ final class LWArtworkCache: ObservableObject {
         storeInMemory(transfer.data, for: transfer.artworkID)
         evictDiskIfNeeded()
         saveIndex()
+        updateToken = UUID()
     }
 
     func store(data: Data, for artworkID: String) {
@@ -121,6 +130,8 @@ final class LWArtworkCache: ObservableObject {
         }
         index.removeAll()
         saveIndex()
+        LWArtworkStore.shared.clear()
+        updateToken = UUID()
     }
 
     func usageBytes() -> Int64 {

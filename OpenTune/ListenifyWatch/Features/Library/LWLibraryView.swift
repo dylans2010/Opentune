@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Everything the Library tab can push. Registered once, at the Library root.
+/// Everything the Library tab can push. Registered once, at the app root.
 enum LWLibraryDestination: Hashable {
     case playlists
     case albums
@@ -16,84 +16,98 @@ enum LWLibraryDestination: Hashable {
 struct LWLibraryView: View {
     @EnvironmentObject private var app: LWAppCoordinator
 
+    private var libraryTint: Color {
+        LWArtworkStore.shared.color(for: app.library.tracks.first?.track.artworkID)
+    }
+
     var body: some View {
-        List {
-            if app.library.tracks.isEmpty && !app.library.isLoading {
-                LWEmptyState(
-                    symbol: "square.stack",
-                    title: "No Music Yet",
-                    message: app.isReachable
-                        ? "Sync your library from Listenify on your iPhone."
-                        : "Your iPhone is not reachable. Your synced music appears here."
-                )
-                .listRowBackground(Color.clear)
-            } else {
-                Section {
-                    row("Songs", symbol: "music.note", detail: "\(app.library.tracks.count)", destination: .songs)
-                    row("Albums", symbol: "square.stack", detail: "\(albumCount)", destination: .albums)
-                    row("Artists", symbol: "music.mic", detail: "\(artistCount)", destination: .artists)
-                    row("Playlists", symbol: "list.bullet", detail: "\(app.library.playlists.count)", destination: .playlists)
-                }
-                Section {
-                    row("Favourites", symbol: "heart.fill", detail: "\(favouriteCount)", destination: .favourites)
-                    row("Recently Played", symbol: "clock.arrow.circlepath", detail: "", destination: .recent)
+        LWAdaptiveScrollView(tint: libraryTint) {
+            VStack(alignment: .leading, spacing: 7) {
+                LWScreenTitle(title: "Library", tint: libraryTint, alpha: 0.65)
+                    .padding(.horizontal, 4)
+                if app.library.tracks.isEmpty && !app.library.isLoading {
+                    LWEmptyState(
+                        symbol: "square.stack",
+                        title: "No Music Yet",
+                        message: app.isReachable
+                            ? "Sync your library from Listenify on your iPhone."
+                            : "Your iPhone is not reachable. Your synced music appears here."
+                    )
+                    .padding(.top, 12)
+                } else {
+                    VStack(spacing: 7) {
+                        colorRow("Songs", symbol: "music.note", detail: "\(app.library.tracks.count)", destination: .songs, tint: libraryTint)
+                        colorRow("Albums", symbol: "square.stack", detail: "\(albumCount)", destination: .albums, tint: albumTint)
+                        colorRow("Artists", symbol: "music.mic", detail: "\(artistCount)", destination: .artists, tint: Color(red: 0.84, green: 0.36, blue: 0.64))
+                        colorRow("Playlists", symbol: "list.bullet", detail: "\(app.library.playlists.count)", destination: .playlists, tint: playlistTint)
+                        colorRow("Favourites", symbol: "heart.fill", detail: "\(favouriteCount)", destination: .favourites, tint: Color(red: 0.94, green: 0.28, blue: 0.42))
+                        colorRow("Recently Played", symbol: "clock.arrow.circlepath", detail: "", destination: .recent, tint: Color(red: 0.92, green: 0.58, blue: 0.22))
+                    }
+                    .padding(.horizontal, 2)
+                    .padding(.vertical, 4)
                 }
             }
         }
-        .listStyle(.carousel)
-        .navigationTitle("Library")
-        .navigationDestination(for: LWLibraryDestination.self) { destination in
-            switch destination {
-            case .playlists:
-                LWPlaylistsView()
-            case .albums:
-                LWAlbumsView()
-            case .artists:
-                LWArtistsView()
-            case .songs:
-                LWSongsView()
-            case .favourites:
-                LWFavoriteSongsView()
-            case .recent:
-                LWRecentlyPlayedView()
-            case .playlist(let id):
-                LWPlaylistDetailView(id: id)
-            case .album(let name, let artist):
-                LWAlbumDetailView(album: name, artist: artist)
-            case .artist(let name):
-                LWArtistDetailView(artist: name)
-            }
-        }
+        .background(LWGradientBackground(tint: libraryTint))
+        .navigationTitle("")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button {
-                    LWHaptics.tap()
-                    app.requestSync()
-                } label: {
-                    Image(systemName: app.library.isLoading ? "arrow.triangle.2.circlepath" : "arrow.clockwise")
+                HStack(spacing: 6) {
+                    NavigationLink(value: LWPage.search) {
+                        Image(systemName: "magnifyingglass")
+                    }
+                    .accessibilityLabel("Search library")
+                    Button {
+                        LWHaptics.tap()
+                        app.requestSync()
+                    } label: {
+                        Image(systemName: app.library.isLoading ? "arrow.triangle.2.circlepath" : "arrow.clockwise")
+                    }
+                    .accessibilityLabel("Sync library")
                 }
-                .accessibilityLabel("Sync library")
             }
         }
     }
 
-    private func row(_ title: String, symbol: String, detail: String, destination: LWLibraryDestination) -> some View {
+    private var albumTint: Color {
+        let album = app.library.tracks.first?.track.album
+        let track = app.library.tracks.first { $0.track.album == album } ?? app.library.tracks.first
+        return LWArtworkStore.shared.color(for: track?.track.artworkID)
+    }
+
+    private var playlistTint: Color {
+        guard let playlist = app.library.playlists.first else { return Color(red: 0.52, green: 0.36, blue: 0.92) }
+        let track = app.library.tracks.first { $0.playlists.contains(playlist.id) }
+        return LWArtworkStore.shared.color(for: track?.track.artworkID ?? playlist.artworkID)
+    }
+
+    private func colorRow(_ title: String, symbol: String, detail: String, destination: LWLibraryDestination, tint: Color) -> some View {
         NavigationLink(value: destination) {
-            HStack(spacing: 8) {
-                Image(systemName: symbol)
-                    .font(.system(size: 13))
-                    .foregroundStyle(LWPalette.accent)
-                    .frame(width: 20)
-                Text(title)
-                    .font(.system(.footnote, design: .rounded).weight(.medium))
-                Spacer(minLength: 0)
-                if !detail.isEmpty {
-                    Text(detail)
-                        .font(.system(.caption2, design: .rounded))
-                        .foregroundStyle(LWPalette.secondaryText)
+            LWColorCard(tint: tint, cornerRadius: 16) {
+                HStack(spacing: 9) {
+                    Image(systemName: symbol)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 28, height: 28)
+                        .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    Text(title)
+                        .font(.system(.footnote, design: .rounded).weight(.bold))
+                        .foregroundStyle(.white)
+                    Spacer(minLength: 0)
+                    if !detail.isEmpty {
+                        Text(detail)
+                            .font(.system(.caption, design: .rounded).weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.80))
+                    }
+                    Image(systemName: "chevron.forward")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.65))
                 }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 9)
             }
         }
+        .buttonStyle(.plain)
         .accessibilityLabel(detail.isEmpty ? title : "\(title), \(detail)")
     }
 
@@ -114,14 +128,29 @@ struct LWLibraryView: View {
 
 struct LWPlaylistsView: View {
     @EnvironmentObject private var app: LWAppCoordinator
+    @State private var showCreate = false
 
     var body: some View {
         List {
+            Section {
+                LWScreenTitle(title: "Playlists", tint: LWPalette.neutralArtwork, alpha: 0.55, compact: true)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                Button {
+                    LWHaptics.tap()
+                    showCreate = true
+                } label: {
+                    Label("New Playlist", systemImage: "plus.circle.fill")
+                        .font(.system(.footnote, design: .rounded).weight(.semibold))
+                }
+                .listRowBackground(Color.clear)
+                .accessibilityLabel("Create playlist")
+            }
             if app.library.playlists.isEmpty {
                 LWEmptyState(
                     symbol: "list.bullet.rectangle",
                     title: "No Playlists",
-                    message: "Playlists you sync appear here."
+                    message: "Create one here on your watch, or sync playlists from your iPhone."
                 )
                 .listRowBackground(Color.clear)
             } else {
@@ -144,13 +173,20 @@ struct LWPlaylistsView: View {
             }
         }
         .listStyle(.carousel)
-        .navigationTitle("Playlists")
+        .navigationTitle("")
+        .sheet(isPresented: $showCreate) {
+            NavigationStack {
+                LWPlaylistEditorView(playlistID: nil)
+            }
+        }
     }
 }
 
 struct LWPlaylistDetailView: View {
     @EnvironmentObject private var app: LWAppCoordinator
     let id: String
+    @State private var showEditor = false
+    @State private var confirmDelete = false
 
     var body: some View {
         let playlist = app.library.playlists.first { $0.id == id }
@@ -172,14 +208,14 @@ struct LWPlaylistDetailView: View {
                 }
                 .listRowBackground(Color.clear)
 
-                LWPrimaryButton(title: "Play Playlist", systemImage: "play.fill") {
+                LWPrimaryButton(title: "Play Playlist", systemImage: "play.fill", isDisabled: tracks.isEmpty) {
                     app.playPlaylist(id: id, songIDs: songIDs)
                 }
                 .listRowBackground(Color.clear)
             }
             Section {
                 if tracks.isEmpty {
-                    Text("No synced songs in this playlist yet.")
+                    Text("No songs in this playlist yet. Add songs from your library.")
                         .font(.system(.caption, design: .rounded))
                         .foregroundStyle(LWPalette.secondaryText)
                 } else {
@@ -188,9 +224,147 @@ struct LWPlaylistDetailView: View {
                     }
                 }
             }
+            Section {
+                Button {
+                    LWHaptics.tap()
+                    showEditor = true
+                } label: {
+                    Label("Edit Playlist", systemImage: "slider.horizontal.3")
+                        .font(.system(.footnote, design: .rounded))
+                }
+                .listRowBackground(Color.clear)
+
+                Button(role: .destructive) {
+                    confirmDelete = true
+                } label: {
+                    Label("Delete Playlist", systemImage: "trash")
+                        .font(.system(.footnote, design: .rounded))
+                }
+                .listRowBackground(Color.clear)
+            }
         }
         .listStyle(.carousel)
         .navigationTitle(playlist?.name ?? "Playlist")
+        .sheet(isPresented: $showEditor) {
+            NavigationStack {
+                LWPlaylistEditorView(playlistID: id)
+            }
+        }
+        .confirmationDialog("Delete this playlist?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete Playlist", role: .destructive) {
+                app.deletePlaylist(id: id)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The songs stay in your library.")
+        }
+    }
+}
+
+/// Creates a playlist or edits an existing one right on the Apple Watch.
+/// Works offline; changes queue for the iPhone when paired.
+struct LWPlaylistEditorView: View {
+    @EnvironmentObject private var app: LWAppCoordinator
+    @Environment(\.dismiss) private var dismiss
+    let playlistID: String?
+
+    @State private var name = ""
+    @State private var selected = Set<String>()
+    @State private var loaded = false
+
+    var body: some View {
+        List {
+            Section {
+                TextField("Playlist name", text: $name)
+                    .accessibilityLabel("Playlist name")
+            }
+            Section(songsHeader) {
+                if app.library.tracks.isEmpty {
+                    Text("No songs in your library yet.")
+                        .font(.system(.caption, design: .rounded))
+                        .foregroundStyle(LWPalette.secondaryText)
+                } else {
+                    ForEach(app.library.tracks) { item in
+                        Button {
+                            LWHaptics.tap()
+                            if selected.contains(item.id) {
+                                selected.remove(item.id)
+                            } else {
+                                selected.insert(item.id)
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: selected.contains(item.id) ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(selected.contains(item.id) ? LWPalette.accent : LWPalette.secondaryText)
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text(item.track.title)
+                                        .font(.system(.footnote, design: .rounded).weight(.medium))
+                                        .lineLimit(1)
+                                    Text(item.track.artist)
+                                        .font(.system(.caption2, design: .rounded))
+                                        .foregroundStyle(LWPalette.secondaryText)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(item.track.title), \(selected.contains(item.id) ? "selected" : "not selected")")
+                    }
+                }
+            }
+            Section {
+                Button {
+                    LWHaptics.success()
+                    save()
+                    dismiss()
+                } label: {
+                    Text(playlistID == nil ? "Create Playlist" : "Save Playlist")
+                        .font(.system(.footnote, design: .rounded).weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .listRowBackground(Color.clear)
+                .disabled(trimmedName.isEmpty)
+                .accessibilityLabel(playlistID == nil ? "Create playlist" : "Save playlist")
+            }
+        }
+        .listStyle(.carousel)
+        .navigationTitle(playlistID == nil ? "New Playlist" : "Edit Playlist")
+        .onAppear {
+            guard !loaded else { return }
+            loaded = true
+            if let playlistID {
+                name = app.library.playlists.first(where: { $0.id == playlistID })?.name ?? ""
+                selected = Set(app.library.tracks.filter { $0.playlists.contains(playlistID) }.map(\.id))
+            }
+        }
+    }
+
+    private var trimmedName: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var songsHeader: String {
+        "Songs · \(selected.count) selected"
+    }
+
+    private func save() {
+        let orderedIDs = app.library.tracks.map(\.id).filter { selected.contains($0) }
+        if let playlistID {
+            let oldName = app.library.playlists.first(where: { $0.id == playlistID })?.name
+            if oldName != trimmedName {
+                app.renamePlaylist(id: playlistID, name: trimmedName)
+            }
+            let oldIDs = Set(app.library.tracks.filter { $0.playlists.contains(playlistID) }.map(\.id))
+            for id in oldIDs.subtracting(orderedIDs) {
+                app.removeSong(songID: id, fromPlaylist: playlistID)
+            }
+            for id in orderedIDs where !oldIDs.contains(id) {
+                app.addSong(songID: id, toPlaylist: playlistID)
+            }
+        } else {
+            app.createPlaylist(name: trimmedName, songIDs: orderedIDs)
+        }
     }
 }
 
