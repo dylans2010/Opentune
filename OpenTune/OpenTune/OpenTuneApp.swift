@@ -126,6 +126,9 @@ struct OpenTuneApp: App {
                 LCWIntegrationCenter.shared.start(library: library)
                 let code = WSEEngineCoordinator.shared.generatePairingCode()
                 NSLog("WSE_TESTKIT inserted=\(inserted) pairingCode=\(code)")
+                if args.contains("-WSEOpenPairing") {
+                    SiriNavigator.shared.open(tab: .home, [.settings(.deviceSync)])
+                }
             }
         }
         #endif

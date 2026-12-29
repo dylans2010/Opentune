@@ -1,0 +1,35 @@
+LIVE SIMULATOR PROOF - Watch Sync (iPhone 17 sim + Apple Watch SE 3 44mm sim)
+Date: 2026-12-29 local (PST)
+Pairing code shown on iPhone: 016153
+Timeline (seconds from start of the phone screen recording):
+  phone launch: 1.52
+  pairing code on screen (Listenify Connect > Pair with a code): 9.65
+  watch launch with the code: 12.17
+  watch state synchronized: 14.66  (2.49 s after watch launch)
+
+WATCH RESULT
+  syncStatus.state=synchronized  lastError=None  pairingError=None  retryCount=0
+  songs=5000 playlists=4 favorites=20 recentlyPlayed=9
+  playlists: Watch Sync Overlap Test 3=1270, Watch Sync Integration Test=5000, Watch Sync Overlap Test 2=1270, Watch Sync Overlap Test 1=1270
+  song order matches source: True
+  timings: snapshotImport=0.1018s (101977 bytes)
+  event log (last 9):
+    2026-12-29T02:39:33Z pairing/codeSubmitted
+    2026-12-29T02:39:33Z pairing/approved
+    2026-12-29T02:39:33Z sync/hello
+    2026-12-29T02:39:33Z settings/updated
+    2026-12-29T02:39:33Z sync/stateReport
+    2026-12-29T02:39:33Z bootstrap/manifest
+    2026-12-29T02:39:34Z bootstrap/inlineImported
+    2026-12-29T02:39:34Z bootstrap/ackComplete
+    2026-12-29T02:39:34Z sync/stateReport
+
+PHONE RESULT
+  sync=synchronized importedSongs=5000 importedPlaylists=4 syncState=synchronized lastError=None
+  event log (last 10): bootstrap/started, state/compressingSnapshot, state/queuedForTransfer, state/transferringSnapshot, state/awaitingAcknowledgment, bootstrap/queued, transfer/snapshotInlineSent, state/applyingPendingChanges, bootstrap/acknowledged, state/synchronized
+
+How the video was made:
+  - Left: real screen recording of the iPhone 17 simulator (simctl io recordVideo); the last 5 s hold a real screenshot of the paired Listenify Connect screen taken in the same session.
+  - Right: real Apple Watch SE 3 simulator screenshots captured live about 1-4 times per second during the same run, played back at their capture times (the watch simulator video recorder froze on the lock screen, so screenshots were used).
+  - The watch code screen was filled automatically by the DEBUG launch hook -WSEPairingCode (same flow: real code entry screen, Connect button, verification by the iPhone).
+  - Simulator transport is the DEBUG-only local TCP link (WSESimulatorLink), because WatchConnectivity reports paired=NO between simulators.

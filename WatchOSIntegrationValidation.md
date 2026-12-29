@@ -213,3 +213,23 @@ song array on every append (quadratic) on the main thread. It now mutates the
 dictionary entry in place; the same 5,000-song run dropped from ~18 s to 3.4 s from
 watch launch to synchronized. Runs N<=10,000 are at 3.4-6.7 s end to end from watch
 launch, with the actual transfer/import under 1 s.
+
+## 11. Live screen proof (2026-12-29)
+
+The pairing and 5,000-song / 4-playlist transfer were captured live in
+`WatchSyncLiveProof/`:
+
+- `WatchSync_LiveProof_SideBySide.mp4`: left is the iPhone 17 simulator screen
+  recording (Listenify Connect shows code `016153`, then the paired card with
+  `Imported 5000 songs · 4 playlists`, `Up to Date`, `Pending changes 0`); right
+  is the Apple Watch SE 3 simulator showing the real code-entry screen, syncing
+  and the synced library (built from live watch screenshots because the watch
+  simulator video recorder froze).
+- Watch synchronized 2.49 s after its launch; `snapshotImport` 0.1018 s for
+  101,977 bytes; 5,000 songs, 4 playlists, 20 favourites, 9 recent plays, no
+  errors, no retries.
+- DEBUG hooks `-WSEOpenPairing` (opens Listenify Connect > Pair with a code at
+  launch) and `-WSEPairingCode` (fills the watch code screen) were used only to
+  drive the simulator screens; the pairing UI, code validation and transfer are
+  the normal product paths.
+- Details and limits: `WatchSyncLiveProof/README.md` and `summary.txt`.

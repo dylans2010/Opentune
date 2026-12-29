@@ -74,6 +74,11 @@ struct LCWPairingSetupView: View {
                 return
             }
             code = engine.generatePairingCode()
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-WSEOpenPairing") {
+                NSLog("WSE_TESTKIT pairingScreenCode=%@", code)
+            }
+            #endif
         }
     }
 

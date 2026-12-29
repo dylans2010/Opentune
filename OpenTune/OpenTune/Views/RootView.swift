@@ -79,6 +79,9 @@ struct RootView: View {
         PlayerTransitionCoordinator.shared.cover
     }
     @State private var showsOnboarding = !OnLaunchBoardState.hasSeenOnboarding
+    #if DEBUG
+    @State private var debugPairingOpen = ProcessInfo.processInfo.arguments.contains("-WSEOpenPairing")
+    #endif
     @State private var connection = ConnectionStatusMonitor.shared
     @State private var videoPlayback = VideoPlayback.shared
     @EnvironmentObject private var rootPlayer: Player
@@ -116,6 +119,14 @@ struct RootView: View {
         rootPresentedContent
         .animation(.snappy(duration: 0.28), value: connection.phase)
         .offlinePlaybackAlert(player: player)
+        #if DEBUG
+        .fullScreenCover(isPresented: $debugPairingOpen) {
+            LCWPairingSetupView(accountID: nil).environmentObject(library)
+        }
+        .onChange(of: WSEEngineCoordinator.shared.isPaired) { _, paired in
+            if paired { debugPairingOpen = false }
+        }
+        #endif
         .appCrashAlert { _ in activeSheet = .crashDiagnostics }
         .cleanMusicUnsupportedAlert(player: player)
             .background(AppTheme.background.ignoresSafeArea())
