@@ -13,6 +13,7 @@ struct PKActivatePlanView: View {
     @State private var manager = PKManager.shared
     @State private var keyInput = ""
     @State private var state: PKActivationState = .idle
+    @State private var showActivateConfirmation = false
     @FocusState private var fieldFocused: Bool
     @State private var appeared = false
 
@@ -34,6 +35,7 @@ struct PKActivatePlanView: View {
             } else if case .success(let response) = state {
                 PKActivationSuccessView(
                     response: response,
+                    accountEmail: authManager.currentUser?.email,
                     onManagePlan: onManagePlan ?? { dismiss() },
                     onDone: { dismiss() }
                 )
@@ -77,6 +79,16 @@ struct PKActivatePlanView: View {
             if normalized != newValue {
                 keyInput = normalized
             }
+        }
+        .alert("Activate Plan?", isPresented: $showActivateConfirmation) {
+            Button("Yes") {
+                performActivation()
+            }
+            Button("No", role: .cancel) {
+                Haptics.selection()
+            }
+        } message: {
+            Text("Each key can only be used once, after you activate this plan, this key will no longer be able to be used. Are you sure you want to activate this plan on this device?")
         }
     }
 
@@ -281,6 +293,11 @@ struct PKActivatePlanView: View {
         }
         fieldFocused = false
         Haptics.selection()
+        showActivateConfirmation = true
+    }
+
+    private func performActivation() {
+        guard canSubmit else { return }
         withAnimation(.snappy(duration: 0.2)) {
             state = .validating
         }

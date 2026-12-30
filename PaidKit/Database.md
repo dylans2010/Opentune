@@ -92,6 +92,9 @@ API campaign verification.
 
 `public.pk_plans.max_devices` stores the paid device limit (Free 0, Plus/Pro 1,
 Premium 2, Unlimited 5, One 10) from migration `20261230060000_paidkit_api_protection.sql`.
+Migration `20261230070000_paidkit_tiers_catalog.sql` adds the approved device-policy
+copy and `metadata.device_policy` to the existing plan rows only, while verifying
+Patreon tier IDs and monthly prices stay unchanged.
 That migration also adds the versioned API credential registry, device proof and
 binding tables, fulfillments, replacement challenges, security events, playback
 leases and atomic RPCs (`pk_rotate_api_credential`, `pk_revoke_api_credential`,

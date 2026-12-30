@@ -36,6 +36,10 @@ struct PKPlanComparisonView: View {
                             badge: manager.currentPlan.id == plan.id && manager.membershipStatus == .active ? "Current" : nil,
                             isHighlighted: manager.currentPlan.id == plan.id
                         )
+                        Label(plan.deviceAllowanceText, systemImage: "laptopcomputer.and.iphone")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(plan.isFree ? AppTheme.subtle : PKAppearance.planColor(plan))
+                            .padding(.horizontal, 4)
                         if plan.isFree {
                             Text("No activation key is needed for the free plan.")
                                 .font(.caption)

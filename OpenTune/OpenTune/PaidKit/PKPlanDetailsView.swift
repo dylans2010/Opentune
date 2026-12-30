@@ -25,6 +25,9 @@ struct PKPlanDetailsView: View {
                         Text(plan.isFree ? "Default membership" : (plan.isLifetime ? "Lifetime membership" : durationLabel))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(PKAppearance.planColor(plan))
+                        Label(plan.deviceAllowanceText, systemImage: "laptopcomputer.and.iphone")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.subtle)
                     }
                     Spacer(minLength: 0)
                 }

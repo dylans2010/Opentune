@@ -76,13 +76,28 @@ function bearerOnlyAdmin(admin: AdminIdentity): AdminIdentity {
   return admin;
 }
 
+function devicePolicyFor(plan: Record<string, unknown>) {
+  const isFree = plan.is_free === true || Number(plan.max_devices ?? 0) === 0;
+  const limit = isFree ? null : Number(plan.max_devices ?? 0);
+  return {
+    max_active_redeemed_devices: limit,
+    unit: "activated_personal_devices",
+    requires_key_redemption: !isFree,
+    display: isFree ? "No paid key required" : `${limit} activated device${limit === 1 ? "" : "s"}`,
+  };
+}
+
 async function publicPlans(client: SupabaseClient) {
   const { data, error } = await client.from("pk_plans").select("*")
     .eq("is_public", true).eq("is_enabled", true).order("display_priority", { ascending: true });
   if (error) throw new Error("BACKEND_UNAVAILABLE");
   const plans = [];
   for (const plan of data ?? []) {
-    plans.push({ ...plan, features: await planFeatures(client, String(plan.id)) });
+    plans.push({
+      ...plan,
+      device_policy: devicePolicyFor(plan as Record<string, unknown>),
+      features: await planFeatures(client, String(plan.id)),
+    });
   }
   return plans;
 }
@@ -278,7 +293,14 @@ async function handle(req: Request): Promise<Response> {
     const { data } = await client.from("pk_plans").select("*")
       .eq("id", seg[1]).eq("is_public", true).eq("is_enabled", true).maybeSingle();
     if (!data) return apiError("NOT_FOUND", "Plan not found.", 404, path, req, rid);
-    return apiJson({ ok: true, plan: { ...data, features: await planFeatures(client, String(data.id)) } }, 200, path, req, rid);
+    return apiJson({
+      ok: true,
+      plan: {
+        ...data,
+        device_policy: devicePolicyFor(data as Record<string, unknown>),
+        features: await planFeatures(client, String(data.id)),
+      },
+    }, 200, path, req, rid);
   }
 
   // -------------------------------------------------------------------------

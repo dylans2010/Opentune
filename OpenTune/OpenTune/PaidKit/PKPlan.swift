@@ -34,6 +34,7 @@ struct PKPlan: Codable, Hashable, Identifiable, Sendable {
     var durationDays: Int?
     var isLifetime: Bool
     var isFree: Bool
+    var maxDevices: Int?
     var metadata: [String: PKJSONValue]?
     var createdAt: Date?
     var updatedAt: Date?
@@ -50,6 +51,7 @@ struct PKPlan: Codable, Hashable, Identifiable, Sendable {
         case durationDays = "duration_days"
         case isLifetime = "is_lifetime"
         case isFree = "is_free"
+        case maxDevices = "max_devices"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
     }
@@ -70,6 +72,7 @@ struct PKPlan: Codable, Hashable, Identifiable, Sendable {
         self.durationDays = try c.decodeIfPresent(Int.self, forKey: .durationDays)
         self.isLifetime = try c.decodeIfPresent(Bool.self, forKey: .isLifetime) ?? false
         self.isFree = try c.decodeIfPresent(Bool.self, forKey: .isFree) ?? (id == PKConstants.freePlanID)
+        self.maxDevices = try c.decodeIfPresent(Int.self, forKey: .maxDevices)
         self.metadata = try c.decodeIfPresent([String: PKJSONValue].self, forKey: .metadata)
         self.createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt)
         self.updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt)
@@ -81,7 +84,7 @@ struct PKPlan: Codable, Hashable, Identifiable, Sendable {
         icon: String = "star.fill", accentColor: String = "#8B5CF6", secondaryColor: String = "#1C1C1E",
         isEnabled: Bool = true, isPublic: Bool = true, displayPriority: Int = 100,
         durationDays: Int? = 30, isLifetime: Bool = false, isFree: Bool = false,
-        features: [PKFeature]? = nil
+        maxDevices: Int? = nil, features: [PKFeature]? = nil
     ) {
         self.id = id
         self.name = name
@@ -96,6 +99,7 @@ struct PKPlan: Codable, Hashable, Identifiable, Sendable {
         self.durationDays = durationDays
         self.isLifetime = isLifetime
         self.isFree = isFree
+        self.maxDevices = maxDevices
         self.metadata = nil
         self.createdAt = nil
         self.updatedAt = nil
@@ -108,6 +112,22 @@ struct PKPlan: Codable, Hashable, Identifiable, Sendable {
 
     var resolvedFeatures: [PKFeature] {
         features ?? []
+    }
+
+    /// Number of active redeemed personal devices allowed by the server policy.
+    var activatedDeviceLimit: Int? {
+        guard !isFree else { return nil }
+        if let maxDevices, maxDevices > 0 { return maxDevices }
+        if case .object(let policy)? = metadata?["device_policy"],
+           case .number(let value)? = policy["max_active_redeemed_devices"], value > 0 {
+            return Int(value)
+        }
+        return nil
+    }
+
+    var deviceAllowanceText: String {
+        guard let limit = activatedDeviceLimit else { return "No paid key required" }
+        return "\(limit) activated device\(limit == 1 ? "" : "s")"
     }
 }
 

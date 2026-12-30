@@ -5,8 +5,12 @@ This is the integration contract for the versioned PaidKit HTTP API implemented 
 `PaidKit/supabase/migrations/20261230060000_paidkit_api_protection.sql`.
 
 > **Deployment status:** **deployed to ListenifyPro production on 2026-12-30**
-> (`pk-api` version 1, migration `20261230060000` applied, `PK_GENERATION_PEPPER`
-> secret set). Live checks passed: `/health` 200, `/plans` 200 (6 plans with
+> (`pk-api` active, migrations `20261230060000` and `20261230070000` applied,
+> `PK_GENERATION_PEPPER` secret set). The tier catalog migration adds the approved
+> device-policy copy and metadata and keeps caps `free:0, plus:1, pro:1,
+> premium:2, unlimited:5, one:10`. The live `/plans` response now also includes a
+> `device_policy` object with `max_active_redeemed_devices`, unit
+> `activated_personal_devices`, key-redemption requirement and display text. Live checks passed: `/health` 200, `/plans` 200 (6 plans with
 > device limits), unauthenticated `/admin/overview` 401, missing credential
 > `/service/generation-credential/status` 401, claim CORS exact-origin preflight
 > 204 with allowed origin and no allow-origin header for a denied origin, admin
@@ -56,7 +60,12 @@ Rules:
 | GET | `/plans/:planId` | One enabled public plan. |
 
 `max_devices` is the paid device limit: Free `0` (no paid key required),
-Plus `1`, Pro `1`, Premium `2`, Unlimited `5`, One `10`.
+Plus `1`, Pro `1`, Premium `2`, Unlimited `5`, One `10`. Each plan also returns
+`device_policy` with `max_active_redeemed_devices` (`null` for Free), `unit`
+`activated_personal_devices`, `requires_key_redemption`, and localized-ready
+`display` text (for example `2 activated devices` or `No paid key required`).
+These are simultaneous active redeemed personal device bindings, not playback
+sessions or lifetime redemptions.
 
 ## 3. Website API
 

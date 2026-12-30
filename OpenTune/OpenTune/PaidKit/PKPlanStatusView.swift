@@ -51,6 +51,9 @@ struct PKPlanStatusView: View {
                     if let account = manager.accountID {
                         statusRow("Account", account)
                     }
+                    if manager.membershipStatus == .active {
+                        statusRow("Devices", manager.currentPlan.deviceAllowanceText)
+                    }
                 }
                 .font(.footnote)
             } else {
