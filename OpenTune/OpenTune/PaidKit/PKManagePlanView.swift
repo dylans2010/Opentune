@@ -180,6 +180,8 @@ struct PKManagePlanView: View {
                     Text("Plans are activated with an activation key from Listenify. There are no in-app purchases, subscriptions or automatic renewals in this version.")
                 }
             }
+
+            PKManagementPlanSection()
         }
         .refreshable {
             await manager.refreshEntitlements(force: true)
