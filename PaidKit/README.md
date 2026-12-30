@@ -1,0 +1,139 @@
+# PaidKit — Listenify Paid Plans
+
+PaidKit is the paid plan and activation key infrastructure for Listenify. It
+contains:
+
+- **Backend** (`supabase/`): PostgreSQL schema, atomic redemption RPC and 14
+  Supabase Edge Functions (10 activation-key/admin functions plus 4 Patreon
+  functions).
+- **Native app layer** (`OpenTune/OpenTune/PaidKit/`): SwiftUI views, entitlement
+  management, offline snapshot verification, Keychain cache and feature access.
+- **Admin Console** (`admin/`): private TypeScript web console, "Listenify Admin —
+  Paid Plans".
+- **Documentation** (this folder).
+
+## Scope
+
+This release implements activation keys, memberships, entitlements, expiration,
+revocation, cross-device sync and Patreon membership verification. Patreon
+handles Patreon billing and renewals. Listenify does **not** show Patreon prices,
+checkout or purchase UI. See [Patreon.md](Patreon.md) and
+[FutureSubscriptions.md](FutureSubscriptions.md).
+
+> **Not deployed yet:** the Patreon migration
+> (`20261230020000_paidkit_patreon.sql`) and the four Patreon functions
+> (`pk-patreon-link`, `pk-patreon-callback`, `pk-patreon-webhook`,
+> `pk-admin-patreon`) are local only. Deploying them and setting Patreon secrets
+> needs developer approval. See [Patreon.md](Patreon.md).
+
+## Supabase project
+
+- Project name: `ListenifyPro`
+- Project reference: `hgsnppteyotryzcslzvt`
+
+Project references are discovered, never assumed from the project name:
+
+```bash
+supabase --version
+supabase projects list
+```
+
+Use the `REFERENCE ID` column for the row whose `NAME` is `ListenifyPro`.
+
+## Feature flag
+
+`com.Listenify.PaidPlans.isEnabled` (bundled in
+`OpenTune/CloudShared/FeatureFlagsList.plist`, enabled by default, can be turned
+off in the Feature Flags inspector or remotely).
+
+When off: Settings hides "Your Plan", activation requests are blocked, and
+cached entitlements are preserved without revocation.
+
+## Quick start
+
+### 1. Backend
+
+```bash
+cd PaidKit
+supabase init                      # only if supabase/config.jsonc does not exist
+supabase link --project-ref <PROJECT_REF>
+supabase secrets set --env-file .env   # fill .env from .env.example first
+supabase db push --remote
+for fn in pk-get-plans pk-get-entitlements pk-redeem-key pk-generate-keys \
+  pk-revoke-key pk-revoke-entitlement pk-admin-manage-plans \
+  pk-admin-manage-features pk-admin-license-management pk-admin-audit \
+  pk-patreon-link pk-patreon-callback pk-patreon-webhook pk-admin-patreon; do
+  supabase functions deploy "$fn" --no-verify-jwt
+done
+```
+
+Patreon also needs its four secrets from `.env.example` and the Patreon app
+settings described in [Patreon.md](Patreon.md).
+
+`--no-verify-jwt` is required because `pk-redeem-key` and
+`pk-get-entitlements` verify **Auth0** user tokens themselves, while admin
+functions verify **Supabase Auth** tokens plus `pk_private.pk_admin_roles`.
+
+### 2. Admin Console
+
+```bash
+cd PaidKit/admin
+cp .env.example .env.local   # fill with Supabase URL + publishable/anon key
+npm install
+npm run dev                  # http://127.0.0.1:5173
+```
+
+Create the first administrator by adding an Auth0-free Supabase Auth user and a
+row in `pk_private.pk_admin_roles`. See [AdminConsole.md](AdminConsole.md).
+
+### 3. Native app
+
+Build the `OpenTune` scheme as usual. The feature flag is on by default.
+Open **Settings → Your Plan** to view plans, activate a key or manage the
+membership.
+
+## Generate a test key and redeem it
+
+1. Sign in to the Admin Console as an administrator.
+2. Open **Generate Keys**, choose a plan (for example `plus`), quantity `1`, and
+   click **Generate Keys**.
+3. Copy the plaintext key immediately — it is shown once.
+4. Run Listenify on a device, sign in with a Listenify account, open
+   **Settings → Your Plan → Activate a Plan**, paste the key and tap
+   **Activate Plan**.
+5. The success screen shows the plan returned by the server, including dates,
+   capabilities and masked key reference.
+
+## Documentation index
+
+| File | Contents |
+|---|---|
+| [Architecture.md](Architecture.md) | Swift modules, responsibilities and data flow |
+| [Database.md](Database.md) | Tables, RLS, RPC and migration conventions |
+| [Security.md](Security.md) | Threat model, secrets, redaction, audit |
+| [ActivationKeys.md](ActivationKeys.md) | Key format, entropy, digest, generation, lifecycle |
+| [Entitlements.md](Entitlements.md) | Membership policy, offline snapshots, verification |
+| [FeatureIntegration.md](FeatureIntegration.md) | `PKManager.hasAccess(to:)` and adding features |
+| [AdminConsole.md](AdminConsole.md) | Console setup, admin bootstrap, day-to-day operations |
+| [Patreon.md](Patreon.md) | Patreon OAuth, webhooks, tier mapping, limits and blocked checks |
+| [FutureSubscriptions.md](FutureSubscriptions.md) | Payment provider boundary and exclusions |
+
+## Verification commands
+
+```bash
+# Edge function pure-logic tests (sanitized fixtures)
+cd PaidKit/supabase/functions && \
+  deno test --allow-env tests/paidkit_test.ts tests/patreon_test.ts
+
+# Admin Console typecheck + production build
+cd PaidKit/admin && npm run build
+
+# Native app (simulator, no signing)
+cd OpenTune && xcodegen generate && \
+  xcodebuild -project OpenTune.xcodeproj -scheme OpenTune \
+    -destination 'generic/platform=iOS Simulator' build \
+    CODE_SIGNING_ALLOWED=NO ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO
+```
+
+See [Security.md](Security.md) for the security checklist and the manual
+integration test procedure.

@@ -302,6 +302,12 @@ struct OpenTuneApp: App {
                 .modifier(AppAccentTint())
                 .styleKitEnvironment()
                 .onOpenURL { url in
+                    if url.scheme?.lowercased() == "listenify", url.host?.lowercased() == "patreon" {
+                        Task { @MainActor in
+                            await PKManager.shared.handlePatreonCallback(url: url)
+                        }
+                        return
+                    }
                     if url.scheme == "opentune", url.host == "song-to-note" {
                         if FeatureFlags.isEnabled(FeatureFlags.songToNote) { SiriNavigator.shared.present(.stn) }
                         return
@@ -343,14 +349,22 @@ struct OpenTuneApp: App {
                     Task(priority: .utility) { await songworkLibrary.songworkFetchElement() }
                     await openShare.launch()
                     let social = socialCenter
+                    let auth = authManager
+                    PKManager.shared.configure(
+                        accountIDProvider: { auth.currentUser?.id },
+                        tokenProvider: { try await auth.freshIDToken() }
+                    )
+                    PKManager.shared.start()
                     authManager.onFirebaseTokenExchange = { @MainActor idToken in
                         _ = try await social.ecosystem.authService.signInWithAuth0IDToken(idToken)
                     }
                     authManager.onSignOutCleanup = { @MainActor in
+                        await PKManager.shared.handleSignOut()
                         await social.ecosystem.handleLogout()
                     }
                     await socialCenter.start(localSync: localSync)
                     await authManager.restoreSession()
+                    PKManager.shared.accountDidChange(accountID: authManager.currentUser?.id)
                     let cloud = cloudServices
                     let playlistSync = self.playlistSync
                     let playbackSync = self.playbackSync
@@ -369,9 +383,13 @@ struct OpenTuneApp: App {
                     )
                     await PendingTransferPickup.consumeNext(openShare: openShare)
                 }
+                .onChange(of: authManager.currentUser?.id) { _, accountID in
+                    PKManager.shared.accountDidChange(accountID: accountID)
+                }
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
                     case .active:
+                        PKManager.shared.handleForeground()
                         WSESyncScheduler.shared.scheduleNextIfNeeded()
                         WSEEngineCoordinator.shared.syncToAvailableWatches()
                         Task { await FeatureFlags.refreshRemoteFlags() }

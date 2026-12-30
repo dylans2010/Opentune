@@ -56,6 +56,7 @@ enum SettingsDestination: Hashable {
     case crashLog(String)
     case social
     case siri
+    case yourPlan
 }
 
 struct AppearanceView: View {
@@ -128,6 +129,28 @@ struct AppearanceView: View {
                         .padding(.vertical, 2)
                     }
                 }
+                }
+            }
+
+            if FeatureFlags.isEnabled(FeatureFlags.paidPlans) {
+                Section("Your Plan") {
+                    NavigationLink(value: SettingsDestination.yourPlan) {
+                        HStack(spacing: AppSpacing.md) {
+                            Image(systemName: "key.horizontal.fill")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(AppTheme.accent)
+                                .frame(width: 28)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Your Plan")
+                                    .foregroundStyle(AppTheme.primaryText)
+                                Text("\(PKManager.shared.currentPlan.name) · \(PKManager.shared.membershipStatus.title)")
+                                    .font(.caption)
+                                    .foregroundStyle(AppTheme.subtle)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    .accessibilityIdentifier("settings-your-plan")
                 }
             }
 
@@ -323,6 +346,7 @@ struct SettingsDestinationView: View {
         case .crashLog(let recordID): CrashLogView(recordID: recordID)
         case .social: SocialSettingsView()
         case .siri: SiriAppToolsView()
+        case .yourPlan: PKManagePlanView()
         }
     }
 }

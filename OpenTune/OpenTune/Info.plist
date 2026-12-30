@@ -146,6 +146,12 @@
 	<string>$(SPOTIFY_CLIENT_ID)</string>
 	<key>OTSpotifyRedirectURI</key>
 	<string>$(SPOTIFY_REDIRECT_URI)</string>
+	<key>PKSUPABASEANONKEY</key>
+	<string>sb_publishable_uY6mOVIs1obgOfgCtzOOvg_XIbEz50e</string>
+	<key>PKPATREONMANAGEMENTENABLED</key>
+	<false/>
+	<key>PKSUPABASEURL</key>
+	<string>https://hgsnppteyotryzcslzvt.supabase.co</string>
 	<key>SKAdNetworkItems</key>
 	<array>
 		<dict>

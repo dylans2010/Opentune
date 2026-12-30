@@ -758,3 +758,15 @@ Every single time a task finishes, in this order, no exceptions:
 
 When to create a flag?
 - You must ALWAYS create a flag for EVERY SINGLE NEW FEATURE. Always use a proper subdomain (most of the time I will tell you) but always use DevelopmentPhase in Beta and `SupportedPlatform `on Both (unless I tell you what platform to be used)
+
+## PaidKit (paid plans, activation keys, Patreon)
+
+- Location: `PaidKit/` (backend, Admin Console, docs) and `OpenTune/OpenTune/PaidKit/` (native). New types/files use the `PK` prefix. Docs index: `PaidKit/README.md`.
+- Feature flag: `com.Listenify.PaidPlans.isEnabled`. Settings entry: **Settings → Your Plan** (`PKManagePlanView`).
+- Supabase project is `ListenifyPro`; verify the project ref with the Supabase CLI before remote work. Never reset the remote database. Service-role keys and secrets never enter the app, Admin Console, git or logs.
+- Entitlements live in `pk_private.pk_user_entitlements`; sources are `license`, `admin_grant`, `promotion`, `migration`, `patreon`. Activation keys are stored only as HMAC-SHA256 digests and offline snapshots are Ed25519-signed and verified locally.
+- Patreon: purchases, billing and renewals stay on Patreon. PaidKit verifies membership, maps tiers to plans and stores encrypted tokens server-side (AES-GCM key via HKDF from `PATREON_CLIENT_SECRET`). Only env vars: `PATREON_CLIENT_ID`, `PATREON_CLIENT_SECRET`, `PATREON_REDIRECT_URI`, `PATREON_WEBHOOK_SECRET`. Campaign ID, creator URL and tier mappings are in `pk_configuration` / `pk_patreon_tier_mappings`, edited in Admin Console → Patreon. Scopes: `identity identity.memberships` only.
+- Patreon functions: `pk-patreon-link` (status/connect/refresh/disconnect), `pk-patreon-callback` (single-use state, code exchange, one-to-one link, redirects to `listenify://patreon/complete`), `pk-patreon-webhook` (HMAC-MD5 raw-body signature check, durable dedupe, API re-fetch), `pk-admin-patreon` (config, preview, reconcile, linked memberships). Webhook data never grants access directly.
+- Native Patreon UI is in `PKPatreonSectionView` inside `PKManagePlanView`; OAuth uses `ASWebAuthenticationSession` via `PKPatreonWebAuth`. The external **Manage Membership** link is off by default via Info.plist `PKPATREONMANAGEMENTENABLED` (default `false`).
+- Patreon migration `20261230020000_paidkit_patreon.sql` and the Patreon functions are local only until the developer approves remote changes. Live Patreon OAuth/webhook tests are blocked without real credentials.
+- Checks: `cd PaidKit/supabase/functions && deno check ... && deno test --allow-env tests/paidkit_test.ts tests/patreon_test.ts`; Admin: `cd PaidKit/admin && npm run build`; native: `cd OpenTune && xcodegen generate && xcodebuild -project OpenTune.xcodeproj -scheme OpenTune -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO`. Full docs: `PaidKit/Patreon.md`, `Security.md`, `ActivationKeys.md`, `Entitlements.md`, `AdminConsole.md`, `Database.md`, `Architecture.md`.
