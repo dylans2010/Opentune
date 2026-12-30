@@ -272,9 +272,9 @@ Implementation note: the existing compatible function `pk-patreon-callback` was 
 - [x] Exact saved tier IDs and approved descriptions recorded.
 - [x] Creator page and preview URL observed.
 - [x] Phase 1: complete database migrations, secure endpoints and tests; return the completed Section 5C in this file.
-- [x] Phase 2: register Patreon OAuth client and webhook using returned verified URLs. (Verified in Patreon developer portal; webhook is currently paused in Patreon.)
-- [ ] Phase 3: securely configure the four Edge Function Secrets and verify campaign ID and API tier mappings. (Four secrets configured on ListenifyPro on 2026-12-30; campaign ID and tier mappings are still blocked by missing creator-authorized API verification, so authorization remains disabled.)
-- [ ] Confirm verified webhook delivery and membership lifecycle behavior.
+- [x] Phase 2: register Patreon OAuth client and webhook using returned verified URLs. (Verified in Patreon developer portal; all three membership event switches on.)
+- [ ] Phase 3: securely configure the four Edge Function Secrets and verify campaign ID and API tier mappings. (Four secrets configured on ListenifyPro on 2026-12-30; campaign ID and tier mappings are still blocked by missing creator-authorized API verification, so authorization remains disabled. Portal Send Test events carried campaign `11410294`, which differs from candidate `17414593`; do not configure until verified.)
+- [ ] Confirm verified webhook delivery and membership lifecycle behavior. (Patreon portal Send Test returned HTTP 200 for create/update/delete on 2026-12-30; receiver recorded all three as ignored/unlinked_user with no link, membership or entitlement; identified synthetic rows deleted. Real-member delivery and lifecycle behavior remain unverified.)
 - [ ] Test authenticated activation key redemption and independent grants.
 - [ ] Verify actual feature availability before offering the described benefits.
 - [ ] Verify Management parity and secure administrative operations using fixtures or approved test environment.

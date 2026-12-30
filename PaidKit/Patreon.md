@@ -240,6 +240,10 @@ The **Patreon** tab shows:
   was supplied, so `GET /api/oauth2/v2/identity?include=campaign` (or an
   equivalent creator campaign lookup) could not be run. `pk-patreon-link`
   connect returns 503 `PATREON_NOT_CONFIGURED` until `campaign_id` is set.
+  A further warning: the three Patreon portal Send Test deliveries for
+  2026-12-30 carried campaign relationship `11410294`, not `17414593`. Do not
+  configure either value until the creator-authorized API lookup confirms the
+  campaign ownership.
 - **Tier mappings:** none. `pk_patreon_tier_mappings` has 0 rows; Patreon
   authorization remains disabled. No Patreon tier, price or membership was
   changed.
@@ -248,8 +252,15 @@ The **Patreon** tab shows:
   an unsupported event it returns 200 `ignored: unsupported_event`; with a
   valid signature for a supported pledge event for an unlinked Patreon user it
   returns 200 `ignored: unlinked_user` and grants nothing. The synthetic test
-  event row was deleted; `pk_patreon_webhook_events` has 0 rows. Patreon shows
-  the registered webhook as paused; actual Patreon delivery was not verified.
+  event row was deleted.
+- **Patreon portal Send Test deliveries (Phase 3.1):** Patreon portal Send Test
+  returned HTTP 200 for `members:pledge:create`, `members:pledge:update` and
+  `members:pledge:delete`. The receiver recorded all three as `ignored` with
+  `last_error_code: unlinked_user`, 0 attempts, patreon user `108692085` and
+  campaign `11410294`. No link, membership or Patreon entitlement was created
+  (all counts 0). These three identified synthetic event rows were deleted;
+  `pk_patreon_webhook_events` has 0 rows. No pause or resume action was taken in
+  Patreon. Real-member delivery, retries and queue state remain unverified.
 - **OAuth live test blocked:** the callback still returns a safe error redirect
   for missing or invalid state. A real authorization code exchange, token
   refresh, account link and one-to-one conflict test require a signed-in
@@ -257,7 +268,11 @@ The **Patreon** tab shows:
 - **Campaign filter fix:** `parseIdentityMemberships` now rejects a membership
   when its campaign relationship is missing or differs from the verified
   campaign ID. A regression test was added and the four Patreon functions were
-  redeployed.
+  redeployed (version 3).
+- **Phase 3.1 security re-check:** RLS is enabled on all six Patreon private
+  tables. `anon` and `authenticated` have no `pk_private` schema usage, no
+  table grants in `pk_private` and no private RPC execute grants. Deno check
+  and 21 tests pass. No migration or function code changed in Phase 3.1.
 - **Feature reconciliation:** `pk_features` has 8 features (`stylekit`,
   `player_transitions`, `smart_shuffle`, `song_to_note`, `ax_dj`, `sing`,
   `audio_experience`, `rewind`). Current plan mappings: Plus has `rewind`,
@@ -303,8 +318,9 @@ webhook dedupe keys. There are no tests against the live Patreon API.
 These items are **not verified** because live Patreon authorization is still
 blocked or incomplete:
 
-- Verify campaign `17414593` through the Patreon API v2 campaign relationship
-  with a creator-authorized token.
+- Verify the actual campaign (candidate `17414593`; portal test events showed
+  `11410294`) through the Patreon API v2 campaign relationship with a
+  creator-authorized token.
 - Add and enable tier mapping rows after campaign verification.
 - Resume the registered webhook in Patreon and verify actual authenticated
   delivery and retry behavior.

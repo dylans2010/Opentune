@@ -26,7 +26,9 @@ checkout or purchase UI. See [Patreon.md](Patreon.md) and
 > `pk-patreon-webhook`, `pk-admin-patreon`) are deployed to ListenifyPro
 > (`hgsnppteyotryzcslzvt`). All four `PATREON_*` secrets are set. The campaign ID
 > is still not API-verified, tier mappings are not enabled and Patreon
-> authorization is off. The webhook is registered in Patreon but paused. See
+> authorization is off. Patreon portal Send Test returned HTTP 200 for all three
+> membership events; the receiver ignored them as unlinked users and created no
+> entitlement. Real membership delivery is still unverified. See
 > [Patreon.md](Patreon.md) and `PatreonSetup.md` Section 5C.
 
 ## Supabase project
