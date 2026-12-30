@@ -139,7 +139,7 @@ function identityDoc(members: Array<Record<string, unknown>>, tiers: Array<Recor
   };
 }
 
-Deno.test("identity parsing filters by user and campaign and extracts entitled tiers", () => {
+Deno.test("identity parsing filters by user and verified campaign and extracts entitled tiers", () => {
   const doc = identityDoc([
     {
       id: "member-1",
@@ -167,6 +167,14 @@ Deno.test("identity parsing filters by user and campaign and extracts entitled t
         campaign: { data: { id: "campaign-1", type: "campaign" } },
       },
     },
+    {
+      id: "member-missing-campaign",
+      attributes: { patron_status: "active_patron" },
+      relationships: {
+        user: { data: { id: "user-1", type: "user" } },
+        currently_entitled_tiers: { data: [{ id: "tier-1", type: "tier" }] },
+      },
+    },
   ]);
   const members = parseIdentityMemberships(doc, "user-1", "campaign-1");
   assertEquals(members.length, 1);
@@ -183,6 +191,16 @@ Deno.test("identity parsing tolerates missing relationships", () => {
   };
   assertEquals(parseIdentityMemberships(doc, "user-1", "campaign-1"), []);
   assertEquals(parseIdentityMemberships({ data: { id: "user-1" } }, "user-1", "campaign-1"), []);
+  const noCampaign = identityDoc([{
+    id: "member-1",
+    attributes: { patron_status: "active_patron" },
+    relationships: {
+      user: { data: { id: "user-1", type: "user" } },
+      currently_entitled_tiers: { data: [{ id: "tier-1", type: "tier" }] },
+    },
+  }]);
+  assertEquals(parseIdentityMemberships(noCampaign, "user-1", "campaign-1"), []);
+  assertEquals(parseIdentityMemberships(noCampaign, "user-1", ""), []);
 });
 
 const baseMappings: PatreonTierMapping[] = [

@@ -20,13 +20,14 @@ handles Patreon billing and renewals. Listenify does **not** show Patreon prices
 checkout or purchase UI. See [Patreon.md](Patreon.md) and
 [FutureSubscriptions.md](FutureSubscriptions.md).
 
-> **Phase 1 deployed:** the Patreon migrations
+> **Phase 3 secrets configured:** the Patreon migrations
 > (`20261230020000_paidkit_patreon.sql`, `20261230030000_paidkit_patreon_plan_seed.sql`)
 > and the four Patreon functions (`pk-patreon-link`, `pk-patreon-callback`,
 > `pk-patreon-webhook`, `pk-admin-patreon`) are deployed to ListenifyPro
-> (`hgsnppteyotryzcslzvt`). No Patreon secrets are set. The campaign ID is not
-> API-verified, tier mappings are not enabled and Patreon authorization is off.
-> See [Patreon.md](Patreon.md) and `PatreonSetup.md` Section 5C.
+> (`hgsnppteyotryzcslzvt`). All four `PATREON_*` secrets are set. The campaign ID
+> is still not API-verified, tier mappings are not enabled and Patreon
+> authorization is off. The webhook is registered in Patreon but paused. See
+> [Patreon.md](Patreon.md) and `PatreonSetup.md` Section 5C.
 
 ## Supabase project
 

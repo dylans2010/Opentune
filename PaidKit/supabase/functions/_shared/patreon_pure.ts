@@ -315,6 +315,7 @@ export function parseIdentityMemberships(
   userId: string,
   campaignId: string,
 ): PatreonMemberState[] {
+  if (!campaignId) return [];
   const data = document.data as Record<string, unknown> | undefined;
   const included = Array.isArray(document.included) ? (document.included as Array<Record<string, unknown>>) : [];
   const byTypeAndId = new Map<string, Record<string, unknown>>();
@@ -340,7 +341,8 @@ export function parseIdentityMemberships(
     if (userRef?.id && userRef.id !== userId) continue;
     const campaignRef = (rels.campaign as { data?: { id?: string } } | undefined)?.data;
     const memberCampaign = campaignRef?.id ?? null;
-    if (memberCampaign && memberCampaign !== campaignId) continue;
+    // A membership without the verified campaign relationship is never trusted.
+    if (memberCampaign !== campaignId) continue;
     const tiersRel = (rels.currently_entitled_tiers as { data?: Array<{ id?: string }> } | undefined)?.data;
     const tierIds = Array.isArray(tiersRel)
       ? tiersRel.map((t) => (typeof t?.id === "string" ? t.id : "")).filter(Boolean)

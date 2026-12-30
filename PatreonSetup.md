@@ -272,8 +272,8 @@ Implementation note: the existing compatible function `pk-patreon-callback` was 
 - [x] Exact saved tier IDs and approved descriptions recorded.
 - [x] Creator page and preview URL observed.
 - [x] Phase 1: complete database migrations, secure endpoints and tests; return the completed Section 5C in this file.
-- [ ] Phase 2: register Patreon OAuth client and webhook using returned verified URLs.
-- [ ] Phase 3: securely configure the four Edge Function Secrets and verify campaign ID and API tier mappings.
+- [x] Phase 2: register Patreon OAuth client and webhook using returned verified URLs. (Verified in Patreon developer portal; webhook is currently paused in Patreon.)
+- [ ] Phase 3: securely configure the four Edge Function Secrets and verify campaign ID and API tier mappings. (Four secrets configured on ListenifyPro on 2026-12-30; campaign ID and tier mappings are still blocked by missing creator-authorized API verification, so authorization remains disabled.)
 - [ ] Confirm verified webhook delivery and membership lifecycle behavior.
 - [ ] Test authenticated activation key redemption and independent grants.
 - [ ] Verify actual feature availability before offering the described benefits.

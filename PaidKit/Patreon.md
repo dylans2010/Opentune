@@ -58,13 +58,13 @@ and a real sandbox before production use. See "Blocked live checks" below.
 - `pk_private` is in the API exposed schemas so the Edge Functions can reach it
   with the service role. `anon` and `authenticated` have no schema or table
   grants, and RLS is enabled on every private table.
-- No `PATREON_*` secrets are set. Callback requests fail safely with a
-  `listenify://patreon/complete` error redirect; the webhook returns 503 and
-  stores no event row.
+- Phase 3: all four `PATREON_*` secrets are configured on ListenifyPro since
+  2026-12-30. Values are never recorded here. The redirect URI matches the
+  deployed callback URL exactly.
 - `patreon_config` has the observed creator URL
   `https://www.patreon.com/c/buy_listenify` and an empty `campaign_id`.
   `pk_patreon_tier_mappings` is empty and authorization is off until the
-  campaign ID is verified through the Patreon API v2 and secrets are set.
+  campaign ID is verified through the Patreon API v2.
 - Plan metadata records the saved tier IDs and verified monthly USD base
   prices. Annual target amounts are marked unverified. No entitlements were
   created by the seed.
@@ -229,6 +229,54 @@ The **Patreon** tab shows:
   session → 401.
 - Patreon secrets present: 0.
 
+## Phase 3 activation status (2026-12-30)
+
+- **Secrets configured:** `PATREON_CLIENT_ID`, `PATREON_CLIENT_SECRET`,
+  `PATREON_REDIRECT_URI`, `PATREON_WEBHOOK_SECRET` are present in ListenifyPro
+  Edge Function Secrets. Only names were checked; values were loaded from the
+  private handoff through an owner-only temporary file that was deleted.
+- **Campaign verification blocked:** candidate `17414593` is not stored as
+  `campaign_id` and is not marked verified. No creator-authorized access token
+  was supplied, so `GET /api/oauth2/v2/identity?include=campaign` (or an
+  equivalent creator campaign lookup) could not be run. `pk-patreon-link`
+  connect returns 503 `PATREON_NOT_CONFIGURED` until `campaign_id` is set.
+- **Tier mappings:** none. `pk_patreon_tier_mappings` has 0 rows; Patreon
+  authorization remains disabled. No Patreon tier, price or membership was
+  changed.
+- **Webhook receiver controlled tests:** without a signature the deployed
+  receiver returns 401 `INVALID_SIGNATURE`; with a valid HMAC-MD5 signature and
+  an unsupported event it returns 200 `ignored: unsupported_event`; with a
+  valid signature for a supported pledge event for an unlinked Patreon user it
+  returns 200 `ignored: unlinked_user` and grants nothing. The synthetic test
+  event row was deleted; `pk_patreon_webhook_events` has 0 rows. Patreon shows
+  the registered webhook as paused; actual Patreon delivery was not verified.
+- **OAuth live test blocked:** the callback still returns a safe error redirect
+  for missing or invalid state. A real authorization code exchange, token
+  refresh, account link and one-to-one conflict test require a signed-in
+  Listenify account and Patreon user authorization; none was run.
+- **Campaign filter fix:** `parseIdentityMemberships` now rejects a membership
+  when its campaign relationship is missing or differs from the verified
+  campaign ID. A regression test was added and the four Patreon functions were
+  redeployed.
+- **Feature reconciliation:** `pk_features` has 8 features (`stylekit`,
+  `player_transitions`, `smart_shuffle`, `song_to_note`, `ax_dj`, `sing`,
+  `audio_experience`, `rewind`). Current plan mappings: Plus has `rewind`,
+  `smart_shuffle`, `song_to_note`; Pro has those plus `sing`, `stylekit`,
+  `player_transitions`; Premium, Unlimited and One all have all 8. Approved
+  Patreon benefits differ: Plus is ad-free, themes and icons (not in
+  `pk_features`); Pro adds advanced StyleKit, player transitions, advanced
+  Smart Shuffle, advanced Song to Note and advanced player layouts (layouts
+  missing); Premium adds AX DJ, Sing, Audio Experience, Rewind statistics and
+  personalization; Unlimited adds cloud storage, backups and device sync
+  (missing); One adds exclusive themes/icons/transitions, early access and
+  priority support (missing). The native `PKFeature` registry has the same 8
+  identifiers but no actual feature gate calls use `hasAccess(to:)` yet. No
+  plan feature mappings or plan descriptions were changed; this needs a
+  developer decision before launch.
+- **Management:** no native SwiftUI macOS Management application source is
+  present in this workspace; only the TypeScript `PaidKit/admin` console and
+  the OpenTune macOS target exist. No Management app was created or modified.
+
 ## Tests
 
 Sanitized fixture tests are in `PaidKit/supabase/functions/tests/patreon_test.ts`:
@@ -248,15 +296,21 @@ webhook dedupe keys. There are no tests against the live Patreon API.
 
 ## Blocked live checks
 
-These items are **not verified** because credentials and Patreon registration
-are still pending:
+These items are **not verified** because live Patreon authorization is still
+blocked or incomplete:
 
-- Set the four Patreon secrets.
-- Register the Patreon OAuth client and webhook (Phase 2).
-- Verify campaign `17414593` through the Patreon API v2 campaign relationship.
+- Verify campaign `17414593` through the Patreon API v2 campaign relationship
+  with a creator-authorized token.
 - Add and enable tier mapping rows after campaign verification.
-- Run a real OAuth link, webhook delivery and reconcile test.
+- Resume the registered webhook in Patreon and verify actual authenticated
+  delivery and retry behavior.
+- Run a real OAuth link, token exchange, refresh, reconcile and account
+  conflict test with a signed-in Listenify account and Patreon user.
 - Confirm the current official Patreon signature header format, token response
-  fields and identity pagination shape against live docs.
-- Audit plan features against the approved Patreon benefit descriptions.
+  fields and identity pagination shape against live docs (docs fetch was
+  unavailable during Phase 3).
+- Reconcile plan features with the approved Patreon benefits and wire paid
+  feature gates in the native app.
 - View the native and Admin UI on a running app (build passed; UI not viewed).
+- Implement or inspect the separate native SwiftUI macOS Management app (not
+  present in this workspace).
