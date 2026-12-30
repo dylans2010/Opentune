@@ -210,7 +210,7 @@ final class LyricCustomizationStore: ObservableObject {
 
     func resetSection(_ section: Section) {
         update { config in
-            let fresh = LyricCustomization()
+            let fresh = LyricStyleDocument.factoryCustomization
             switch section {
             case .wordEffects:
                 config.textSize = fresh.textSize

@@ -82,7 +82,7 @@ final class MacPlayer: ObservableObject {
         audioLevelTask?.cancel()
     }
 
-    func play(_ song: Song, in queue: [Song]? = nil) {
+    func play(_ song: Song, in queue: [Song]? = nil, startAt position: Double = 0) {
         finishListening(reason: .replaced)
 
         if let queue, !queue.isEmpty {
@@ -98,7 +98,7 @@ final class MacPlayer: ObservableObject {
         }
 
         syncQueuePublished()
-        loadCurrentSong(autoPlay: true)
+        loadCurrentSong(autoPlay: true, resumeAt: position > 0 ? position : nil)
     }
 
     func toggle() {

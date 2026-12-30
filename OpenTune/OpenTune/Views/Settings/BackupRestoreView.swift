@@ -334,11 +334,19 @@ struct BackupRestoreView: View {
 
     var body: some View {
         List {
+            Section {
+                NavigationLink(value: SettingsDestination.cacheStorage) {
+                    Label("Cache & Storage", systemImage: "internaldrive")
+                }
+                NavigationLink(value: SettingsDestination.performance) {
+                    Label("Performance", systemImage: "gauge.with.dots.needle.67percent")
+                }
+            }
             exportSection
             importSection
             whatsIncludedSection
         }
-        .navigationTitle("Backup & Restore")
+        .navigationTitle("Advanced App Settings")
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.refreshEstimate(library: library, openShareStorage: openShare.configuration.storage) }
         .fileImporter(

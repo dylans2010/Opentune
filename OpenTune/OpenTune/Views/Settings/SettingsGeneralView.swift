@@ -11,6 +11,7 @@ struct GeneralSettingsView: View {
     @AppStorage("general.launchPlayerOnLaunch") private var launchPlayerOnLaunch = true
     @AppStorage(BackgroundTaskPolicy.enabledKey) private var backgroundTasks = true
     @AppStorage(UIConversationContextManager.preferenceKey) private var keyboardSuggestions = true
+    @State private var welcomeViewsReset = false
 
     private var keyboardSuggestionsBinding: Binding<Bool> {
         Binding(
@@ -108,6 +109,30 @@ struct GeneralSettingsView: View {
                     Toggle("Keyboard Suggestions", isOn: keyboardSuggestionsBinding)
                 } footer: {
                     Text("Shows intelligent suggestions on every keyboard in Listenify, powered by the conversation context of the screen you're on. In message threads, suggestions are based on the real conversation. Requires iOS 18.4 or later.")
+                }
+            }
+
+            Section {
+                Button {
+                    Haptics.notification(.success)
+                    WhatsNewManager.shared.resetAll()
+                    welcomeViewsReset = true
+                } label: {
+                    Label("Show Welcome Views", systemImage: "sparkles.rectangle.stack")
+                }
+                .accessibilityIdentifier("settings-show-welcome-views")
+            } footer: {
+                Text(welcomeViewsReset
+                    ? "Done. Each What's New view will appear again the next time you open its part of the app."
+                    : "Shows every What's New view again, as if you had never seen them.")
+            }
+
+            Section {
+                Button {
+                    Haptics.selection()
+                    NotificationCenter.default.post(name: .openTuneOpenOnboarding, object: nil)
+                } label: {
+                    Label("Open Onboarding", systemImage: "sparkles")
                 }
             }
         }

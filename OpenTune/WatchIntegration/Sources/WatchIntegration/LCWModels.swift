@@ -360,6 +360,24 @@ public struct LCWStreamResponse: Codable, Sendable, Equatable {
     }
 }
 
+public enum LCWPlaybackTransferDirection: String, Codable, Sendable {
+    case toWatch
+    case toPhone
+}
+
+/// Moves the current song between the iPhone and the paired Apple Watch.
+public struct LCWPlaybackTransfer: Codable, Sendable, Equatable {
+    public var track: LCWTrackSnapshot
+    public var position: Double
+    public var direction: LCWPlaybackTransferDirection
+
+    public init(track: LCWTrackSnapshot, position: Double = 0, direction: LCWPlaybackTransferDirection) {
+        self.track = track
+        self.position = position
+        self.direction = direction
+    }
+}
+
 public struct LCWPlaybackCommandEnvelopeBody: Codable, Sendable, Equatable {
     public var command: LCWPlaybackCommand
     public var issuedAt: Date

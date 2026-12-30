@@ -56,13 +56,11 @@ enum SettingsDestination: Hashable {
     case crashLog(String)
     case social
     case siri
-    case systemControls
 }
 
 struct AppearanceView: View {
     @EnvironmentObject private var authManager: OpenAuthManager
     @State private var showAccountBoard = false
-    @State private var welcomeViewsReset = false
     @State private var showFirebaseDebug = false
     #if DEBUG
     @State private var showAdManagement = false
@@ -151,22 +149,6 @@ struct AppearanceView: View {
                 NavigationLink(value: SettingsDestination.playback) {
                     FeatureTitleLabel("Playback", systemImage: "play.fill", flag: FeatureFlags.playbackEngine)
                 }
-                if FeatureFlags.isEnabled(FeatureFlags.musicCleanMode) {
-                    NavigationLink(value: SettingsDestination.cleanMusic) {
-                        FeatureTitleLabel("Clean Music", systemImage: "waveform.badge.checkmark", flag: FeatureFlags.musicCleanMode)
-                    }
-                }
-                if FeatureFlags.isEnabled(FeatureFlags.smartShuffle) {
-                    NavigationLink(value: SettingsDestination.smartShuffle) {
-                        FeatureTitleLabel("Smart Shuffle", systemImage: "shuffle", flag: FeatureFlags.smartShuffle)
-                    }
-                }
-                NavigationLink(value: SettingsDestination.audioExperience) {
-                    FeatureTitleLabel("Audio Experience", systemImage: "waveform.and.mic", flag: FeatureFlags.audioExperienceService)
-                }
-                NavigationLink(value: SettingsDestination.haptics) {
-                    FeatureTitleLabel("Haptics", systemImage: "waveform", flag: FeatureFlags.musicHaptics)
-                }
             }
 
             Section("Library & Content") {
@@ -177,10 +159,7 @@ struct AppearanceView: View {
                     FeatureTitleLabel("Library", systemImage: "music.note.list", flag: FeatureFlags.library)
                 }
                 NavigationLink(value: SettingsDestination.lyrics) {
-                    FeatureTitleLabel("Lyrics", systemImage: "text.quote", flag: FeatureFlags.lyrics)
-                }
-                NavigationLink(value: SettingsDestination.sing) {
-                    FeatureTitleLabel("Sing", systemImage: InternalSymbol.sing.name, flag: FeatureFlags.sing)
+                    FeatureTitleLabel("App Features", systemImage: "sparkles", flag: FeatureFlags.lyrics)
                 }
                 if FeatureFlags.isEnabled(FeatureFlags.songToNote) { STNSettingsView() }
             }
@@ -206,9 +185,6 @@ struct AppearanceView: View {
                             IntelligenceSymbol(size: 16)
                         }
                     }
-                    NavigationLink(value: SettingsDestination.systemControls) {
-                        FeatureTitleLabel("System Controls", systemImage: "switch.2", flag: FeatureFlags.systemControls)
-                    }
                 }
             }
 
@@ -228,41 +204,14 @@ struct AppearanceView: View {
 
             Section("Data") {
                 NavigationLink(value: SettingsDestination.backupRestore) {
-                    Label("Backup & Restore", systemImage: "externaldrive")
-                }
-                NavigationLink(value: SettingsDestination.cacheStorage) {
-                    Label("Cache & Storage", systemImage: "internaldrive")
-                }
-                NavigationLink(value: SettingsDestination.performance) {
-                    Label("Performance", systemImage: "gauge.with.dots.needle.67percent")
+                    Label("Advanced App Settings", systemImage: "externaldrive")
                 }
                 NavigationLink(value: SettingsDestination.privacy) {
                     Label("Privacy", internalSymbol: .privacy)
                 }
             }
 
-            Section {
-                Button {
-                    Haptics.notification(.success)
-                    WhatsNewManager.shared.resetAll()
-                    welcomeViewsReset = true
-                } label: {
-                    Label("Show Welcome Views", systemImage: "sparkles.rectangle.stack")
-                }
-                .accessibilityIdentifier("settings-show-welcome-views")
-            } footer: {
-                Text(welcomeViewsReset
-                    ? "Done. Each What's New view will appear again the next time you open its part of the app."
-                    : "Shows every What's New view again, as if you had never seen them.")
-            }
-
             Section("App") {
-                Button {
-                    Haptics.selection()
-                    NotificationCenter.default.post(name: .openTuneOpenOnboarding, object: nil)
-                } label: {
-                    Label("Open Onboarding", systemImage: "sparkles")
-                }
                 NavigationLink(value: SettingsDestination.about) {
                     Label("About", systemImage: "info.circle")
                 }
@@ -374,7 +323,6 @@ struct SettingsDestinationView: View {
         case .crashLog(let recordID): CrashLogView(recordID: recordID)
         case .social: SocialSettingsView()
         case .siri: SiriAppToolsView()
-        case .systemControls: SCSystemControlsView()
         }
     }
 }

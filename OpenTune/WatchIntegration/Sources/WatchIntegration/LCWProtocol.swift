@@ -40,6 +40,7 @@ public enum LCWMessageType: String, Codable, Sendable, CaseIterable {
     case playbackCommand
     case playbackRequest
     case playbackSnapshot
+    case playbackTransfer
     case queueCommand
     case queueSnapshot
     // Content

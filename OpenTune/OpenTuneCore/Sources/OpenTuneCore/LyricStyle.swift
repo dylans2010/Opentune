@@ -163,7 +163,7 @@ public struct LyricCustomization: Codable, Hashable, Sendable {
 
     public mutating func reset() {
         let savedAlignment = alignment
-        self = LyricCustomization()
+        self = LyricStyleDocument.factoryCustomization
         alignment = savedAlignment
     }
 

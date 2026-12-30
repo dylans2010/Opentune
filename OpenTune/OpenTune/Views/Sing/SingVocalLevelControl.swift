@@ -110,15 +110,8 @@ struct SingVocalLevelControl: View {
                 player.activateSingStemsForCurrentSong()
             }
         } label: {
-            HStack(spacing: 6) {
-                singIcon(foreground: chromeTint)
-                Text(singIsOn ? "Sing On" : "Sing")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(chromeTint)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 40)
+            singIcon(foreground: chromeTint)
+                .frame(width: 40, height: 40)
         }
         .buttonStyle(.plain)
         .liquidGlass(

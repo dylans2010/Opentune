@@ -106,6 +106,20 @@ public struct RemotePlaybackPresence: Codable, Hashable, Identifiable, Sendable 
     }
 }
 
+public struct PlaybackTransfer: Codable, Hashable, Sendable {
+    public var song: Song
+    public var position: Double
+    public var senderName: String
+    public var sentAt: Date
+
+    public init(song: Song, position: Double = 0, senderName: String = "", sentAt: Date = Date()) {
+        self.song = song
+        self.position = position
+        self.senderName = senderName
+        self.sentAt = sentAt
+    }
+}
+
 public struct DiscoveredSyncPeer: Identifiable, Hashable, Sendable {
     public var id: String
     public var deviceID: String
@@ -297,6 +311,7 @@ public enum SyncWireMessage: Codable, Sendable {
     case syncPayload(Data, deviceID: String)
     case syncAck(requestID: String, deviceID: String, syncedAt: Date)
     case presence(RemotePlaybackPresence, authToken: String)
+    case playbackTransfer(PlaybackTransfer, authToken: String)
 }
 
 public enum SyncAuth {

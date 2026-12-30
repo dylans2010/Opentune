@@ -272,7 +272,7 @@ extension SiriManager {
         case .smartShuffleSettings: pushSettings(.smartShuffle)
         case .downloadSettings: pushSettings(.downloads)
         case .lyricsSettings: pushSettings(.lyrics)
-        case .singSettings: pushSettings(.sing)
+        case .singSettings: pushSettings(.lyrics)
         case .djVoiceSettings: pushSettings(.djVoice)
         case .musicMemorySettings: pushSettings(.musicMemory)
         case .privacySettings: pushSettings(.privacy)

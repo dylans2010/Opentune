@@ -108,6 +108,7 @@ struct LyricsSettingsView: View {
 
     var body: some View {
         Form {
+            featureSection
             displaySection
             customizationSection
             liveActivitySection
@@ -118,7 +119,7 @@ struct LyricsSettingsView: View {
                 libraryPreparationSection
             }
         }
-        .navigationTitle("Lyrics")
+        .navigationTitle("App Features")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             refreshPreparation()
@@ -172,6 +173,21 @@ struct LyricsSettingsView: View {
                     coverageRevision += 1
                     await refreshCacheStats()
                 }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var featureSection: some View {
+        Section("Features") {
+            NavigationLink(value: SettingsDestination.sing) {
+                FeatureTitleLabel("Sing", systemImage: InternalSymbol.sing.name, flag: FeatureFlags.sing)
+            }
+            NavigationLink(value: SettingsDestination.haptics) {
+                FeatureTitleLabel("Music Haptics", systemImage: "waveform", flag: FeatureFlags.musicHaptics)
+            }
+            NavigationLink(value: SettingsDestination.lyricsCustomization) {
+                Label("Lyrics Customization", systemImage: "text.quote")
             }
         }
     }

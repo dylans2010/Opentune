@@ -62,6 +62,22 @@ struct PlaybackSettingsView: View {
                 CrossfadeSheet()
             }
 
+            Section("Features") {
+                if FeatureFlags.isEnabled(FeatureFlags.musicCleanMode) {
+                    NavigationLink(value: SettingsDestination.cleanMusic) {
+                        FeatureTitleLabel("Clean Music", systemImage: "waveform.badge.checkmark", flag: FeatureFlags.musicCleanMode)
+                    }
+                }
+                if FeatureFlags.isEnabled(FeatureFlags.smartShuffle) {
+                    NavigationLink(value: SettingsDestination.smartShuffle) {
+                        FeatureTitleLabel("Smart Shuffle", systemImage: "shuffle", flag: FeatureFlags.smartShuffle)
+                    }
+                }
+                NavigationLink(value: SettingsDestination.audioExperience) {
+                    FeatureTitleLabel("Audio Experience", systemImage: "waveform.and.mic", flag: FeatureFlags.audioExperienceService)
+                }
+            }
+
             IntelligentVolumeSection()
 
             Section {

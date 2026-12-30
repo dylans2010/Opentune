@@ -23,6 +23,8 @@ final class WSEEngineCoordinator {
     private(set) var healthReport = WSEHealthReport()
     private(set) var faults = WSEFaultInjection()
     private(set) var lastBackgroundAt: Date?
+    /// Latest playback state reported by the paired watch while it plays locally.
+    private(set) var watchPlaybackSnapshot: LCWPlaybackSnapshot?
 
     @ObservationIgnored let session = WSESessionManager.shared
     @ObservationIgnored let execution = WSEExecutionCoordinator.shared
@@ -1976,6 +1978,10 @@ final class WSEEngineCoordinator {
             }
         case .playbackRequest:
             sendPlaybackState(to: envelope.originInstallationID)
+        case .playbackSnapshot:
+            guard let snapshot = try? envelope.decodePayload(LCWPlaybackSnapshot.self),
+                  snapshot.playbackMode == .independent || snapshot.sourceDeviceKind == "Apple Watch" else { return }
+            watchPlaybackSnapshot = snapshot.track == nil ? nil : snapshot
         case .streamRequest:
             handleStreamRequest(envelope)
         case .playbackCommand:
@@ -1992,6 +1998,47 @@ final class WSEEngineCoordinator {
 
     /// Resolves a stream URL for the watch so it can stream library songs
     /// without downloading them first.
+    // MARK: Playback transfer (iPhone ↔ Apple Watch)
+
+    func transferPlaybackToWatch(song: Song, position: Double) {
+        guard pairing.isPaired else { return }
+        let track = LCWTrackSnapshot(
+            id: song.videoId,
+            title: song.title,
+            artist: song.artist,
+            album: song.albumName ?? "",
+            duration: Double(song.durationMs) / 1000,
+            artworkID: song.thumbnailUrl,
+            providerID: "listenify",
+            isExplicit: song.isExplicit == true,
+            isLocal: song.isLocalTrack,
+            isAvailableOffline: song.isLocalTrack || (library?.offline(song.videoId) != nil)
+        )
+        sendPlaybackTransfer(LCWPlaybackTransfer(track: track, position: position, direction: .toWatch))
+    }
+
+    func transferPlaybackToPhone() {
+        guard pairing.isPaired,
+              let snapshot = watchPlaybackSnapshot,
+              let track = snapshot.track else { return }
+        sendPlaybackTransfer(LCWPlaybackTransfer(
+            track: track,
+            position: snapshot.interpolatedPosition(),
+            direction: .toPhone
+        ))
+    }
+
+    private func sendPlaybackTransfer(_ body: LCWPlaybackTransfer) {
+        guard let envelope = try? LCWEnvelope(
+            type: .playbackTransfer,
+            originInstallationID: WSEKeychain.installationID,
+            destinationInstallationID: pairing.credential?.peerDeviceID,
+            accountScope: accountScope,
+            body: body
+        ), let dictionary = try? LCWCodec.dictionary(for: envelope) else { return }
+        try? session.sendRawUserInfo(dictionary)
+    }
+
     private func handleStreamRequest(_ envelope: LCWEnvelope) {
         guard let request = try? envelope.decodePayload(LCWStreamRequest.self),
               !request.songID.isEmpty else { return }

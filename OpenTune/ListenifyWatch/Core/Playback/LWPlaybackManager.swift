@@ -359,6 +359,12 @@ final class LWPlaybackManager: ObservableObject {
         dispatch(.previous)
     }
 
+    /// Stops local watch playback when the music moves back to the iPhone.
+    func stopLocal() {
+        engine.stop()
+        mirrorLocalState()
+    }
+
     func seek(to seconds: Double) {
         if isIndependent {
             engine.seek(to: seconds)

@@ -11,9 +11,14 @@ struct MediaOutputView: View {
     var onOpenAutoMix: (() -> Void)?
 
     @EnvironmentObject private var player: Player
+    @EnvironmentObject private var localSync: LocalSyncManager
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var route = AudioRouteMonitor.shared
     @ObservedObject private var discovery = LocalAirPlayDiscovery.shared
+    private let watchEngine = WSEEngineCoordinator.shared
+
+    @State private var activeTransfer: PlaybackTransferCard?
 
     var body: some View {
         NavigationStack {
@@ -24,6 +29,22 @@ struct MediaOutputView: View {
                             .listRowInsets(EdgeInsets(top: AppSpacing.xs, leading: AppSpacing.md, bottom: AppSpacing.xs, trailing: AppSpacing.md))
                             .listRowBackground(Color.clear)
                     }
+                }
+
+                if let card = visibleTransferCard {
+                    Section {
+                        transferGlassCard(card)
+                            .listRowInsets(EdgeInsets(top: AppSpacing.xs, leading: AppSpacing.md, bottom: AppSpacing.xs, trailing: AppSpacing.md))
+                            .listRowBackground(Color.clear)
+                    }
+                }
+
+                if watchEngine.isPaired, let watch = watchEngine.pairedWatch {
+                    watchTransferSection(watch)
+                }
+
+                if !localSync.availableMacs.isEmpty, let song = player.current {
+                    macTransferSection(song)
                 }
 
                 Section {
@@ -130,6 +151,203 @@ struct MediaOutputView: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .animation(transferAnimation, value: visibleTransferCard)
+    }
+
+    // MARK: - iPhone ↔ Apple Watch / Mac transfer
+
+    private var watchPlayingTrack: LCWTrackSnapshot? {
+        guard let snapshot = watchEngine.watchPlaybackSnapshot, snapshot.isPlaying else { return nil }
+        return snapshot.track
+    }
+
+    private var visibleTransferCard: PlaybackTransferCard? {
+        if let activeTransfer { return activeTransfer }
+        if let track = watchPlayingTrack {
+            return PlaybackTransferCard(destination: .watch, title: track.title)
+        }
+        return nil
+    }
+
+    private var transferAnimation: Animation {
+        if reduceMotion { return .easeInOut(duration: 0.2) }
+        switch visibleTransferCard?.destination {
+        case .phone: return .easeInOut(duration: 0.35)
+        default: return .spring(response: 0.45, dampingFraction: 0.82)
+        }
+    }
+
+    @ViewBuilder
+    private func watchTransferSection(_ watch: WSEDeviceIdentity) -> some View {
+        Section {
+            if let track = watchPlayingTrack {
+                HStack(spacing: AppSpacing.sm) {
+                    LCWWatchDeviceImageView(
+                        modelIdentifier: watch.modelIdentifier,
+                        deviceName: watch.deviceName,
+                        height: 44
+                    )
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Playing on Apple Watch")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(AppTheme.primaryText)
+                        Text(track.title)
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.subtle)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    Button {
+                        Haptics.selection()
+                        transferFromWatch(track)
+                    } label: {
+                        Label("Transfer", systemImage: "iphone")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("transfer-watch-to-iphone")
+                }
+            } else if let song = player.current {
+                Button {
+                    Haptics.selection()
+                    transferToWatch(song)
+                } label: {
+                    HStack(spacing: AppSpacing.sm) {
+                        LCWWatchDeviceImageView(
+                            modelIdentifier: watch.modelIdentifier,
+                            deviceName: watch.deviceName,
+                            height: 48
+                        )
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Play on Apple Watch")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(AppTheme.primaryText)
+                            Text(watch.deviceName)
+                                .font(.caption)
+                                .foregroundStyle(AppTheme.subtle)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "applewatch.and.arrow.forward")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(AppTheme.textAccent)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("play-on-apple-watch")
+            }
+        } header: {
+            Text("Apple Watch")
+        } footer: {
+            if watchPlayingTrack == nil, player.current != nil {
+                Text("Transfers the song playing on this iPhone to your paired Apple Watch.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func macTransferSection(_ song: Song) -> some View {
+        Section("Mac") {
+            ForEach(localSync.availableMacs) { mac in
+                Button {
+                    Haptics.selection()
+                    transferToMac(song, device: mac)
+                } label: {
+                    HStack(spacing: AppSpacing.sm) {
+                        Image(systemName: "macbook")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(AppTheme.textAccent)
+                            .frame(width: 32)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Play on Mac")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(AppTheme.primaryText)
+                            Text(mac.name)
+                                .font(.caption)
+                                .foregroundStyle(AppTheme.subtle)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "macbook.badge.checkmark")
+                            .font(.title3)
+                            .foregroundStyle(AppTheme.textAccent)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("play-on-mac")
+            }
+        }
+    }
+
+    private func transferGlassCard(_ card: PlaybackTransferCard) -> some View {
+        HStack(spacing: AppSpacing.sm) {
+            Image(systemName: card.symbol)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(AppTheme.textAccent)
+            Text(card.text)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(AppTheme.primaryText)
+                .lineLimit(2)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.vertical, 14)
+        .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("playback-transfer-card")
+        .transition(card.transition)
+    }
+
+    private func transferToWatch(_ song: Song) {
+        let position = player.position
+        player.pause()
+        watchEngine.transferPlaybackToWatch(song: song, position: position)
+        withAnimation(transferAnimation) {
+            activeTransfer = PlaybackTransferCard(destination: .watch, title: song.title)
+        }
+    }
+
+    private func transferFromWatch(_ track: LCWTrackSnapshot) {
+        let position = watchEngine.watchPlaybackSnapshot?.interpolatedPosition() ?? 0
+        watchEngine.transferPlaybackToPhone()
+        let song: Song
+        if let current = player.current, current.videoId == track.id {
+            song = current
+        } else {
+            song = Song(
+                videoId: track.id,
+                title: track.title,
+                artist: track.artist,
+                thumbnailUrl: track.artworkID,
+                durationText: Self.clock(track.duration)
+            )
+        }
+        player.play([song], source: .named(String(localized: "Apple Watch"), icon: "applewatch"))
+        if position > 1 {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(450))
+                if player.current?.videoId == song.videoId { player.seek(to: position) }
+            }
+        }
+        withAnimation(transferAnimation) {
+            activeTransfer = PlaybackTransferCard(destination: .phone, title: track.title)
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            if activeTransfer?.destination == .phone {
+                withAnimation(transferAnimation) { activeTransfer = nil }
+            }
+        }
+    }
+
+    private func transferToMac(_ song: Song, device: PairedDevice) {
+        localSync.playOnMac(song: song, position: player.position)
+        withAnimation(transferAnimation) {
+            activeTransfer = PlaybackTransferCard(destination: .mac, title: song.title)
+        }
     }
 
     private func outputDetail(_ output: MediaOutputRoute) -> String {
@@ -386,6 +604,53 @@ struct MediaOutputView: View {
         guard seconds.isFinite, seconds > 0 else { return "0:00" }
         let total = Int(seconds)
         return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+private struct PlaybackTransferCard: Equatable {
+    enum Destination: Equatable {
+        case watch
+        case phone
+        case mac
+    }
+
+    let destination: Destination
+    let title: String
+
+    var symbol: String {
+        switch destination {
+        case .watch: return "applewatch.and.arrow.forward"
+        case .phone: return "iphone"
+        case .mac: return "macbook.badge.checkmark"
+        }
+    }
+
+    var text: String {
+        switch destination {
+        case .watch: return "Playing \(title) on Apple Watch"
+        case .phone: return "Playing \(title) on iPhone"
+        case .mac: return "Playing \(title) Mac"
+        }
+    }
+
+    var transition: AnyTransition {
+        switch destination {
+        case .watch:
+            return .asymmetric(
+                insertion: .move(edge: .bottom).combined(with: .scale(scale: 0.9)).combined(with: .opacity),
+                removal: .opacity
+            )
+        case .phone:
+            return .asymmetric(
+                insertion: .move(edge: .top).combined(with: .opacity),
+                removal: .move(edge: .bottom).combined(with: .opacity)
+            )
+        case .mac:
+            return .asymmetric(
+                insertion: .scale(scale: 0.94, anchor: .topTrailing).combined(with: .opacity),
+                removal: .opacity
+            )
+        }
     }
 }
 

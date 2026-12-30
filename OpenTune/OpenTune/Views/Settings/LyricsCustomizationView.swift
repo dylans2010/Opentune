@@ -100,7 +100,7 @@ struct LyricsCustomizationView: View {
                     Text("Default")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(AppTheme.subtle)
-                    previewCard(style: LyricCustomization())
+                    previewCard(style: LyricStyleDocument.factoryCustomization)
                 }
                 .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
             }

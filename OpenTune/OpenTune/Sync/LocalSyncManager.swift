@@ -159,6 +159,22 @@ final class LocalSyncManager: ObservableObject {
         activeRemotePresences.first
     }
 
+    var availableMacs: [PairedDevice] {
+        pairedDevices.filter { device in
+            device.platform == .macOS && (isRecentlyActive(device.id) || discoveredPeers.contains { $0.deviceID == device.id })
+        }
+    }
+
+    func playOnMac(song: Song, position: Double) {
+        let transfer = PlaybackTransfer(song: song, position: position, senderName: localDeviceName)
+        transport.sendPlaybackTransfer(transfer)
+    }
+
+    private func isRecentlyActive(_ deviceID: String) -> Bool {
+        guard let presence = remotePresences[deviceID] else { return false }
+        return Date().timeIntervalSince(presence.updatedAt) < 45
+    }
+
     var unpairedDiscoveredPeers: [DiscoveredSyncPeer] {
         let pairedIDs = Set(pairedDevices.map(\.id))
         return discoveredPeers.filter { !pairedIDs.contains($0.deviceID) }

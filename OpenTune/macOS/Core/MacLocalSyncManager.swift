@@ -167,6 +167,13 @@ final class MacLocalSyncManager: ObservableObject {
                 }
             }
         }
+
+        transport.onReceivePlaybackTransfer = { [weak self] transfer in
+            await MainActor.run {
+                guard let self else { return }
+                self.player.play(transfer.song, startAt: transfer.position)
+            }
+        }
     }
 
     private func bindPresenceBroadcasting() {

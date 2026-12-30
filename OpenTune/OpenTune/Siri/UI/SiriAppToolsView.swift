@@ -184,9 +184,6 @@ struct SiriAppToolsView: View {
                     .font(.subheadline)
                     .foregroundStyle(AppTheme.subtle)
             }
-            NavigationLink(value: SettingsDestination.systemControls) {
-                Label("System Controls", systemImage: "switch.2")
-            }
         } header: {
             Text("Compatibility")
         } footer: {

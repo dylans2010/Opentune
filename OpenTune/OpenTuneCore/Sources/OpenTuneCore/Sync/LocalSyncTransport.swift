@@ -93,6 +93,7 @@ public final class LocalSyncTransport: ObservableObject {
 
     public var onReceiveSyncPayload: (@Sendable (SyncPayload) async -> Void)?
     public var onMergeLibraryDocument: (@Sendable (LibraryDocument) async -> Void)?
+    public var onReceivePlaybackTransfer: (@Sendable (PlaybackTransfer) async -> Void)?
     public var localLibraryProvider: (@Sendable () async -> SyncPayload)?
     public var autoSyncOnConnect = true
 
@@ -470,6 +471,18 @@ public final class LocalSyncTransport: ObservableObject {
             guard !device.sharedSecret.isEmpty, let endpoint = peerEndpoints[device.id] else { continue }
             let token = presenceToken(for: presence, secret: device.sharedSecret)
             sendOneWay(to: endpoint, message: .presence(presence, authToken: token))
+        }
+        #endif
+    }
+
+    public func sendPlaybackTransfer(_ transfer: PlaybackTransfer) {
+        #if canImport(Network)
+        guard isRunning else { return }
+        for device in pairedDevices where device.platform == .macOS {
+            guard !device.sharedSecret.isEmpty, let endpoint = peerEndpoints[device.id] else { continue }
+            guard let data = try? transferData(transfer) else { continue }
+            let token = SyncAuth.token(for: data, sharedSecret: device.sharedSecret)
+            sendOneWay(to: endpoint, message: .playbackTransfer(transfer, authToken: token))
         }
         #endif
     }
@@ -1047,6 +1060,17 @@ public final class LocalSyncTransport: ObservableObject {
                 return
             }
             remotePresences[presence.deviceID] = presence
+
+        case .playbackTransfer(let transfer, let authToken):
+            guard let data = try? transferData(transfer) else { return }
+            let matched = pairedDevices.contains { device in
+                guard !device.sharedSecret.isEmpty else { return false }
+                return SyncAuth.verify(token: authToken, payload: data, sharedSecret: device.sharedSecret)
+            }
+            guard matched else { return }
+            if let handler = onReceivePlaybackTransfer {
+                await handler(transfer)
+            }
         }
     }
 
@@ -1072,6 +1096,12 @@ public final class LocalSyncTransport: ObservableObject {
     private func presenceToken(for presence: RemotePlaybackPresence, secret: String) -> String {
         guard let data = try? presenceData(presence) else { return "" }
         return SyncAuth.token(for: data, sharedSecret: secret)
+    }
+
+    private func transferData(_ transfer: PlaybackTransfer) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return try encoder.encode(transfer)
     }
 
     private func send(_ message: SyncWireMessage, on connection: NWConnection) async throws {

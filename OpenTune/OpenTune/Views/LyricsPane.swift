@@ -20,17 +20,17 @@ enum LyricsFontSize: String, CaseIterable, Identifiable, Sendable {
 
     var syncedBaseSize: CGFloat {
         switch self {
-        case .small: return 27
-        case .medium: return 33
-        case .large: return 37
+        case .small: return 24
+        case .medium: return 29
+        case .large: return 33
         }
     }
 
     var plainBaseSize: CGFloat {
         switch self {
-        case .small: return 22
-        case .medium: return 26
-        case .large: return 30
+        case .small: return 19
+        case .medium: return 23
+        case .large: return 27
         }
     }
 }

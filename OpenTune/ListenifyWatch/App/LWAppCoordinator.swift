@@ -56,6 +56,8 @@ final class LWAppCoordinator: ObservableObject {
     private var libraryTrackByID: [String: LCWLibraryTrack] = [:]
     /// itemID → completed audio download, rebuilt on library/audio changes.
     private var downloadsByItemID: [String: WSEWatchAudioDownload] = [:]
+    /// Tracks sent by the iPhone for a transfer that are not in the synced library.
+    private var transferredTracks: [String: LCWLibraryTrack] = [:]
     /// Haptic transition tracking: pairing, sync completion, downloads.
     private var wasPaired = false
     private var wasSyncing = false
@@ -112,6 +114,13 @@ final class LWAppCoordinator: ObservableObject {
             .sink { [weak self] _ in
                 guard let self else { return }
                 Task { @MainActor in self.updateWidgetIfNeeded() }
+            }
+            .store(in: &cancellables)
+        playback.$snapshot
+            .removeDuplicates()
+            .debounce(for: .milliseconds(200), scheduler: RunLoop.main)
+            .sink { [weak self] snapshot in
+                Task { @MainActor in self?.publishLocalPlayback(snapshot) }
             }
             .store(in: &cancellables)
         wireSession()
@@ -514,13 +523,13 @@ final class LWAppCoordinator: ObservableObject {
         playback.localResolver = { [weak self] songID in
             guard let self,
                   let download = self.downloadsByItemID[songID],
-                  let track = self.libraryTrackByID[songID] else { return nil }
+                  let track = self.libraryTrackByID[songID] ?? self.transferredTracks[songID] else { return nil }
             let url = self.engine.store.audioFileURL(fileName: download.fileName)
             guard FileManager.default.fileExists(atPath: url.path) else { return nil }
             return WPEQueueItem(songID: songID, fileURL: url, track: track.track)
         }
         playback.streamQueueResolver = { [weak self] songID in
-            guard let self, let track = self.libraryTrackByID[songID] else { return nil }
+            guard let self, let track = self.libraryTrackByID[songID] ?? self.transferredTracks[songID] else { return nil }
             if let download = self.downloadsByItemID[songID] {
                 let url = self.engine.store.audioFileURL(fileName: download.fileName)
                 if FileManager.default.fileExists(atPath: url.path) {
@@ -603,6 +612,55 @@ final class LWAppCoordinator: ObservableObject {
         }
     }
 
+    /// Plays a song sent from the iPhone on the watch, using downloaded audio
+    /// first and streaming through the paired iPhone otherwise.
+    func playTransferredTrack(_ track: LCWTrackSnapshot, position: Double) {
+        transferredTracks[track.id] = LCWLibraryTrack(track: track)
+        let ids = [track.id]
+        let started = playback.playLocal(songID: track.id, queueIDs: ids)
+            || playback.playStream(songID: track.id, queueIDs: ids)
+        if started {
+            playbackNotice = nil
+            if position > 1 {
+                Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(0.6))
+                    guard let self, self.playback.currentTrack?.id == track.id else { return }
+                    self.playback.seek(to: position)
+                }
+            }
+        } else {
+            playbackNotice = "Could not play this song on Apple Watch."
+        }
+        objectWillChange.send()
+    }
+
+    /// Sends the watch's own playback state to the iPhone so the iPhone can
+    /// show the transfer option while the watch is playing.
+    private func publishLocalPlayback(_ snapshot: LCWPlaybackSnapshot?) {
+        guard isPaired else { return }
+        let outgoing: LCWPlaybackSnapshot
+        if let snapshot, snapshot.playbackMode == .independent {
+            outgoing = snapshot
+        } else {
+            outgoing = LCWPlaybackSnapshot(
+                track: nil,
+                isPlaying: false,
+                sourceDeviceName: "This Apple Watch",
+                sourceDeviceKind: "Apple Watch",
+                playbackMode: .independent
+            )
+        }
+        guard let envelope = try? LCWEnvelope(
+            type: .playbackSnapshot,
+            originInstallationID: installationID,
+            destinationInstallationID: engine.peerDeviceID,
+            accountScope: accountScope,
+            revision: nextRevision(),
+            body: outgoing
+        ) else { return }
+        sendLCW(envelope, mode: isReachable ? .interactive : .durable)
+    }
+
     private func handleStreamResponse(_ response: LCWStreamResponse) {
         guard let continuation = streamRequests.removeValue(forKey: response.requestID) else { return }
         if let raw = response.url, let url = URL(string: raw) {
@@ -667,6 +725,16 @@ final class LWAppCoordinator: ObservableObject {
         router.register([.streamResponse]) { [weak self] envelope in
             guard let self, let response = try? envelope.decodePayload(LCWStreamResponse.self) else { return }
             self.handleStreamResponse(response)
+        }
+        router.register([.playbackTransfer]) { [weak self] envelope in
+            guard let self, let transfer = try? envelope.decodePayload(LCWPlaybackTransfer.self) else { return }
+            switch transfer.direction {
+            case .toWatch:
+                self.playTransferredTrack(transfer.track, position: transfer.position)
+            case .toPhone:
+                self.playback.stopLocal()
+                self.objectWillChange.send()
+            }
         }
         router.register([.artworkResponse]) { [weak self] envelope in
             guard let self else { return }
