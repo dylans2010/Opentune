@@ -20,16 +20,21 @@ handles Patreon billing and renewals. Listenify does **not** show Patreon prices
 checkout or purchase UI. See [Patreon.md](Patreon.md) and
 [FutureSubscriptions.md](FutureSubscriptions.md).
 
-> **Phase 3 secrets configured:** the Patreon migrations
-> (`20261230020000_paidkit_patreon.sql`, `20261230030000_paidkit_patreon_plan_seed.sql`)
-> and the four Patreon functions (`pk-patreon-link`, `pk-patreon-callback`,
-> `pk-patreon-webhook`, `pk-admin-patreon`) are deployed to ListenifyPro
-> (`hgsnppteyotryzcslzvt`). All four `PATREON_*` secrets are set. The campaign ID
-> is still not API-verified, tier mappings are not enabled and Patreon
-> authorization is off. Patreon portal Send Test returned HTTP 200 for all three
-> membership events; the receiver ignored them as unlinked users and created no
-> entitlement. Real membership delivery is still unverified. See
-> [Patreon.md](Patreon.md) and `PatreonSetup.md` Section 5C.
+> **Phase 3 campaign verified:** the Patreon migrations
+> (`20261230020000_paidkit_patreon.sql`, `20261230030000_paidkit_patreon_plan_seed.sql`,
+> `20261230040000_paidkit_patreon_verified_config.sql`,
+> `20261230050000_paidkit_plan_descriptions.sql`) and the four Patreon functions
+> (`pk-patreon-link`, `pk-patreon-callback`, `pk-patreon-webhook`,
+> `pk-admin-patreon`) are deployed to ListenifyPro (`hgsnppteyotryzcslzvt`).
+> All four `PATREON_*` secrets are set. Creator-authorized Patreon API v2
+> verification confirmed campaign `17414593` (Listenify / `buy_listenify`) and
+> all five paid tiers; campaign ID, tier mappings and API-verified metadata are
+> stored. Plan feature mappings and descriptions now follow the approved
+> benefits. Patreon portal Send Test returned HTTP 200 for all three membership
+> events; the receiver ignored them as unlinked users and created no
+> entitlement. Live OAuth, real membership delivery and app-side feature
+> enforcement are still unverified. See [Patreon.md](Patreon.md) and
+> `PatreonSetup.md` Section 5C.
 
 ## Supabase project
 

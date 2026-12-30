@@ -61,10 +61,17 @@ and a real sandbox before production use. See "Blocked live checks" below.
 - Phase 3: all four `PATREON_*` secrets are configured on ListenifyPro since
   2026-12-30. Values are never recorded here. The redirect URI matches the
   deployed callback URL exactly.
-- `patreon_config` has the observed creator URL
-  `https://www.patreon.com/c/buy_listenify` and an empty `campaign_id`.
-  `pk_patreon_tier_mappings` is empty and authorization is off until the
-  campaign ID is verified through the Patreon API v2.
+- Creator-authorized Patreon API v2 verification (2026-12-30) confirmed the
+  creator identity user `154156901` (Listenify, vanity `buy_listenify`) owns
+  campaign `17414593`, and the five paid tiers match the approved IDs and
+  prices. `patreon_config.campaign_id` is `17414593`; `pk_patreon_tier_mappings`
+  holds the five paid mappings; plan metadata is marked API-verified. The
+  portal Send Test campaign `11410294` was synthetic sample data.
+- Migration `20261230040000_paidkit_patreon_verified_config.sql` stores the
+  verified config and aligns `pk_features` / `pk_plan_features` with the
+  approved tier benefits. Migration `20261230050000_paidkit_plan_descriptions.sql`
+  aligns plan descriptions. App-side enforcement via `hasAccess(to:)` and
+  per-capability gating remains pending.
 - Plan metadata records the saved tier IDs and verified monthly USD base
   prices. Annual target amounts are marked unverified. No entitlements were
   created by the seed.

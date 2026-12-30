@@ -57,10 +57,22 @@ struct PKFeature: Codable, Hashable, Identifiable, Sendable {
     static let smartShuffle = PKFeature(id: "smart_shuffle", name: "Smart Shuffle", description: "Intelligent shuffle ordering based on your listening.", icon: "shuffle", category: "playback")
     static let songToNote = PKFeature(id: "song_to_note", name: "Song to Note", description: "Turn songs into structured notes.", icon: "note.text", category: "intelligence")
     static let playerTransitions = PKFeature(id: "player_transitions", name: "Player Transitions", description: "Custom animations for the Now Playing player.", icon: "film.stack", category: "appearance")
+    static let adFree = PKFeature(id: "ad_free", name: "Ad-Free Listening", description: "Remove advertising from the listening experience.", icon: "nosign", category: "playback")
+    static let themesIcons = PKFeature(id: "themes_icons", name: "Additional Themes & Icons", description: "Additional app themes and app icons beyond the free set.", icon: "paintbrush.fill", category: "appearance")
+    static let playerLayouts = PKFeature(id: "player_layouts", name: "Advanced Player Layouts", description: "Additional layouts for the Now Playing player.", icon: "rectangle.3.group.fill", category: "appearance")
+    static let personalization = PKFeature(id: "personalization", name: "Advanced Personalization", description: "Advanced personalization controls across the app.", icon: "slider.horizontal.3", category: "personalization")
+    static let cloudStorage = PKFeature(id: "cloud_storage", name: "Extended Cloud Storage", description: "Extended cloud storage for Listenify data.", icon: "externaldrive.fill.badge.icloud", category: "cloud")
+    static let cloudBackups = PKFeature(id: "cloud_backups", name: "Advanced Cloud Backups", description: "Advanced cloud backup controls for Listenify data.", icon: "icloud.and.arrow.up.fill", category: "cloud")
+    static let deviceSync = PKFeature(id: "device_sync", name: "Advanced Device Synchronization", description: "Advanced synchronization across Listenify devices.", icon: "arrow.triangle.2.circlepath.icloud.fill", category: "cloud")
+    static let exclusiveThemesIcons = PKFeature(id: "exclusive_themes_icons", name: "Exclusive Themes & Icons", description: "Exclusive themes, icons and player transitions for Listenify One.", icon: "sparkles.rectangle.stack.fill", category: "appearance")
+    static let earlyAccess = PKFeature(id: "early_access", name: "Early Access", description: "Early access to eligible Listenify features.", icon: "clock.badge.checkmark.fill", category: "general")
+    static let prioritySupport = PKFeature(id: "priority_support", name: "Priority Support", description: "Priority Listenify support.", icon: "headset.fill", category: "support")
 
     static let registered: [PKFeature] = [
-        .advancedStyleKit, .audioExperience, .axDJ, .sing, .rewind,
-        .smartShuffle, .songToNote, .playerTransitions,
+        .adFree, .themesIcons, .advancedStyleKit, .playerTransitions, .playerLayouts,
+        .smartShuffle, .songToNote, .axDJ, .sing, .audioExperience, .rewind,
+        .personalization, .cloudStorage, .cloudBackups, .deviceSync,
+        .exclusiveThemesIcons, .earlyAccess, .prioritySupport,
     ]
 
     /// Existing Listenify feature flag that must also be enabled globally
