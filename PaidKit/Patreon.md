@@ -45,6 +45,30 @@ Patreon API v2 documentation as known at build time. This work was blocked from
 live verification and must be checked against current official Patreon docs
 and a real sandbox before production use. See "Blocked live checks" below.
 
+**Deployed status (Phase 1, ListenifyPro `hgsnppteyotryzcslzvt`):**
+
+- Applied migrations: `20261230020000_paidkit_patreon.sql` and
+  `20261230030000_paidkit_patreon_plan_seed.sql`.
+- Deployed functions (all `verify_jwt: false`): `pk-patreon-link`,
+  `pk-patreon-callback`, `pk-patreon-webhook`, `pk-admin-patreon`.
+- Exact callback / redirect URI:
+  `https://hgsnppteyotryzcslzvt.supabase.co/functions/v1/pk-patreon-callback`.
+- Exact webhook URL:
+  `https://hgsnppteyotryzcslzvt.supabase.co/functions/v1/pk-patreon-webhook`.
+- `pk_private` is in the API exposed schemas so the Edge Functions can reach it
+  with the service role. `anon` and `authenticated` have no schema or table
+  grants, and RLS is enabled on every private table.
+- No `PATREON_*` secrets are set. Callback requests fail safely with a
+  `listenify://patreon/complete` error redirect; the webhook returns 503 and
+  stores no event row.
+- `patreon_config` has the observed creator URL
+  `https://www.patreon.com/c/buy_listenify` and an empty `campaign_id`.
+  `pk_patreon_tier_mappings` is empty and authorization is off until the
+  campaign ID is verified through the Patreon API v2 and secrets are set.
+- Plan metadata records the saved tier IDs and verified monthly USD base
+  prices. Annual target amounts are marked unverified. No entitlements were
+  created by the seed.
+
 ### 3. Campaign and tier mappings
 
 Campaign ID, creator URL and tier mappings are **not** environment variables.
@@ -65,21 +89,27 @@ Resolution rules:
 - No mapping, empty tiers or untiered patron status returns `unknown_tier`.
 - Membership state is never inferred from price or tier title.
 
-### 4. Deploy steps (require developer approval)
+### 4. Deploy steps (already run for Phase 1)
 
-Do **not** run these until the developer approves remote changes:
+The following were used for the approved Phase 1 deployment. Re-run only after a
+new code or migration change:
 
 ```bash
 cd PaidKit
-supabase link --project-ref <PROJECT_REF>
-supabase db push --remote
+supabase link --project-ref hgsnppteyotryzcslzvt
+supabase db push --remote --yes
 for fn in pk-patreon-link pk-patreon-callback pk-patreon-webhook pk-admin-patreon; do
-  supabase functions deploy "$fn" --no-verify-jwt
+  supabase functions deploy "$fn" --no-verify-jwt --yes
 done
 ```
 
 `--no-verify-jwt` is required because these functions verify Auth0 ID tokens,
 the single-use OAuth state, or the Patreon webhook signature themselves.
+
+If a fresh Supabase project is ever created, add `pk_private` to the API
+exposed schemas (Management API PostgREST `db_schema` or Dashboard API
+Settings). Without it, service-role calls from Edge Functions fail with a
+schema-cache error. Keep anon/authenticated grants revoked and RLS enabled.
 
 ## Data model
 
@@ -174,6 +204,31 @@ The **Patreon** tab shows:
 - Every config save and reconciliation writes an audit log row. Only `admin`
   and `owner` roles can save configuration; `support` and above can reconcile.
 
+## Phase 1 database verification (2026-12-30)
+
+- Migrations applied: `20261230020000_paidkit_patreon.sql`,
+  `20261230030000_paidkit_patreon_plan_seed.sql` (previous schema and Stripe
+  migrations untouched).
+- Plan seed: plus `199` / tier `30437450`, pro `399` / `30437452`, premium
+  `599` / `30437456`, unlimited `899` / `30437458`, one `1199` / `30437459`
+  (USD monthly cents); free `0` with no tier. Annual targets stored as
+  unverified.
+- RLS/ACL: all 6 new tables have RLS enabled; anon/auth have no USAGE on
+  `pk_private` and no SELECT on any Patreon table. Anon can read public plans
+  and cannot update them (401 permission denied).
+- Transactional DB test (rolled back): Patreon apply → `activated`, same plan →
+  `renewed`, plan change → `changed`; one active Patreon row; admin grant
+  stayed active; revoking Patreon left the admin grant active.
+- Redemption: same idempotency key returns `idempotent: true`; a second
+  distinct redemption of a single-use key fails `KEY_ALREADY_REDEEMED`; a real
+  4-worker concurrent redemption produced 1 success and 3 rejections. All test
+  rows were deleted and no test entitlements or keys remain.
+- Endpoint checks without Patreon secrets: callback without state → 302
+  `missing_state`; fake state → `invalid_state`; webhook → 503 and no event row;
+  link without or with invalid Auth0 token → 401; admin function without admin
+  session → 401.
+- Patreon secrets present: 0.
+
 ## Tests
 
 Sanitized fixture tests are in `PaidKit/supabase/functions/tests/patreon_test.ts`:
@@ -193,13 +248,15 @@ webhook dedupe keys. There are no tests against the live Patreon API.
 
 ## Blocked live checks
 
-These items are **not verified** because credentials and remote changes need
-developer approval:
+These items are **not verified** because credentials and Patreon registration
+are still pending:
 
-- Apply the Patreon migration and deploy the four functions to Supabase.
 - Set the four Patreon secrets.
-- Configure a real Patreon app, campaign, tiers and webhook.
+- Register the Patreon OAuth client and webhook (Phase 2).
+- Verify campaign `17414593` through the Patreon API v2 campaign relationship.
+- Add and enable tier mapping rows after campaign verification.
 - Run a real OAuth link, webhook delivery and reconcile test.
 - Confirm the current official Patreon signature header format, token response
   fields and identity pagination shape against live docs.
-- Verify the native UI in Xcode on a device (simulator build only when run).
+- Audit plan features against the approved Patreon benefit descriptions.
+- View the native and Admin UI on a running app (build passed; UI not viewed).

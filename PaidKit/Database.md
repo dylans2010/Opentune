@@ -7,8 +7,11 @@ Migrations live in `PaidKit/supabase/migrations/`. Apply with
 
 - `public` — only the publicly readable plan catalog.
 - `pk_private` — all sensitive licensing, entitlement, administrative and
-  configuration tables. Not exposed through PostgREST; `anon` and
-  `authenticated` have no schema usage or table privileges.
+  configuration tables. It is listed in the project API exposed schemas so
+  Edge Functions can reach it as `service_role` through PostgREST, but `anon`
+  and `authenticated` have no schema usage or table privileges and RLS stays on
+  for every table. Direct anon/authenticated REST access returns 401
+  permission denied.
 
 ## Public catalog
 
@@ -36,6 +39,12 @@ Functions.
 | `pk_admin_audit_logs` | Administrative actions, never contains plaintext keys or digests |
 | `pk_configuration` | Server-side policy: `existing_membership_policy`, `offline_validity_hours`, `default_duration_days`, `key_format_defaults` |
 | `pk_rate_limits` | Fixed-window counters for redemption and entitlement lookups |
+| `pk_patreon_links` | One-to-one Listenify account ↔ Patreon user link, campaign and verification state |
+| `pk_patreon_tokens` | AES-GCM encrypted OAuth token blob per link (never returned to clients) |
+| `pk_patreon_oauth_states` | SHA-256 state hash, bound account, expiry and single-use timestamp |
+| `pk_patreon_tier_mappings` | Campaign tier ID → Listenify plan with precedence and enabled flag |
+| `pk_patreon_memberships` | Last verified Patreon membership state and mapped plan |
+| `pk_patreon_webhook_events` | Durable webhook dedupe key, attempts and processing status |
 
 Every private table has RLS enabled with no policies for `anon` or `authenticated`.
 `service_role` bypasses RLS, and all access goes through Edge Functions.
@@ -51,6 +60,24 @@ Every private table has RLS enabled with no policies for `anon` or `authenticate
 - Checks enforce `redemption_count >= 0`, `redemption_count <= max_redemptions`.
 - `pk_user_entitlements` checks that lifetime rows have no expiry and non-lifetime
   rows always have one.
+
+Patreon configuration lives in `pk_configuration` key `patreon_config`
+(`campaign_id`, `creator_url`). Tier IDs and verified monthly USD base prices
+are stored additively in `public.pk_plans.metadata` (`patreon`, `pricing`);
+annual targets are marked unverified.
+
+## Patreon RPCs
+
+- `pk_private.pk_apply_patreon_entitlement(...)` — verifies the link exists and
+the plan is enabled; renews, changes (revoke old + insert new) or activates a
+single active `source = 'patreon'` entitlement and records an event.
+- `pk_private.pk_revoke_patreon_entitlement(account_id, reason)` — revokes only
+active `source = 'patreon'` rows; activation keys and admin grants are untouched.
+
+A partial unique index allows only one active Patreon entitlement per account.
+Migration `20261230030000_paidkit_patreon_plan_seed.sql` seeds plan metadata
+without creating entitlements. Tier mapping rows and campaign ID stay pending
+API campaign verification.
 
 ## Atomic redemption RPC
 

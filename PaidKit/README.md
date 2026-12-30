@@ -20,11 +20,13 @@ handles Patreon billing and renewals. Listenify does **not** show Patreon prices
 checkout or purchase UI. See [Patreon.md](Patreon.md) and
 [FutureSubscriptions.md](FutureSubscriptions.md).
 
-> **Not deployed yet:** the Patreon migration
-> (`20261230020000_paidkit_patreon.sql`) and the four Patreon functions
-> (`pk-patreon-link`, `pk-patreon-callback`, `pk-patreon-webhook`,
-> `pk-admin-patreon`) are local only. Deploying them and setting Patreon secrets
-> needs developer approval. See [Patreon.md](Patreon.md).
+> **Phase 1 deployed:** the Patreon migrations
+> (`20261230020000_paidkit_patreon.sql`, `20261230030000_paidkit_patreon_plan_seed.sql`)
+> and the four Patreon functions (`pk-patreon-link`, `pk-patreon-callback`,
+> `pk-patreon-webhook`, `pk-admin-patreon`) are deployed to ListenifyPro
+> (`hgsnppteyotryzcslzvt`). No Patreon secrets are set. The campaign ID is not
+> API-verified, tier mappings are not enabled and Patreon authorization is off.
+> See [Patreon.md](Patreon.md) and `PatreonSetup.md` Section 5C.
 
 ## Supabase project
 
@@ -69,6 +71,10 @@ done
 
 Patreon also needs its four secrets from `.env.example` and the Patreon app
 settings described in [Patreon.md](Patreon.md).
+
+> The Edge Functions call the `pk_private` schema through PostgREST as the
+> service role. The schema is listed in API exposed schemas, but `anon` and
+> `authenticated` have no schema or table grants and RLS stays enabled.
 
 `--no-verify-jwt` is required because `pk-redeem-key` and
 `pk-get-entitlements` verify **Auth0** user tokens themselves, while admin
