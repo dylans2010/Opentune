@@ -825,6 +825,9 @@ public struct LCWAutoSyncPreferences: Codable, Sendable, Equatable {
     /// Optional so preferences saved by older builds still decode. True while
     /// Independent Playback is set to Download to Watch (full library).
     public var downloadFullLibrary: Bool?
+    /// Optional so older preferences decode. Nil means on (true). The watch
+    /// searches and resolves streams directly from the server.
+    public var serverStream: Bool?
     public var preferWiFi: Bool
     public var preferCharging: Bool
     public var allowCellular: Bool
@@ -845,7 +848,8 @@ public struct LCWAutoSyncPreferences: Codable, Sendable, Equatable {
         preferCharging: Bool = true,
         allowCellular: Bool = false,
         automaticEnabled: Bool = true,
-        downloadFullLibrary: Bool? = nil
+        downloadFullLibrary: Bool? = nil,
+        serverStream: Bool? = nil
     ) {
         self.syncFavorites = syncFavorites
         self.syncSelectedPlaylists = syncSelectedPlaylists
@@ -862,6 +866,7 @@ public struct LCWAutoSyncPreferences: Codable, Sendable, Equatable {
         self.allowCellular = allowCellular
         self.automaticEnabled = automaticEnabled
         self.downloadFullLibrary = downloadFullLibrary
+        self.serverStream = serverStream
     }
 }
 
@@ -890,6 +895,9 @@ public struct LCWSyncPreferences: Codable, Sendable, Equatable {
     public var playbackMode: LCWPlaybackMode
     public var syncedPlaylistIDs: [String]
     public var syncedTrackIDs: [String]
+
+    /// Server Stream is on unless the user turns it off.
+    public var serverStreamEnabled: Bool { automatic.serverStream ?? true }
 
     public init(
         automatic: LCWAutoSyncPreferences = LCWAutoSyncPreferences(),

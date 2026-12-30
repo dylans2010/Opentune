@@ -31,6 +31,7 @@ final class WSEEngineCoordinator {
     @ObservationIgnored let artwork = WSEArtworkManager.shared
     @ObservationIgnored let precomputed = WSEPrecomputedSnapshotManager.shared
     @ObservationIgnored let store: WSEEngineStore
+    @ObservationIgnored private let storeWriter: WSEStoreWriter
     @ObservationIgnored private let logger = Logger(subsystem: "com.opentune.ios", category: "watch.sync")
     @ObservationIgnored private var library: Library?
     @ObservationIgnored private var cancellables: Set<AnyCancellable> = []
@@ -75,6 +76,7 @@ final class WSEEngineCoordinator {
         let store = WSEEngineStore()
         store.prepare()
         self.store = store
+        self.storeWriter = WSEStoreWriter(store: store)
         let loaded = store.load(WSEPersistedState.self, from: store.stateURL) ?? WSEPersistedState()
         self.state = loaded
         let fallbackScope = WSESecurity.sha256Hex("wse-local|\(WSEKeychain.installationID)")
@@ -275,7 +277,11 @@ final class WSEEngineCoordinator {
     // MARK: Persistence
 
     private func persist() {
-        store.save(state, to: store.stateURL)
+        // Encoding the sync state (large change journal and transfer queue) can
+        // take seconds. Never do it on the main actor: scene-update and exit
+        // watchdogs killed the app at launch. The writer coalesces bursts and
+        // saves the latest state on a background serial queue.
+        storeWriter.submitState(state)
     }
 
     private func updateState(_ event: WSESyncEvent, fallback: WSESyncState? = nil) {
@@ -530,7 +536,7 @@ final class WSEEngineCoordinator {
             seeded.revision = baseRevision
             authoritativeSnapshot = seeded
             state.syncStatus.libraryRevision = baseRevision
-            store.save(seeded, to: store.libraryURL)
+            storeWriter.submitLibrary(seeded)
             persist()
             return seeded
         }
@@ -568,7 +574,7 @@ final class WSEEngineCoordinator {
         authoritativeSnapshot = current
         state.journal.append(contentsOf: revisioned)
         state.syncStatus.libraryRevision = nextRevision
-        store.save(current, to: store.libraryURL)
+        storeWriter.submitLibrary(current)
         persist()
         log("library", "diff", number: Double(revisioned.count))
         if send, pairing.isPaired {
@@ -1840,7 +1846,7 @@ final class WSEEngineCoordinator {
         } else {
             state.syncStatus.libraryRevision = max(snapshot.revision, state.journal.latestRevision)
         }
-        store.save(snapshot, to: store.libraryURL)
+        storeWriter.submitLibrary(snapshot)
         persist()
         let ack = WSEMutationAck(
             batchID: batch.batchID,
@@ -2357,6 +2363,70 @@ final class WSEEngineCoordinator {
     }
     func debugSimulateDuplicateMutation() { faults.duplicateNextMutation = true }
     func debugSimulateOutdatedRevision() { faults.outdatedNextRevision = true }
+}
+
+/// Serial background writer for the sync state and authoritative library.
+/// Only the newest pending value of each kind is written, so bursts of state
+/// changes cannot queue up seconds of JSON encoding.
+private final class WSEStoreWriter: @unchecked Sendable {
+    private let store: WSEEngineStore
+    private let queue = DispatchQueue(label: "com.opentune.ios.watchsync.persistence", qos: .utility)
+    private let lock = NSLock()
+    private var pendingState: WSEPersistedState?
+    private var pendingLibrary: WSESongLibrarySnapshot?
+    private var scheduled = false
+
+    init(store: WSEEngineStore) {
+        self.store = store
+    }
+
+    func submitState(_ state: WSEPersistedState) {
+        lock.lock()
+        pendingState = state
+        let start = markScheduledLocked()
+        lock.unlock()
+        if start { schedule() }
+    }
+
+    func submitLibrary(_ snapshot: WSESongLibrarySnapshot) {
+        lock.lock()
+        pendingLibrary = snapshot
+        let start = markScheduledLocked()
+        lock.unlock()
+        if start { schedule() }
+    }
+
+    private func markScheduledLocked() -> Bool {
+        guard !scheduled else { return false }
+        scheduled = true
+        return true
+    }
+
+    private func schedule() {
+        queue.async { [weak self] in self?.drain() }
+    }
+
+    private func drain() {
+        while true {
+            lock.lock()
+            let state = pendingState
+            let library = pendingLibrary
+            pendingState = nil
+            pendingLibrary = nil
+            if state == nil && library == nil {
+                scheduled = false
+                lock.unlock()
+                return
+            }
+            lock.unlock()
+            if let state {
+                store.save(state, to: store.stateURL)
+            }
+            if let library {
+                store.save(library, to: store.libraryURL)
+            }
+        }
+    }
 }
 
 private struct WSEPreparedSnapshot: Sendable {

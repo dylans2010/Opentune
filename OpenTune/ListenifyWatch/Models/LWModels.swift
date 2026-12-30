@@ -190,16 +190,51 @@ final class LWLibraryStore: ObservableObject {
         }
         guard changed > 0 else { return 0 }
         tracks = updated
-        var updatedPlaylists = playlists
-        for index in updatedPlaylists.indices where (updatedPlaylists[index].artworkID ?? "").isEmpty {
-            let playlistID = updatedPlaylists[index].id
-            if let art = updated.first(where: { $0.playlists.contains(playlistID) && !($0.track.artworkID ?? "").isEmpty })?.track.artworkID {
-                updatedPlaylists[index].artworkID = art
-            }
-        }
-        playlists = updatedPlaylists
+        playlists = updatedPlaylistsWithArtwork()
         persist()
         return changed
+    }
+
+    /// Artwork ids for a playlist cover mosaic, in playlist order, with each
+    /// distinct artwork shown only once.
+    func uniqueArtworkIDs(inPlaylist id: String, limit: Int = 4) -> [String?] {
+        var seen = Set<String>()
+        var result: [String?] = []
+        for item in orderedTracks(inPlaylist: id) {
+            guard let artwork = item.track.artworkID, !artwork.isEmpty, seen.insert(artwork).inserted else { continue }
+            result.append(artwork)
+            if result.count >= limit { break }
+        }
+        return result
+    }
+
+    /// Start-up repair: every playlist's saved cover points at the first
+    /// distinct artwork of its songs. Playlists with duplicate artwork covers
+    /// are rewritten and persisted automatically.
+    @discardableResult
+    func cleanupDuplicatePlaylistArtwork() -> Int {
+        let updated = updatedPlaylistsWithArtwork()
+        guard updated != playlists else { return 0 }
+        var changed = 0
+        for (old, new) in zip(playlists, updated) where old.artworkID != new.artworkID { changed += 1 }
+        playlists = updated
+        persist()
+        return changed
+    }
+
+    private func updatedPlaylistsWithArtwork() -> [LCWPlaylistSummary] {
+        var updated = playlists
+        for index in updated.indices {
+            let id = updated[index].id
+            let firstUnique = orderedTracks(inPlaylist: id).lazy.compactMap { item -> String? in
+                guard let artwork = item.track.artworkID, !artwork.isEmpty else { return nil }
+                return artwork
+            }.first
+            if let firstUnique, updated[index].artworkID != firstUnique {
+                updated[index].artworkID = firstUnique
+            }
+        }
+        return updated
     }
 
     func apply(_ snapshot: LCWLibrarySnapshot, playlistSongOrder order: [String: [String]] = [:]) {

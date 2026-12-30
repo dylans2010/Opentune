@@ -30,8 +30,22 @@ struct LWSettingsView: View {
                         .font(rowFont)
                 }
                 .accessibilityLabel("Shuffle")
+
+                Toggle(isOn: Binding(
+                    get: { app.serverStreamEnabled },
+                    set: { app.setServerStreamEnabled($0) }
+                )) {
+                    Text("Server Stream")
+                        .font(rowFont)
+                }
+                .accessibilityLabel("Server Stream")
+                .accessibilityHint("Search and play music directly on this Apple Watch")
             } header: {
                 Text("Playback")
+            } footer: {
+                Text("Server Stream lets this Apple Watch search and play music directly, even without an iPhone.")
+                    .font(.system(.caption2, design: .rounded))
+                    .foregroundStyle(LWPalette.secondaryText)
             }
 
             Section {

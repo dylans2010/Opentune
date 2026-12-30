@@ -38,7 +38,9 @@ struct LWSearchView: View {
             if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 recentSection
                 Section {
-                    Text("Searches the music synced to this Apple Watch. Use the keyboard or dictation.")
+                    Text(app.serverStreamEnabled
+                         ? "Searches your library and the music server. Tap a song to play it on this Apple Watch."
+                         : "Searches the music synced to this Apple Watch. Turn on Server Stream in Settings to search new music.")
                         .font(.system(.caption2, design: .rounded))
                         .foregroundStyle(LWPalette.secondaryText)
                 }
@@ -53,7 +55,9 @@ struct LWSearchView: View {
                 LWEmptyState(
                     symbol: "magnifyingglass",
                     title: "No Results",
-                    message: "Nothing in this Apple Watch library matches \"\(query)\"."
+                    message: app.serverStreamEnabled
+                        ? "No library or server results for \"\(query)\"."
+                        : "Nothing in this Apple Watch library matches \"\(query)\"."
                 )
                 .listRowBackground(Color.clear)
             } else {
@@ -144,9 +148,16 @@ struct LWSearchView: View {
         searchTask = Task {
             try? await Task.sleep(nanoseconds: 300_000_000)
             guard !Task.isCancelled else { return }
-            let matches = app.library.tracks.filter { matches($0, term: trimmed) }
+            let local = app.library.tracks.filter { matches($0, term: trimmed) }
             guard !Task.isCancelled else { return }
-            results = matches
+            var combined = local
+            if app.serverStreamEnabled {
+                let server = await app.searchServer(term: trimmed)
+                guard !Task.isCancelled else { return }
+                let existing = Set(combined.map(\.id))
+                combined.append(contentsOf: server.filter { !existing.contains($0.id) })
+            }
+            results = combined
             isSearching = false
         }
     }

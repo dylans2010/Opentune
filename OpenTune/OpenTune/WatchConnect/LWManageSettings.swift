@@ -95,6 +95,14 @@ struct LWManageSettingsView: View {
 
     private var playbackAndStorageSection: some View {
         Section {
+            Toggle("Server Stream", isOn: Binding(
+                get: { engine.state.preferences.automatic.serverStream ?? true },
+                set: { enabled in
+                    update { preferences in
+                        preferences.automatic.serverStream = enabled
+                    }
+                }
+            ))
             Toggle("Stream Music from iPhone", isOn: Binding(
                 get: { !engine.state.preferences.automatic.downloadNewEligibleMusic },
                 set: { stream in
@@ -150,7 +158,7 @@ struct LWManageSettingsView: View {
         } header: {
             Text("Playback & Storage")
         } footer: {
-            Text("Stream Music from iPhone keeps the watch storage empty: the iPhone plays the audio and the watch shows controls. Turn it off to play on the watch. With Independent Playback, Download to Watch downloads your full library to the watch in the background, even while the watch sleeps. The watch can still stream songs that are not downloaded.")
+            Text("Server Stream lets the Apple Watch search and resolve music directly from the server, even without this iPhone. Stream Music from iPhone keeps the watch storage empty and uses this iPhone as the player. With Independent Playback, Download to Watch downloads your full library to the watch in the background, even while the watch sleeps.")
         }
     }
 

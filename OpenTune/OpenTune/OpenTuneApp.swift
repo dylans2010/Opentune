@@ -25,7 +25,6 @@ struct OpenTuneApp: App {
     @StateObject private var authManager = OpenAuthManager()
     @StateObject private var cloudServices: CloudAccountServices
     @StateObject private var localization = ListenifyLocalizationManager.shared
-    @State private var showLaunchSplash = true
     private let playlistSync: CloudPlaylistSync
     private let playbackSync: CloudPlaybackSync
     private let listeningSync: CloudListeningSync
@@ -37,7 +36,6 @@ struct OpenTuneApp: App {
         SingEngineIsolationController.shared.restoreAtLaunch()
         ListenifyLocalizationManager.shared.applyStoredPreference()
         FeatureFlags.startRemoteUpdates()
-        MusicBrainzRuntime.shared.start()
         AppPerformanceIntegration.bootstrap()
         DownloadManager.registerBackgroundTasks()
         MetricKitSubscriber.shared.start()
@@ -81,23 +79,30 @@ struct OpenTuneApp: App {
         SCSystemControlsManager.shared.attach(player: player, library: library, siri: siriManager)
         translateLyricsWithModelV2.configure(library: library, player: player)
         translateLyricsWithModelV2.startTranslating()
-        IntelligenceBootstrap.start(library: library, player: player)
         if !AppPerformanceSystem.shared.startup.isSafeMode {
             Task(priority: .utility) { @MainActor in
                 try? await Task.sleep(for: .seconds(10))
                 await AudioExperienceService.shared.start()
             }
         }
-        RecommendationsCoordinator.shared.start(library: library)
-        AudioBootstrap.start(library: library, player: player)
-        ListeningStatisticsManager.shared.start(library: library)
-        IntelligentDownloadCoordinator.shared.start(library: library)
-        SearchKitHost.start(library: library, player: player)
-        // Subscribes to the listening bus and starts the local intelligence
-        // store; heavy work stays deferred through BackgroundWorkCoordinator.
-        MusicIntelligenceRuntime.shared.start(library: library, player: player)
-        BackgroundTaskManager.shared.start(library: library, player: player)
-        UIConversationContextManager.shared.start()
+        // Keep first launch light: start non-essential services after the first
+        // frame so the app never blocks the main thread at startup.
+        Task { @MainActor in
+            await Task.yield()
+            try? await Task.sleep(for: .milliseconds(450))
+            MusicBrainzRuntime.shared.start()
+            IntelligenceBootstrap.start(library: library, player: player)
+            RecommendationsCoordinator.shared.start(library: library)
+            AudioBootstrap.start(library: library, player: player)
+            ListeningStatisticsManager.shared.start(library: library)
+            IntelligentDownloadCoordinator.shared.start(library: library)
+            SearchKitHost.start(library: library, player: player)
+            // Subscribes to the listening bus and starts the local intelligence
+            // store; heavy work stays deferred through BackgroundWorkCoordinator.
+            MusicIntelligenceRuntime.shared.start(library: library, player: player)
+            BackgroundTaskManager.shared.start(library: library, player: player)
+            UIConversationContextManager.shared.start()
+        }
         let defaults = UserDefaults.standard
         let lang = defaults.string(forKey: "general.language") ?? Locale.current.language.languageCode?.identifier ?? "en"
         let region = defaults.string(forKey: "general.region") ?? Locale.current.region?.identifier ?? "US"
@@ -430,16 +435,7 @@ struct OpenTuneApp: App {
                     }
                     NotificationCenter.default.post(name: .openTuneShowNowPlaying, object: nil)
                 }
-                .overlay {
-                    if showLaunchSplash {
-                        LaunchSplashView {
-                            withAnimation(.easeInOut(duration: 0.35)) {
-                                showLaunchSplash = false
-                            }
-                        }
-                        .transition(.opacity)
-                    }
-                }
+
         }
     }
 }

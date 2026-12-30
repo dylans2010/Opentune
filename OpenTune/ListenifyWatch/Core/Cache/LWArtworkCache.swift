@@ -92,6 +92,23 @@ final class LWArtworkCache: ObservableObject {
         let key = Self.cacheKey(for: artworkID, pixelSize: pixelSize)
         guard !has(artworkID: artworkID, pixelSize: pixelSize), !inFlight.contains(key) else { return }
         inFlight.insert(key)
+        if artworkID.hasPrefix("http://") || artworkID.hasPrefix("https://") {
+            Task { @MainActor [weak self] in
+                guard let self, let url = URL(string: artworkID) else { return }
+                do {
+                    let (data, response) = try await URLSession.shared.data(from: url)
+                    guard let http = response as? HTTPURLResponse,
+                          (200..<300).contains(http.statusCode), !data.isEmpty else {
+                        self.markFailed(artworkID, pixelSize: pixelSize)
+                        return
+                    }
+                    self.store(data: data, for: artworkID, pixelSize: pixelSize)
+                } catch {
+                    self.markFailed(artworkID, pixelSize: pixelSize)
+                }
+            }
+            return
+        }
         onRequest?(artworkID, pixelSize)
         // A lost request must not block future attempts forever.
         Task { @MainActor [weak self] in
@@ -147,8 +164,8 @@ final class LWArtworkCache: ObservableObject {
         }
     }
 
-    func store(data: Data, for artworkID: String) {
-        store(LWArtworkTransfer(artworkID: artworkID, data: data, pixelSize: 200))
+    func store(data: Data, for artworkID: String, pixelSize: Int = 200) {
+        store(LWArtworkTransfer(artworkID: artworkID, data: data, pixelSize: pixelSize))
     }
 
     func markFailed(_ artworkID: String, pixelSize: Int = 200) {

@@ -58,6 +58,8 @@ final class LWAppCoordinator: ObservableObject {
     private var downloadsByItemID: [String: WSEWatchAudioDownload] = [:]
     /// Tracks sent by the iPhone for a transfer that are not in the synced library.
     private var transferredTracks: [String: LCWLibraryTrack] = [:]
+    /// Server search results not yet in the synced library.
+    private var serverTracks: [String: LCWLibraryTrack] = [:]
     /// Haptic transition tracking: pairing, sync completion, downloads.
     private var wasPaired = false
     private var wasSyncing = false
@@ -79,6 +81,17 @@ final class LWAppCoordinator: ObservableObject {
     }
 
     // MARK: Derived helpers for the screens
+
+    /// Server Stream is on by default; the watch searches and resolves audio
+    /// directly from the server.
+    var serverStreamEnabled: Bool { preferences.serverStreamEnabled }
+
+    /// Toggles Server Stream on the watch and persists it in sync state.
+    func setServerStreamEnabled(_ enabled: Bool) {
+        engine.updateServerStream(enabled)
+        preferences = engine.state.preferences
+        objectWillChange.send()
+    }
 
     var phaseTitle: String { engine.phaseTitle }
     var phaseDetail: String { engine.phaseDetail }
@@ -132,6 +145,7 @@ final class LWAppCoordinator: ObservableObject {
         session.activate()
         engine.start()
         applyLibrary(engine.librarySnapshot)
+        library.cleanupDuplicatePlaylistArtwork()
         scheduleSongworkFetch()
 
         WSEWatchBackgroundCoordinator.shared.isEngineBusy = { [weak self] in
@@ -325,17 +339,21 @@ final class LWAppCoordinator: ObservableObject {
             playbackNotice = nil
             return
         }
-        if playback.playbackMode == .independent {
-            if isPaired, playback.playStream(songID: songID, queueIDs: ids) {
+        if serverStreamEnabled || playback.playbackMode == .independent {
+            if playback.playStream(songID: songID, queueIDs: ids) {
                 playbackNotice = nil
                 objectWillChange.send()
                 return
             }
-            playbackNotice = isPaired
-                ? "Could not stream this song. Check your connection."
-                : "Pair your iPhone to stream this song, or download it to the watch."
-            objectWillChange.send()
-            return
+            if playback.playbackMode == .independent {
+                playbackNotice = serverStreamEnabled
+                    ? "Could not stream this song. Check your connection."
+                    : (isPaired
+                        ? "Could not stream this song. Check your connection."
+                        : "Pair your iPhone to stream this song, or download it to the watch.")
+                objectWillChange.send()
+                return
+            }
         }
         playRemotelyOrExplain(.playSong(id: songID))
     }
@@ -374,17 +392,21 @@ final class LWAppCoordinator: ObservableObject {
             playbackNotice = nil
             return
         }
-        if playback.playbackMode == .independent {
-            if isPaired, let first = songIDs.first,
+        if serverStreamEnabled || playback.playbackMode == .independent {
+            if let first = songIDs.first,
                playback.playStream(songID: first, queueIDs: songIDs) {
                 playbackNotice = nil
                 return
             }
-            playbackNotice = isPaired
-                ? "Could not stream this playlist. Check your connection."
-                : "Pair your iPhone to stream this playlist, or download it to the watch."
-            objectWillChange.send()
-            return
+            if playback.playbackMode == .independent {
+                playbackNotice = serverStreamEnabled
+                    ? "Could not stream this playlist. Check your connection."
+                    : (isPaired
+                        ? "Could not stream this playlist. Check your connection."
+                        : "Pair your iPhone to stream this playlist, or download it to the watch.")
+                objectWillChange.send()
+                return
+            }
         }
         playRemotelyOrExplain(.playPlaylist(id: id))
     }
@@ -394,17 +416,21 @@ final class LWAppCoordinator: ObservableObject {
             playbackNotice = nil
             return
         }
-        if playback.playbackMode == .independent {
-            if isPaired, let first = songIDs.first,
+        if serverStreamEnabled || playback.playbackMode == .independent {
+            if let first = songIDs.first,
                playback.playStream(songID: first, queueIDs: songIDs) {
                 playbackNotice = nil
                 return
             }
-            playbackNotice = isPaired
-                ? "Could not stream these songs. Check your connection."
-                : "Pair your iPhone to stream these songs, or download them to the watch."
-            objectWillChange.send()
-            return
+            if playback.playbackMode == .independent {
+                playbackNotice = serverStreamEnabled
+                    ? "Could not stream these songs. Check your connection."
+                    : (isPaired
+                        ? "Could not stream these songs. Check your connection."
+                        : "Pair your iPhone to stream these songs, or download them to the watch.")
+                objectWillChange.send()
+                return
+            }
         }
         if let first = songIDs.first {
             playRemotelyOrExplain(.playSong(id: first))
@@ -529,7 +555,7 @@ final class LWAppCoordinator: ObservableObject {
             return WPEQueueItem(songID: songID, fileURL: url, track: track.track)
         }
         playback.streamQueueResolver = { [weak self] songID in
-            guard let self, let track = self.libraryTrackByID[songID] ?? self.transferredTracks[songID] else { return nil }
+            guard let self, let track = self.libraryTrackByID[songID] ?? self.transferredTracks[songID] ?? self.serverTracks[songID] else { return nil }
             if let download = self.downloadsByItemID[songID] {
                 let url = self.engine.store.audioFileURL(fileName: download.fileName)
                 if FileManager.default.fileExists(atPath: url.path) {
@@ -587,8 +613,22 @@ final class LWAppCoordinator: ObservableObject {
 
     // MARK: Streaming (stream URL from the paired iPhone)
 
-    /// Asks the paired iPhone for a playable stream URL for `songID`.
+    /// Searches the music server for songs the watch can play itself.
+    func searchServer(term: String) async -> [LCWLibraryTrack] {
+        guard serverStreamEnabled else { return [] }
+        let tracks = await LWServerStreamClient.shared.search(query: term)
+        guard !Task.isCancelled else { return [] }
+        for track in tracks { serverTracks[track.id] = track }
+        return tracks
+    }
+
+    /// Resolves a playable stream URL for `songID`. Server Stream tries the
+    /// music server directly first; the paired iPhone is the fallback.
     func requestStreamResource(songID: String) async -> WPEStreamResource? {
+        if serverStreamEnabled,
+           let resource = await LWServerStreamClient.shared.streamResource(songID: songID) {
+            return resource
+        }
         guard isPaired else { return nil }
         let requestID = UUID().uuidString
         let body = LCWStreamRequest(requestID: requestID, songID: songID)
@@ -858,6 +898,7 @@ final class LWAppCoordinator: ObservableObject {
             playlistOrder[playlist.id] = playlist.songIDs
         }
         library.apply(librarySnapshot, playlistSongOrder: playlistOrder)
+        library.cleanupDuplicatePlaylistArtwork()
         refreshLocalPlaybackIndex()
         prefetchArtwork(for: snapshot)
         objectWillChange.send()

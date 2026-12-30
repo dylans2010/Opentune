@@ -845,6 +845,13 @@ final class WSEWatchEngine {
         if changed { publish() }
     }
 
+    /// Changes the watch-local Server Stream preference.
+    func updateServerStream(_ enabled: Bool) {
+        guard (state.preferences.automatic.serverStream ?? true) != enabled else { return }
+        state.preferences.automatic.serverStream = enabled
+        publish()
+    }
+
     private func handleSettingsUpdate(_ update: LCWSettingsUpdate) {
         var preferences = update.preferences
         preferences.playbackMode = update.playbackMode

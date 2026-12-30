@@ -376,8 +376,9 @@ struct LWArtworkMosaic: View {
     var fallbackSymbol: String = "music.note"
 
     private var ids: [String] {
-        Array(artworkIDs.compactMap { id -> String? in
-            guard let id, !id.isEmpty else { return nil }
+        var seen = Set<String>()
+        return Array(artworkIDs.compactMap { id -> String? in
+            guard let id, !id.isEmpty, seen.insert(id).inserted else { return nil }
             return id
         }.prefix(4))
     }

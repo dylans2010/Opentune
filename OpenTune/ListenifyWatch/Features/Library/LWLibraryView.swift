@@ -123,11 +123,8 @@ struct LWLibraryView: View {
     private var playlistArtworkIDs: [String?] {
         var result: [String?] = []
         for playlist in app.library.playlists.prefix(4) {
-            if let first = app.library.tracks.first(where: { $0.playlists.contains(playlist.id) }) {
-                result.append(first.track.artworkID)
-            } else {
-                result.append(playlist.artworkID)
-            }
+            let unique = app.library.uniqueArtworkIDs(inPlaylist: playlist.id, limit: 1)
+            result.append(unique.first ?? playlist.artworkID)
         }
         return result
     }
@@ -182,9 +179,9 @@ struct LWPlaylistsView: View {
     @State private var showCreate = false
 
     private func playlistArtworkIDs(for playlist: LCWPlaylistSummary) -> [String?] {
-        let tracks = app.library.orderedTracks(inPlaylist: playlist.id).prefix(4)
-        if tracks.isEmpty { return [playlist.artworkID] }
-        return tracks.map { $0.track.artworkID }
+        let unique = app.library.uniqueArtworkIDs(inPlaylist: playlist.id, limit: 4)
+        if unique.isEmpty { return [playlist.artworkID] }
+        return unique
     }
 
     var body: some View {
@@ -258,7 +255,7 @@ struct LWPlaylistDetailView: View {
             Section {
                 HStack(spacing: 8) {
                     LWArtworkMosaic(
-                        artworkIDs: tracks.isEmpty ? [playlist?.artworkID] : tracks.prefix(4).map { $0.track.artworkID },
+                        artworkIDs: { let ids = app.library.uniqueArtworkIDs(inPlaylist: id, limit: 4); return ids.isEmpty ? [playlist?.artworkID] : ids }(),
                         size: 44,
                         cornerRadius: 10,
                         fallbackSymbol: "list.bullet"
