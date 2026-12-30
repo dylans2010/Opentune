@@ -329,31 +329,40 @@ final class LWAppCoordinator: ObservableObject {
 
     // MARK: Commands
 
+    /// True when the watch itself should resolve and play the audio. A paired
+    /// iPhone in Companion (or Automatic) mode is authoritative: taps go to the
+    /// iPhone instead of Server Stream. An unpaired watch may stream directly
+    /// when Server Stream is on, and Independent Playback always plays here.
+    private var streamsOnWatch: Bool {
+        if playback.playbackMode == .independent { return true }
+        return !isPaired && serverStreamEnabled
+    }
+
     /// Plays a song. Downloaded audio plays on the watch itself; anything else
-    /// falls back to a companion command for the iPhone unless Independent
-    /// Playback is set. `queueIDs` is the ordered context (playlist/album/
-    /// library order); nil means the whole library in library order.
+    /// goes to the paired iPhone in Companion mode, or streams on the watch
+    /// when it is independent. `queueIDs` is the ordered context (playlist/
+    /// album/library order); nil means the whole library in library order.
     func playSong(songID: String, queueIDs: [String]? = nil) {
         let ids = queueIDs ?? library.tracks.map { $0.track.id }
+        // Companion Playback means the paired iPhone is the player, even when
+        // this watch also holds a downloaded copy.
+        if playback.playbackMode == .companion, isPaired {
+            playRemotelyOrExplain(.playSong(id: songID))
+            return
+        }
         if playback.playLocal(songID: songID, queueIDs: ids) {
             playbackNotice = nil
             return
         }
-        if serverStreamEnabled || playback.playbackMode == .independent {
+        if streamsOnWatch {
             if playback.playStream(songID: songID, queueIDs: ids) {
                 playbackNotice = nil
                 objectWillChange.send()
                 return
             }
-            if playback.playbackMode == .independent {
-                playbackNotice = serverStreamEnabled
-                    ? "Could not stream this song. Check your connection."
-                    : (isPaired
-                        ? "Could not stream this song. Check your connection."
-                        : "Pair your iPhone to stream this song, or download it to the watch.")
-                objectWillChange.send()
-                return
-            }
+            playbackNotice = "Could not stream this song. Check your connection."
+            objectWillChange.send()
+            return
         }
         playRemotelyOrExplain(.playSong(id: songID))
     }
@@ -388,49 +397,47 @@ final class LWAppCoordinator: ObservableObject {
     }
 
     func playPlaylist(id: String, songIDs: [String]) {
+        if playback.playbackMode == .companion, isPaired {
+            playRemotelyOrExplain(.playPlaylist(id: id))
+            return
+        }
         if playLocalQueue(songIDs: songIDs) {
             playbackNotice = nil
             return
         }
-        if serverStreamEnabled || playback.playbackMode == .independent {
+        if streamsOnWatch {
             if let first = songIDs.first,
                playback.playStream(songID: first, queueIDs: songIDs) {
                 playbackNotice = nil
                 return
             }
-            if playback.playbackMode == .independent {
-                playbackNotice = serverStreamEnabled
-                    ? "Could not stream this playlist. Check your connection."
-                    : (isPaired
-                        ? "Could not stream this playlist. Check your connection."
-                        : "Pair your iPhone to stream this playlist, or download it to the watch.")
-                objectWillChange.send()
-                return
-            }
+            playbackNotice = "Could not stream this playlist. Check your connection."
+            objectWillChange.send()
+            return
         }
         playRemotelyOrExplain(.playPlaylist(id: id))
     }
 
     func playCollection(songIDs: [String]) {
+        if playback.playbackMode == .companion, isPaired {
+            if let first = songIDs.first {
+                playRemotelyOrExplain(.playSong(id: first))
+            }
+            return
+        }
         if playLocalQueue(songIDs: songIDs) {
             playbackNotice = nil
             return
         }
-        if serverStreamEnabled || playback.playbackMode == .independent {
+        if streamsOnWatch {
             if let first = songIDs.first,
                playback.playStream(songID: first, queueIDs: songIDs) {
                 playbackNotice = nil
                 return
             }
-            if playback.playbackMode == .independent {
-                playbackNotice = serverStreamEnabled
-                    ? "Could not stream these songs. Check your connection."
-                    : (isPaired
-                        ? "Could not stream these songs. Check your connection."
-                        : "Pair your iPhone to stream these songs, or download them to the watch.")
-                objectWillChange.send()
-                return
-            }
+            playbackNotice = "Could not stream these songs. Check your connection."
+            objectWillChange.send()
+            return
         }
         if let first = songIDs.first {
             playRemotelyOrExplain(.playSong(id: first))

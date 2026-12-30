@@ -9,9 +9,16 @@ final class WhatsNewManager: ObservableObject {
     private(set) var activeID: String?
     private let defaults: UserDefaults
     private let seenKey = "whatsNew.seenAnnouncements"
+    static let enabledKey = "whatsNew.enabled"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+    }
+
+    /// What's New sheets are opt-in: they stay off until the user turns them
+    /// on in Settings → General.
+    var isEnabled: Bool {
+        defaults.bool(forKey: Self.enabledKey)
     }
 
     private var seen: Set<String> {
@@ -25,12 +32,13 @@ final class WhatsNewManager: ObservableObject {
 
     @discardableResult
     func presentIfNeeded(_ announcement: WhatsNewAnnouncement) -> Bool {
-        guard presented == nil, !hasSeen(announcement) else { return false }
+        guard isEnabled, presented == nil, !hasSeen(announcement) else { return false }
         presented = announcement
         return true
     }
 
     func present(_ announcement: WhatsNewAnnouncement) {
+        guard isEnabled else { return }
         presented = announcement
     }
 
@@ -40,7 +48,7 @@ final class WhatsNewManager: ObservableObject {
     }
 
     func claim(_ announcement: WhatsNewAnnouncement) -> Bool {
-        guard activeID == nil, presented == nil, !hasSeen(announcement) else { return false }
+        guard isEnabled, activeID == nil, presented == nil, !hasSeen(announcement) else { return false }
         activeID = announcement.id
         return true
     }

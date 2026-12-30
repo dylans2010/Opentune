@@ -71,6 +71,8 @@ struct SearchEntityArtwork: View {
     var body: some View {
         if let reference = entity.localPlaylist {
             SearchLocalPlaylistCover(reference: reference, fallbackURL: entity.artworkURL, size: size, corner: corner)
+        } else if let request = entity.itunesArtworkRequest {
+            SearchITunesArtwork(request: request, size: size, corner: corner, circle: entity.kind == .artist)
         } else {
             Artwork(url: entity.artworkURL, size: size, corner: corner, circle: entity.kind == .artist)
         }
@@ -97,6 +99,7 @@ private struct SearchLocalPlaylistCover: View {
 struct SearchResultRow: View, Equatable {
     @PlayerHandle private var player
     @Environment(\.openRoute) private var openRoute
+    @State private var itunesArtworkURL: String?
 
     let entity: SearchEntity
     let lyricSnippet: String?
@@ -107,34 +110,46 @@ struct SearchResultRow: View, Equatable {
     }
 
     var body: some View {
-        if let song = entity.song {
-            SongRow(song: song, subtitle: lyricSnippet.map { "“\($0)”" }) {
-                SearchEntityOpener.open(entity, session: session, player: player, openRoute: openRoute)
-            }
-        } else {
-            Button {
-                Haptics.selection()
-                SearchEntityOpener.open(entity, session: session, player: player, openRoute: openRoute)
-            } label: {
-                HStack(spacing: AppSpacing.sm) {
-                    SearchEntityArtwork(entity: entity)
-                        .frame(width: 50, height: 50)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(entity.title)
-                            .font(.body.weight(.medium))
-                            .foregroundStyle(AppTheme.primaryText)
-                            .lineLimit(1)
-                        SubtitleLine(text: entity.rowSubtitle, explicit: entity.isExplicit)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.forward")
-                        .foregroundStyle(AppTheme.subtle)
-                        .accessibilityHidden(true)
+        Group {
+            if let song = entity.song {
+                SongRow(song: song, subtitle: lyricSnippet.map { "“\($0)”" }, artworkURLOverride: itunesArtworkURL) {
+                    SearchEntityOpener.open(entity, session: session, player: player, openRoute: openRoute)
                 }
-                .contentShape(Rectangle())
+            } else {
+                Button {
+                    Haptics.selection()
+                    SearchEntityOpener.open(entity, session: session, player: player, openRoute: openRoute)
+                } label: {
+                    HStack(spacing: AppSpacing.sm) {
+                        SearchEntityArtwork(entity: entity)
+                            .frame(width: 50, height: 50)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entity.title)
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(AppTheme.primaryText)
+                                .lineLimit(1)
+                            SubtitleLine(text: entity.rowSubtitle, explicit: entity.isExplicit)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.forward")
+                            .foregroundStyle(AppTheme.subtle)
+                            .accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(entity.title), \(entity.rowSubtitle)")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(entity.title), \(entity.rowSubtitle)")
+        }
+        .task(id: entity.id) {
+            guard entity.song != nil, let request = entity.itunesArtworkRequest else { return }
+            if let cached = await SearchITunesArtworkStore.shared.cachedURL(for: request) {
+                itunesArtworkURL = cached
+                return
+            }
+            let url = await SearchITunesArtworkStore.shared.resolve(request)
+            guard !Task.isCancelled else { return }
+            if let url { itunesArtworkURL = url }
         }
     }
 }

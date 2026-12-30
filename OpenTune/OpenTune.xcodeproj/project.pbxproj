@@ -1193,6 +1193,7 @@
 		E436B50EAB78A6489E9FB68E /* DJVoiceSelectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 811B79C104C16915D9A413A3 /* DJVoiceSelectionView.swift */; };
 		E457E160E63E89BF4558BDBB /* PKManagePlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F9FF81BDC5A95D39B639D96 /* PKManagePlanView.swift */; };
 		E4B7D98753017A193E884A06 /* STNExpressionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A69DB6D4F483D25B5805C0E8 /* STNExpressionView.swift */; };
+		E4D2802CDB9F919905E44EAF /* SearchITunesArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5954A0286930B127B1D03102 /* SearchITunesArtwork.swift */; };
 		E4FCD0B71DFA025EBE22B1E4 /* LibraryLayoutUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1566E53C2A4B167F727F258D /* LibraryLayoutUITests.swift */; };
 		E5017A72D6003D7B25D72324 /* ListenifyWatchWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C47642AA07EFFC738F733EF4 /* ListenifyWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		E5860BCA139128101DCA4328 /* SemanticLibraryIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05AD84C32419EDBE791EB77D /* SemanticLibraryIndex.swift */; };
@@ -1749,6 +1750,7 @@
 		590D3E2DA4F48A4A1224CEF3 /* CleanMusicIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanMusicIntents.swift; sourceTree = "<group>"; };
 		593479CDACA9C829147BDBC7 /* LWAppCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LWAppCoordinator.swift; sourceTree = "<group>"; };
 		5945BD898F110AC07E87E1FD /* ListenifyWidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListenifyWidgetSnapshot.swift; sourceTree = "<group>"; };
+		5954A0286930B127B1D03102 /* SearchITunesArtwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchITunesArtwork.swift; sourceTree = "<group>"; };
 		59847F5C7B2D04C3382F2FAF /* SearchKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchKit.swift; sourceTree = "<group>"; };
 		5A72FB2E7F58E33450EC2645 /* SiriManager+MusicRoutines.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SiriManager+MusicRoutines.swift"; sourceTree = "<group>"; };
 		5A8106A26161A0587B3071EA /* MacSocialInvitationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacSocialInvitationsView.swift; sourceTree = "<group>"; };
@@ -4777,6 +4779,7 @@
 				570422BDD9FF8670F5492DE9 /* SearchBrowseDestinations.swift */,
 				C5A800292ECDC30E2F949017 /* SearchCategoryBar.swift */,
 				6099758C1F2093F0C4BFDB12 /* SearchEmptyStateView.swift */,
+				5954A0286930B127B1D03102 /* SearchITunesArtwork.swift */,
 				01FAFDC7CA945B0CDF39AEAA /* SearchKitHost.swift */,
 				97268856038E898C51369618 /* SearchResultRows.swift */,
 				B026349B69FDA175DC58326B /* SearchResultsContent.swift */,
@@ -6585,6 +6588,7 @@
 				3153292689B6C91439874C75 /* SearchHistoryPrivacyFilter.swift in Sources */,
 				E2425B4F2B8B77A81006DA66 /* SearchHistoryStore.swift in Sources */,
 				576CC50E248A199750948D68 /* SearchHistoryUsageTracker.swift in Sources */,
+				E4D2802CDB9F919905E44EAF /* SearchITunesArtwork.swift in Sources */,
 				535257DCA130687D4A22C160 /* SearchIdlePrewarmPlanner.swift in Sources */,
 				9C3CB2CC3AABEC3128146563 /* SearchIndex.swift in Sources */,
 				F36B061E1B69E66A547E0C2A /* SearchIndexCompaction.swift in Sources */,

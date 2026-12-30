@@ -22,6 +22,42 @@ struct LWApp: App {
                     if ProcessInfo.processInfo.arguments.contains("-WSEStartStandalone") {
                         coordinator.startListeningStandalone()
                     }
+                    // Simulator validation hook: exercise Server Stream search,
+                    // stream resolution and playback on the watch itself.
+                    if let index = ProcessInfo.processInfo.arguments.firstIndex(of: "-WSEServerStreamCheck"),
+                       index + 1 < ProcessInfo.processInfo.arguments.count {
+                        let query = ProcessInfo.processInfo.arguments[index + 1]
+                        Task { @MainActor in
+                            coordinator.startListeningStandalone()
+                            NSLog("WSE_STREAM_CHECK state paired=%d mode=%@ server=%d",
+                                  coordinator.isPaired ? 1 : 0,
+                                  coordinator.playback.playbackMode.rawValue,
+                                  coordinator.serverStreamEnabled ? 1 : 0)
+                            if coordinator.isPaired {
+                                coordinator.resetPairing()
+                                NSLog("WSE_STREAM_CHECK resetPairing")
+                            }
+                            let results = await coordinator.searchServer(term: query)
+                            NSLog("WSE_STREAM_CHECK search=%@ results=%d", query, results.count)
+                            guard let first = results.first else {
+                                NSLog("WSE_STREAM_CHECK noResults")
+                                return
+                            }
+                            let resource = await coordinator.requestStreamResource(songID: first.id)
+                            NSLog("WSE_STREAM_CHECK resolve song=%@ id=%@ ok=%d", first.track.title, first.id, resource == nil ? 0 : 1)
+                            guard resource != nil else {
+                                NSLog("WSE_STREAM_CHECK notice=%@", coordinator.playbackNotice ?? "nil")
+                                return
+                            }
+                            coordinator.playSong(songID: first.id, queueIDs: results.map(\.id))
+                            try? await Task.sleep(for: .seconds(8))
+                            NSLog("WSE_STREAM_CHECK playing=%@ isPlaying=%d pos=%.1f notice=%@",
+                                  coordinator.playback.currentTrack?.title ?? "nil",
+                                  coordinator.playback.isPlaying ? 1 : 0,
+                                  coordinator.playback.position,
+                                  coordinator.playbackNotice ?? "nil")
+                        }
+                    }
                     // Simulator validation hook: wait for the synced library,
                     // then start real on-watch playback of the first song.
                     if ProcessInfo.processInfo.arguments.contains("-WSEPlayFirstSong") {

@@ -11,6 +11,7 @@ struct GeneralSettingsView: View {
     @AppStorage("general.launchPlayerOnLaunch") private var launchPlayerOnLaunch = true
     @AppStorage(BackgroundTaskPolicy.enabledKey) private var backgroundTasks = true
     @AppStorage(UIConversationContextManager.preferenceKey) private var keyboardSuggestions = true
+    @AppStorage(WhatsNewManager.enabledKey) private var showWhatsNew = false
     @State private var welcomeViewsReset = false
 
     private var keyboardSuggestionsBinding: Binding<Bool> {
@@ -113,6 +114,8 @@ struct GeneralSettingsView: View {
             }
 
             Section {
+                Toggle("Show What's New", isOn: $showWhatsNew)
+                    .accessibilityIdentifier("settings-show-whats-new")
                 Button {
                     Haptics.notification(.success)
                     WhatsNewManager.shared.resetAll()
@@ -121,10 +124,13 @@ struct GeneralSettingsView: View {
                     Label("Show Welcome Views", systemImage: "sparkles.rectangle.stack")
                 }
                 .accessibilityIdentifier("settings-show-welcome-views")
+                .disabled(!showWhatsNew)
             } footer: {
-                Text(welcomeViewsReset
-                    ? "Done. Each What's New view will appear again the next time you open its part of the app."
-                    : "Shows every What's New view again, as if you had never seen them.")
+                Text(showWhatsNew
+                    ? (welcomeViewsReset
+                        ? "Done. Each What's New view will appear again the next time you open its part of the app."
+                        : "What's New views show when you open a part of the app for the first time. Show Welcome Views brings them all back.")
+                    : "What's New views are off. Turn this on to see a welcome view the first time you open a part of the app.")
             }
 
             Section {

@@ -170,6 +170,7 @@ struct SongRow: View {
     var showsArtworkWithNumber = false
     var inPlaylist: String?
     var isSelected: Bool?
+    var artworkURLOverride: String?
     var onTap: () -> Void
 
     init(
@@ -180,6 +181,7 @@ struct SongRow: View {
         showsArtworkWithNumber: Bool = false,
         inPlaylist: String? = nil,
         isSelected: Bool? = nil,
+        artworkURLOverride: String? = nil,
         onTap: @escaping () -> Void
     ) {
         self.song = song
@@ -189,6 +191,7 @@ struct SongRow: View {
         self.showsArtworkWithNumber = showsArtworkWithNumber
         self.inPlaylist = inPlaylist
         self.isSelected = isSelected
+        self.artworkURLOverride = artworkURLOverride
         self.onTap = onTap
     }
 
@@ -288,7 +291,7 @@ struct SongRow: View {
 
     private var artworkThumbnail: some View {
         ZStack {
-            Artwork(url: song.thumbnailUrl)
+            Artwork(url: artworkURLOverride ?? song.thumbnailUrl)
                 .frame(width: artworkSize, height: artworkSize)
             if isPlaying {
                 RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous)

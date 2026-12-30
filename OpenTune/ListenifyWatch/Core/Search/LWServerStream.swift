@@ -65,11 +65,13 @@ actor LWServerStreamClient {
         return URLSession(configuration: config)
     }()
 
-    // MARK: Search
+    /// Visitor data YouTube requires for player requests. Without it most
+    /// clients answer LOGIN_REQUIRED ("Sign in to confirm you're not a bot")
+    /// and the song cannot be resolved.
+    private var visitorData: String?
 
-    func search(query: String) async -> [LCWLibraryTrack] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return [] }
+    private func ensureVisitorData() async {
+        guard visitorData == nil else { return }
         let body: [String: Any] = [
             "context": [
                 "client": [
@@ -78,11 +80,42 @@ actor LWServerStreamClient {
                     "hl": Locale.current.language.languageCode?.identifier ?? "en",
                     "gl": Locale.current.region?.identifier ?? "US",
                 ],
+            ],
+        ]
+        let headers = [
+            "Origin": "https://music.youtube.com",
+            "Referer": "https://music.youtube.com/",
+            "User-Agent": Self.webUserAgent,
+            "X-YouTube-Client-Name": "67",
+            "X-YouTube-Client-Version": Self.webRemixVersion,
+        ]
+        guard let json = await post("\(Self.musicBase)/visitor_id", body: body, headers: headers, timeout: 6),
+              let value = (json["responseContext"] as? [String: Any])?["visitorData"] as? String,
+              !value.isEmpty else { return }
+        visitorData = value
+    }
+
+    // MARK: Search
+
+    func search(query: String) async -> [LCWLibraryTrack] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        await ensureVisitorData()
+        var client: [String: Any] = [
+            "clientName": "WEB_REMIX",
+            "clientVersion": Self.webRemixVersion,
+            "hl": Locale.current.language.languageCode?.identifier ?? "en",
+            "gl": Locale.current.region?.identifier ?? "US",
+        ]
+        if let visitorData { client["visitorData"] = visitorData }
+        let body: [String: Any] = [
+            "context": [
+                "client": client,
                 "user": ["lockedSafetyMode": false],
             ],
             "query": trimmed,
         ]
-        let headers = [
+        var headers = [
             "Origin": "https://music.youtube.com",
             "Referer": "https://music.youtube.com/",
             "X-Origin": "https://music.youtube.com",
@@ -90,6 +123,7 @@ actor LWServerStreamClient {
             "X-YouTube-Client-Name": "67",
             "X-YouTube-Client-Version": Self.webRemixVersion,
         ]
+        if let visitorData { headers["X-Goog-Visitor-Id"] = visitorData }
         guard let json = await post("\(Self.musicBase)/search", body: body, headers: headers) else { return [] }
         return Self.parseSearch(json)
     }
@@ -147,7 +181,14 @@ actor LWServerStreamClient {
             rows.append(row)
         }
         // Walk the known ordered paths first so relevance order is kept.
-        for key in ["contents", "tabs", "tabRenderer", "content", "sectionListRenderer", "musicShelfRenderer", "musicCardShelfRenderer", "items"] {
+        // Song rows sit under itemSectionRenderer, which search results use
+        // for every shelf after the top card.
+        let keys = [
+            "contents", "tabs", "tabbedSearchResultsRenderer", "twoColumnSearchResultsRenderer",
+            "primaryContents", "tabRenderer", "content", "sectionListRenderer", "itemSectionRenderer",
+            "musicShelfRenderer", "musicCardShelfRenderer", "items",
+        ]
+        for key in keys {
             if let next = dict[key] { collectRows(next, into: &rows) }
         }
     }
@@ -229,6 +270,9 @@ actor LWServerStreamClient {
     func streamResource(songID: String) async -> WPEStreamResource? {
         let videoID = songID.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !videoID.isEmpty else { return nil }
+        await ensureVisitorData()
+        var fallbackHLS: WPEStreamResource?
+        var fallbackUnprobed: WPEStreamResource?
         for client in Self.clients {
             if Task.isCancelled { return nil }
             var context: [String: Any] = [
@@ -242,30 +286,43 @@ actor LWServerStreamClient {
             if let deviceMake = client.deviceMake { context["deviceMake"] = deviceMake }
             if let deviceModel = client.deviceModel { context["deviceModel"] = deviceModel }
             if let sdk = client.androidSDKVersion { context["androidSdkVersion"] = sdk }
+            if let visitorData { context["visitorData"] = visitorData }
             let body: [String: Any] = [
                 "context": ["client": context],
                 "videoId": videoID,
                 "contentCheckOk": true,
                 "racyCheckOk": true,
             ]
-            let headers = [
+            var headers = [
                 "User-Agent": client.userAgent,
                 "X-YouTube-Client-Name": client.id,
                 "X-YouTube-Client-Version": client.version,
             ]
+            if let visitorData { headers["X-Goog-Visitor-Id"] = visitorData }
             guard let json = await post("\(Self.youtubeBase)/player", body: body, headers: headers, timeout: 8) else { continue }
             if let status = (json["playabilityStatus"] as? [String: Any])?["status"] as? String,
                status != "OK" { continue }
             if let candidate = Self.pickStream(json, userAgent: client.userAgent) {
-                if candidate.isHLS { return candidate.resource }
                 // Some clients return a URL that only serves the first minute.
-                // Probe the end of the file before handing it to AVPlayer.
-                if await servesWholeFile(candidate) != false {
-                    return candidate.resource
+                // Probe the end of the file before handing it to AVPlayer; a
+                // 403 means this client is restricted, so try the next one.
+                let whole = await servesWholeFile(candidate)
+                if whole == true { return candidate.resource }
+                if whole == false {
+                    if fallbackHLS == nil, let hls = Self.pickHLS(json, userAgent: client.userAgent) {
+                        fallbackHLS = hls
+                    }
+                    continue
                 }
+                if fallbackUnprobed == nil { fallbackUnprobed = candidate.resource }
+                if fallbackHLS == nil, let hls = Self.pickHLS(json, userAgent: client.userAgent) {
+                    fallbackHLS = hls
+                }
+            } else if fallbackHLS == nil, let hls = Self.pickHLS(json, userAgent: client.userAgent) {
+                fallbackHLS = hls
             }
         }
-        return nil
+        return fallbackUnprobed ?? fallbackHLS
     }
 
     private struct StreamCandidate {
@@ -295,14 +352,14 @@ actor LWServerStreamClient {
                 isHLS: false
             )
         }
-        if let hls = streaming?["hlsManifestUrl"] as? String, let url = URL(string: hls) {
-            return StreamCandidate(
-                resource: WPEStreamResource(url: url, headers: ["User-Agent": userAgent]),
-                contentLength: nil,
-                isHLS: true
-            )
-        }
         return nil
+    }
+
+    private static func pickHLS(_ response: [String: Any], userAgent: String) -> WPEStreamResource? {
+        guard let streaming = response["streamingData"] as? [String: Any],
+              let hls = streaming["hlsManifestUrl"] as? String,
+              let url = URL(string: hls) else { return nil }
+        return WPEStreamResource(url: url, headers: ["User-Agent": userAgent])
     }
 
     private func servesWholeFile(_ candidate: StreamCandidate) async -> Bool? {

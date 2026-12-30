@@ -35,42 +35,50 @@ private struct SearchSuggestedSection: View {
         let id: String
         let title: String
         let subtitle: String
-        let artworkUrl: String?
+        let artworkRequest: SearchITunesArtworkRequest
         let query: String
     }
 
     private var suggestions: [Suggestion] {
-        var artistPlays: [String: (plays: Int, artwork: String?)] = [:]
+        var artistPlays: [String: Int] = [:]
         for song in library.allLibrarySongs where !song.artist.isEmpty {
-            let plays = library.playCount(for: song.videoId)
-            var entry = artistPlays[song.artist] ?? (0, nil)
-            entry.plays += plays
-            if entry.artwork == nil { entry.artwork = song.thumbnailUrl }
-            artistPlays[song.artist] = entry
+            artistPlays[song.artist, default: 0] += library.playCount(for: song.videoId)
         }
         let topArtists = artistPlays
-            .filter { $0.value.plays > 0 }
-            .sorted { $0.value.plays > $1.value.plays }
+            .filter { $0.value > 0 }
+            .sorted { $0.value > $1.value }
             .prefix(4)
-            .map { name, entry in
-                Suggestion(id: "artist-\(name)", title: name, subtitle: "Top artist", artworkUrl: entry.artwork, query: name)
+            .map { name, _ in
+                Suggestion(
+                    id: "artist-\(name)",
+                    title: name,
+                    subtitle: "Top artist",
+                    artworkRequest: SearchITunesArtworkRequest(kind: .artist, title: name, artist: name),
+                    query: name
+                )
             }
 
-        var albumPlays: [String: (plays: Int, artwork: String?, album: String)] = [:]
+        var albumPlays: [String: (plays: Int, album: String, artist: String)] = [:]
         for song in library.recent.prefix(60) {
             let album = song.albumName ?? ""
             guard !album.isEmpty else { continue }
             let key = song.albumId ?? album
-            var entry = albumPlays[key] ?? (0, nil, album)
+            var entry = albumPlays[key] ?? (0, album, song.artist)
             entry.plays += 1
-            if entry.artwork == nil { entry.artwork = song.thumbnailUrl }
+            if entry.artist.isEmpty { entry.artist = song.artist }
             albumPlays[key] = entry
         }
         let recentAlbums = albumPlays
             .sorted { $0.value.plays > $1.value.plays }
             .prefix(4)
             .map { key, entry in
-                Suggestion(id: "album-\(key)", title: entry.album, subtitle: "Recent album", artworkUrl: entry.artwork, query: entry.album)
+                Suggestion(
+                    id: "album-\(key)",
+                    title: entry.album,
+                    subtitle: "Recent album",
+                    artworkRequest: SearchITunesArtworkRequest(kind: .album, title: entry.album, artist: entry.artist),
+                    query: entry.album
+                )
             }
 
         return Array(topArtists) + Array(recentAlbums)
@@ -88,7 +96,7 @@ private struct SearchSuggestedSection: View {
                                 runSearch(item.query)
                             } label: {
                                 VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                                    Artwork(url: item.artworkUrl, size: 96)
+                                    SearchITunesArtwork(request: item.artworkRequest, size: 96)
                                         .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
                                     Text(item.title)
                                         .font(.caption.weight(.medium))
