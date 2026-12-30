@@ -260,6 +260,78 @@ final class LWLibraryStore: ObservableObject {
         persist()
     }
 
+    /// Merges the library replicated by WatchLibraryReplicationEngine into the
+    /// watch's own library. Tracks and playlists that exist only in the
+    /// replication manifest (for example saved album tracks the legacy snapshot
+    /// does not carry) become browsable and playable offline. Local choices —
+    /// favourites, listening history, watch-created playlists — are preserved.
+    func applyReplicatedLibrary(
+        tracks replicatedTracks: [LCWLibraryTrack],
+        playlists replicatedPlaylists: [LCWPlaylistSummary],
+        playlistSongOrder replicatedOrder: [String: [String]]
+    ) {
+        guard !replicatedTracks.isEmpty || !replicatedPlaylists.isEmpty else { return }
+        let replicatedPlaylistIDs = Set(replicatedPlaylists.map(\.id))
+        var byID = Dictionary(tracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let playedAt = localPlayedAt
+        let counts = localPlayCounts
+        for item in replicatedTracks {
+            var merged = item
+            if let existing = byID[item.id] {
+                merged.track.isAvailableOffline = existing.track.isAvailableOffline || item.track.isAvailableOffline
+                merged.favorite = existing.favorite || item.favorite || localFavoriteIDs.contains(item.id)
+                // Manifest membership is authoritative for replicated
+                // playlists; watch-created playlists stay on the track.
+                let localOnly = existing.playlists.filter { !replicatedPlaylistIDs.contains($0) && !item.playlists.contains($0) }
+                merged.playlists = item.playlists + localOnly
+                merged.addedAt = existing.addedAt ?? item.addedAt
+                merged.playCount = max(existing.playCount, item.playCount)
+                if let existingPlayed = existing.lastPlayedAt, existingPlayed > (merged.lastPlayedAt ?? .distantPast) {
+                    merged.lastPlayedAt = existingPlayed
+                }
+            } else {
+                merged.favorite = merged.favorite || localFavoriteIDs.contains(merged.id)
+            }
+            if let played = playedAt[merged.id], played > (merged.lastPlayedAt ?? .distantPast) {
+                merged.lastPlayedAt = played
+            }
+            merged.playCount = max(merged.playCount, counts[merged.id] ?? 0)
+            byID[merged.id] = merged
+        }
+        for playlist in replicatedPlaylists {
+            if let index = playlists.firstIndex(where: { $0.id == playlist.id }) {
+                if (playlists[index].updatedAt ?? .distantPast) <= (playlist.updatedAt ?? .distantPast) {
+                    playlists[index] = playlist
+                }
+            } else {
+                playlists.append(playlist)
+            }
+        }
+        for (playlistID, order) in replicatedOrder where replicatedPlaylistIDs.contains(playlistID) {
+            let valid = order.filter { byID[$0] != nil }
+            playlistSongOrder[playlistID] = valid
+            for trackID in valid {
+                guard var item = byID[trackID], !item.playlists.contains(playlistID) else { continue }
+                item.playlists.append(playlistID)
+                byID[trackID] = item
+            }
+        }
+        // Deterministic order: keep the existing watch order, then append new
+        // replicated tracks in manifest order.
+        var ordered: [LCWLibraryTrack] = []
+        var seen = Set<String>()
+        for item in tracks {
+            guard let latest = byID[item.id], seen.insert(item.id).inserted else { continue }
+            ordered.append(latest)
+        }
+        for item in replicatedTracks where seen.insert(item.id).inserted {
+            if let latest = byID[item.id] { ordered.append(latest) }
+        }
+        tracks = ordered
+        tracksByID = byID
+        persist()
+    }
+
     func markLoading() {
         isLoading = true
     }

@@ -21,6 +21,8 @@
 		<string>com.opentune.maintenance.refresh</string>
 		<string>com.opentune.cleanmusic.prepare</string>
 		<string>com.opentune.watch.sync.refresh</string>
+		<string>com.opentune.watch.library.refresh</string>
+		<string>com.opentune.watch.library.processing</string>
 	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>

@@ -14,12 +14,14 @@ struct LCWDeviceManagementView: View {
     @State private var showDiagnostics = false
     @State private var confirmRebuild = false
     @State private var confirmUnpair = false
+    @State private var showWLREStorage = false
 
     var body: some View {
         List {
             if engine.isPaired {
                 deviceSection
                 syncSection
+                WLREDownloadsSection(showStorage: $showWLREStorage)
                 actionsSection
                 storageSection
                 unpairSection
@@ -46,6 +48,7 @@ struct LCWDeviceManagementView: View {
             engine.setAccountID(accountID)
             engine.start(library: library)
             engine.refreshHealthReport()
+            WLRECoordinator.shared.start(library: library)
         }
         .fullScreenCover(isPresented: $showPairing) {
             LCWPairingSetupView(accountID: accountID)
@@ -60,6 +63,9 @@ struct LCWDeviceManagementView: View {
         }
         .sheet(isPresented: $showDiagnostics) {
             NavigationStack { WSEWatchDiagnosticsView() }
+        }
+        .sheet(isPresented: $showWLREStorage) {
+            NavigationStack { WLREStorageManagementView() }
         }
         .confirmationDialog("Rebuild Watch Library?", isPresented: $confirmRebuild, titleVisibility: .visible) {
             Button("Rebuild Watch Library") { engine.rebuildWatchLibrary() }

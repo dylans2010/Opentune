@@ -134,6 +134,9 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
     @ObservationIgnored private var wseHandler: (@MainActor (WSEEnvelope) -> Void)?
     @ObservationIgnored private var lcwHandler: (@MainActor (LCWEnvelope) -> Void)?
     @ObservationIgnored private var incomingFileHandler: (@MainActor (URL) -> Void)?
+    @ObservationIgnored private var wlreEnvelopeHandler: (@MainActor (WLRETransportEnvelope) -> Void)?
+    @ObservationIgnored private var wlreFileHandler: (@MainActor (URL, WLREIncomingJournalEntry?) -> Void)?
+    @ObservationIgnored private var wlreTransferFinishedHandler: (@MainActor (UUID, String?) -> Void)?
     @ObservationIgnored private var outgoingTransferIDs: [URL: String] = [:]
     @ObservationIgnored private let logger = Logger(subsystem: "com.opentune.ios", category: "watch.session")
 
@@ -142,6 +145,15 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
     }
 
     var canInteract: Bool { activation == .active && isReachable }
+
+    /// True while WatchConnectivity still has incoming content to deliver.
+    var hasContentPending: Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        return false
+        #else
+        return session?.hasContentPending ?? false
+        #endif
+    }
 
     var connectionSummary: String {
         switch activation {
@@ -168,6 +180,22 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
     func configureIncomingDirectory(_ url: URL) {
         WSEIncomingBox.shared.setDirectory(url)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    }
+
+    // MARK: WLRE client routing (the replication engine is a client of this delegate)
+
+    func setWLREHandlers(
+        envelope: @escaping @MainActor (WLRETransportEnvelope) -> Void,
+        file: @escaping @MainActor (URL, WLREIncomingJournalEntry?) -> Void,
+        transferFinished: @escaping @MainActor (UUID, String?) -> Void
+    ) {
+        wlreEnvelopeHandler = envelope
+        wlreFileHandler = file
+        wlreTransferFinishedHandler = transferFinished
+    }
+
+    func configureWLREIncomingDirectory(_ url: URL) {
+        WLREIncomingStager.shared.configure(stagingDirectory: url)
     }
 
     func activateIfNeeded() {
@@ -210,6 +238,17 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
             self?.receive(dictionary)
         }
         simLink.onFile = { [weak self] data, metadata in
+            if let envelopeData = metadata[WLREConstants.envelopeKey] as? Data {
+                let temp = FileManager.default.temporaryDirectory.appendingPathComponent("wlre-sim-\(UUID().uuidString).bin")
+                guard (try? data.write(to: temp, options: .atomic)) != nil else { return }
+                guard let staged = WLREIncomingStager.shared.stageSynchronously(sourceURL: temp, envelopeData: envelopeData) else { return }
+                Task { @MainActor in
+                    self?.fileTransferCount += 1
+                    self?.lastReceivedAt = Date()
+                    self?.wlreFileHandler?(staged.fileURL, staged.journal)
+                }
+                return
+            }
             let transferID = metadata[WSEConstants.transferIDKey] as? String ?? UUID().uuidString
             guard let moved = WSEIncomingBox.shared.saveSimulated(data: data, transferID: transferID) else {
                 return
@@ -402,6 +441,116 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
         #endif
     }
 
+    // MARK: WLRE durable transports
+
+    /// Durable user-info message for WLRE receipts, manifest pages and control.
+    func sendWLREUserInfo(_ envelope: WLRETransportEnvelope) throws {
+        let dictionary = try WLREEnvelopeCodec.userInfoDictionary(for: envelope)
+        #if DEBUG && targetEnvironment(simulator)
+        lastSentAt = Date()
+        if simLink.send(dictionary: dictionary) { return }
+        throw WSETransportError.notActivated
+        #else
+        guard let session else { throw WSETransportError.notActivated }
+        guard session.activationState == .activated else { throw WSETransportError.notActivated }
+        session.transferUserInfo(dictionary)
+        lastSentAt = Date()
+        #endif
+    }
+
+    /// Replaceable aggregate summary for WLRE. Used only for state that can be
+    /// overwritten (never for events that must each be accounted for).
+    func updateWLREApplicationContext(_ envelope: WLRETransportEnvelope) throws {
+        let dictionary = try WLREEnvelopeCodec.userInfoDictionary(for: envelope)
+        #if DEBUG && targetEnvironment(simulator)
+        lastSentAt = Date()
+        if simLink.send(dictionary: dictionary) { return }
+        throw WSETransportError.notActivated
+        #else
+        guard let session else { throw WSETransportError.notActivated }
+        guard session.activationState == .activated else { throw WSETransportError.notActivated }
+        try session.updateApplicationContext(dictionary)
+        lastSentAt = Date()
+        #endif
+    }
+
+    /// Durable system-managed file transfer for WLRE audio and large pages.
+    /// Refuses to submit when the same operation is already outstanding.
+    func transferWLREFile(at url: URL, metadata: [String: Any], operationID: UUID) throws {
+        #if DEBUG && targetEnvironment(simulator)
+        guard let data = try? Data(contentsOf: url) else {
+            throw WSETransportError.sendFailed("The source file could not be read.")
+        }
+        lastSentAt = Date()
+        if simLink.sendFile(data: data, metadata: metadata) { return }
+        throw WSETransportError.notReachable
+        #else
+        guard let session, session.activationState == .activated else { throw WSETransportError.notActivated }
+        for existing in session.outstandingFileTransfers {
+            if let envelope = WLREEnvelopeCodec.envelope(fromFileMetadata: existing.file.metadata ?? [:]), envelope.operationID == operationID {
+                throw WSETransportError.rejected("This transfer is already outstanding.")
+            }
+        }
+        _ = session.transferFile(url, metadata: metadata)
+        lastSentAt = Date()
+        #endif
+    }
+
+    /// Operation identifiers of WLRE file and user-info transfers currently
+    /// owned by the system transport.
+    func outstandingWLREOperationIDs() -> Set<UUID> {
+        #if DEBUG && targetEnvironment(simulator)
+        return []
+        #else
+        var ids = Set<UUID>()
+        guard let session else { return ids }
+        for transfer in session.outstandingFileTransfers {
+            if let envelope = WLREEnvelopeCodec.envelope(fromFileMetadata: transfer.file.metadata ?? [:]) {
+                ids.insert(envelope.operationID)
+            }
+        }
+        for transfer in session.outstandingUserInfoTransfers {
+            if let data = transfer.userInfo[WLREConstants.envelopeKey] as? Data,
+               let envelope = try? WLREEnvelopeCodec.decode(data) {
+                ids.insert(envelope.operationID)
+            }
+        }
+        return ids
+        #endif
+    }
+
+    func cancelWLREFileTransfers(operationIDs: Set<UUID>) {
+        #if DEBUG && targetEnvironment(simulator)
+        return
+        #else
+        guard let session else { return }
+        for transfer in session.outstandingFileTransfers {
+            if let envelope = WLREEnvelopeCodec.envelope(fromFileMetadata: transfer.file.metadata ?? [:]),
+               operationIDs.contains(envelope.operationID) {
+                transfer.cancel()
+            }
+        }
+        #endif
+    }
+
+    var outstandingWLREFileTransferCount: Int {
+        #if DEBUG && targetEnvironment(simulator)
+        return 0
+        #else
+        guard let session else { return 0 }
+        return session.outstandingFileTransfers.filter { WLREEnvelopeCodec.envelope(fromFileMetadata: $0.file.metadata ?? [:]) != nil }.count
+        #endif
+    }
+
+    var outstandingWLREUserInfoTransferCount: Int {
+        #if DEBUG && targetEnvironment(simulator)
+        return 0
+        #else
+        guard let session else { return 0 }
+        return session.outstandingUserInfoTransfers.filter { ($0.userInfo[WLREConstants.envelopeKey] as? Data).flatMap { try? WLREEnvelopeCodec.decode($0) } != nil }.count
+        #endif
+    }
+
     /// Transfer ids currently queued or in flight with the system.
     var outstandingTransferIDs: Set<String> {
         #if DEBUG && targetEnvironment(simulator)
@@ -528,6 +677,17 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
     }
 
     private nonisolated func receive(_ dictionary: [String: Any]) {
+        if WLREEnvelopeCodec.isWLREEnvelope(dictionary) {
+            guard let envelope = try? WLREEnvelopeCodec.envelope(fromDictionary: dictionary) else {
+                Task { @MainActor in self.logger.error("unreadable WLRE envelope") }
+                return
+            }
+            Task { @MainActor in
+                self.lastReceivedAt = Date()
+                self.wlreEnvelopeHandler?(envelope)
+            }
+            return
+        }
         if dictionary[WSEConstants.envelopeKey] != nil {
             guard let envelope = try? WSECodec.envelope(from: dictionary) else {
                 Task { @MainActor in self.logger.error("unreadable WSE envelope") }
@@ -544,6 +704,23 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
 
     nonisolated func session(_ session: WCSession, didReceive file: WCSessionFile) {
         let metadata = file.metadata ?? [:]
+        if let envelopeData = metadata[WLREConstants.envelopeKey] as? Data {
+            // WLRE: move the temporary file into durable application storage
+            // and write its recovery sidecar before this callback returns.
+            guard let staged = WLREIncomingStager.shared.stageSynchronously(sourceURL: file.fileURL, envelopeData: envelopeData) else {
+                Task { @MainActor in
+                    self.lastError = "Received file could not be saved."
+                    self.logger.error("failed to stage incoming WLRE file")
+                }
+                return
+            }
+            Task { @MainActor in
+                self.fileTransferCount += 1
+                self.lastReceivedAt = Date()
+                self.wlreFileHandler?(staged.fileURL, staged.journal)
+            }
+            return
+        }
         let transferID = metadata[WSEConstants.transferIDKey] as? String ?? UUID().uuidString
         // Move immediately; the system removes the temporary file after return.
         guard let moved = WSEIncomingBox.shared.moveIn(file.fileURL, transferID: transferID) else {
@@ -560,8 +737,27 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
         }
     }
 
+    nonisolated func session(_ session: WCSession, didFinish userInfoTransfer: WCSessionUserInfoTransfer, error: Error?) {
+        guard let data = userInfoTransfer.userInfo[WLREConstants.envelopeKey] as? Data,
+              let envelope = try? WLREEnvelopeCodec.decode(data) else { return }
+        let operationID = envelope.operationID
+        let errorText = error?.localizedDescription
+        Task { @MainActor in
+            self.lastSentAt = Date()
+            self.wlreTransferFinishedHandler?(operationID, errorText)
+        }
+    }
+
     nonisolated func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
         let transferID = fileTransfer.file.metadata?[WSEConstants.transferIDKey] as? String
+        if let envelope = WLREEnvelopeCodec.envelope(fromFileMetadata: fileTransfer.file.metadata ?? [:]) {
+            let operationID = envelope.operationID
+            let errorText = error?.localizedDescription
+            Task { @MainActor in
+                self.lastSentAt = Date()
+                self.wlreTransferFinishedHandler?(operationID, errorText)
+            }
+        }
         Task { @MainActor in
             self.lastSentAt = Date()
             if let transferID {

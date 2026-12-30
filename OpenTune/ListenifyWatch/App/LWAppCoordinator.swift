@@ -116,7 +116,10 @@ final class LWAppCoordinator: ObservableObject {
         loadLegacyDeviceInfo()
 
         engine.onChange = { [weak self] in self?.syncPublishedState() }
-        engine.onLibraryChanged = { [weak self] snapshot in self?.applyLibrary(snapshot) }
+        engine.onLibraryChanged = { [weak self] snapshot in
+            self?.applyLibrary(snapshot)
+            self?.applyReplicatedLibrary()
+        }
         engine.onAudioChanged = { [weak self] in self?.refreshLibraryOfflineFlags() }
         engine.onPlaybackUnavailable = { [weak self] unavailable in self?.playback.markCompanionUnavailable(unavailable) }
 
@@ -149,8 +152,15 @@ final class LWAppCoordinator: ObservableObject {
         scheduleSongworkFetch()
 
         WSEWatchBackgroundCoordinator.shared.isEngineBusy = { [weak self] in
-            self?.engine.isBusy ?? false
+            (self?.engine.isBusy ?? false) || WLREWatchReceiver.shared.isBusy
         }
+        // Automatic Download Library receiver: a client of the one WCSession
+        // above. It reads the paired identity from `engine`.
+        WLREWatchReceiver.shared.onLibraryChanged = { [weak self] in
+            Task { @MainActor in self?.applyReplicatedLibrary() }
+        }
+        WLREWatchReceiver.shared.start(app: self)
+        applyReplicatedLibrary()
         if isPaired {
             requestPlaybackSnapshot()
         }
@@ -344,8 +354,15 @@ final class LWAppCoordinator: ObservableObject {
     /// album/library order); nil means the whole library in library order.
     func playSong(songID: String, queueIDs: [String]? = nil) {
         let ids = queueIDs ?? library.tracks.map { $0.track.id }
-        // Companion Playback means the paired iPhone is the player, even when
-        // this watch also holds a downloaded copy.
+        // A verified local file always plays on the watch itself, in every
+        // mode including Companion: downloaded music never needs the iPhone.
+        if WLREWatchReceiver.shared.hasVerifiedLocalAsset(forTrack: songID),
+           playback.playLocal(songID: songID, queueIDs: ids) {
+            playbackNotice = nil
+            return
+        }
+        // Companion Playback means the paired iPhone is the player when this
+        // watch holds no verified copy of the song.
         if playback.playbackMode == .companion, isPaired {
             playRemotelyOrExplain(.playSong(id: songID))
             return
@@ -390,13 +407,20 @@ final class LWAppCoordinator: ObservableObject {
     /// companion command.
     @discardableResult
     func playLocalQueue(songIDs: [String]) -> Bool {
-        // Pre-filter to downloaded items so resolution stays O(n), not O(n²).
-        let playable = songIDs.filter { downloadsByItemID[$0] != nil }
+        // Pre-filter to locally available items so resolution stays O(n), not
+        // O(n²). Both legacy downloads and WLRE verified assets count.
+        let playable = songIDs.filter { downloadsByItemID[$0] != nil || WLREWatchReceiver.shared.hasVerifiedLocalAsset(forTrack: $0) }
         guard let first = playable.first else { return false }
         return playback.playLocal(songID: first, queueIDs: playable)
     }
 
     func playPlaylist(id: String, songIDs: [String]) {
+        if let first = songIDs.first,
+           WLREWatchReceiver.shared.hasVerifiedLocalAsset(forTrack: first),
+           playLocalQueue(songIDs: songIDs) {
+            playbackNotice = nil
+            return
+        }
         if playback.playbackMode == .companion, isPaired {
             playRemotelyOrExplain(.playPlaylist(id: id))
             return
@@ -419,6 +443,12 @@ final class LWAppCoordinator: ObservableObject {
     }
 
     func playCollection(songIDs: [String]) {
+        if let first = songIDs.first,
+           WLREWatchReceiver.shared.hasVerifiedLocalAsset(forTrack: first),
+           playLocalQueue(songIDs: songIDs) {
+            playbackNotice = nil
+            return
+        }
         if playback.playbackMode == .companion, isPaired {
             if let first = songIDs.first {
                 playRemotelyOrExplain(.playSong(id: first))
@@ -537,6 +567,7 @@ final class LWAppCoordinator: ObservableObject {
         connection.update(facts: facts)
         playback.markCompanionUnavailable(!reachable && isPaired)
         engine.handleConnection(facts)
+        WLREWatchReceiver.shared.connectionChanged()
         if reachable, isPaired {
             requestPlaybackSnapshot()
         }
@@ -554,21 +585,37 @@ final class LWAppCoordinator: ObservableObject {
             Task { @MainActor in self?.requestPlaybackSnapshot() }
         }
         playback.localResolver = { [weak self] songID in
-            guard let self,
-                  let download = self.downloadsByItemID[songID],
+            guard let self else { return nil }
+            // 1. WLRE verified offline asset (independent, permanent storage).
+            if let url = WLREWatchReceiver.shared.verifiedLocalFileURL(forTrack: songID) {
+                if let track = self.libraryTrackByID[songID]?.track
+                    ?? self.transferredTracks[songID]?.track
+                    ?? WLREWatchReceiver.shared.trackSnapshot(forTrack: songID) {
+                    return WPEQueueItem(songID: songID, fileURL: url, track: track)
+                }
+            }
+            // 2. Legacy WSE download kept for backward compatibility.
+            guard let download = self.downloadsByItemID[songID],
                   let track = self.libraryTrackByID[songID] ?? self.transferredTracks[songID] else { return nil }
             let url = self.engine.store.audioFileURL(fileName: download.fileName)
             guard FileManager.default.fileExists(atPath: url.path) else { return nil }
             return WPEQueueItem(songID: songID, fileURL: url, track: track.track)
         }
         playback.streamQueueResolver = { [weak self] songID in
-            guard let self, let track = self.libraryTrackByID[songID] ?? self.transferredTracks[songID] ?? self.serverTracks[songID] else { return nil }
+            guard let self else { return nil }
+            let track = self.libraryTrackByID[songID] ?? self.transferredTracks[songID] ?? self.serverTracks[songID]
+            // A verified local file always wins over streaming.
+            if let url = WLREWatchReceiver.shared.verifiedLocalFileURL(forTrack: songID),
+               let snapshot = track?.track ?? WLREWatchReceiver.shared.trackSnapshot(forTrack: songID) {
+                return WPEQueueItem(songID: songID, fileURL: url, track: snapshot)
+            }
             if let download = self.downloadsByItemID[songID] {
-                let url = self.engine.store.audioFileURL(fileName: download.fileName)
-                if FileManager.default.fileExists(atPath: url.path) {
-                    return WPEQueueItem(songID: songID, fileURL: url, track: track.track)
+                let legacyURL = self.engine.store.audioFileURL(fileName: download.fileName)
+                if FileManager.default.fileExists(atPath: legacyURL.path), let track {
+                    return WPEQueueItem(songID: songID, fileURL: legacyURL, track: track.track)
                 }
             }
+            guard let track else { return nil }
             return WPEQueueItem(songID: songID, track: track.track, streamURL: nil)
         }
         playback.engine.streamResolver = { [weak self] songID in
@@ -587,6 +634,8 @@ final class LWAppCoordinator: ObservableObject {
         }
         playback.onLocalTrackStarted = { [weak self] songID in
             guard let self else { return }
+            // Protect the playing asset from pruning, removal or replacement.
+            WLREWatchReceiver.shared.updatePlaybackLease(trackID: songID)
             if self.isPaired {
                 self.engine.recordPlay(songID: songID)
             } else {
@@ -616,6 +665,22 @@ final class LWAppCoordinator: ObservableObject {
             downloads.map { ($0.itemID, $0) },
             uniquingKeysWith: { first, _ in first }
         )
+    }
+
+    /// Projects the watch's independently committed replication library into
+    /// the local library store so tracks that exist only in the replication
+    /// manifest stay browsable and playable without the iPhone.
+    private func applyReplicatedLibrary() {
+        guard WLREWatchReceiver.shared.isConfigured else { return }
+        let replicated = WLREWatchReceiver.shared.replicatedLibrary()
+        guard !replicated.tracks.isEmpty || !replicated.playlists.isEmpty else { return }
+        library.applyReplicatedLibrary(
+            tracks: replicated.tracks,
+            playlists: replicated.playlists,
+            playlistSongOrder: replicated.playlistSongOrder
+        )
+        libraryTrackByID = Dictionary(library.tracks.map { ($0.track.id, $0) }, uniquingKeysWith: { first, _ in first })
+        objectWillChange.send()
     }
 
     // MARK: Streaming (stream URL from the paired iPhone)

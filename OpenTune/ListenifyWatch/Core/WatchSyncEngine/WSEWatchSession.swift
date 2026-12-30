@@ -258,6 +258,10 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
     private var storedReachable = false
     private var storedCompanionInstalled = true
     private var outbox: [WSEEnvelope] = []
+    /// WLRE user-info dictionaries waiting for session activation.
+    private var wlreOutbox: [[String: Any]] = []
+    /// WLRE envelopes or files handed to the main actor but not finished yet.
+    private var wlrePendingCount = 0
     #if DEBUG && targetEnvironment(simulator)
     /// DEBUG simulator-only localhost transport. Never compiled for device.
     private let simLink = WSESimulatorLink(role: .watch)
@@ -272,6 +276,12 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
     /// An inline blob arrived but could not be decoded; the engine decides
     /// whether to ask the iPhone for a fresh snapshot.
     var onMalformedInlineSnapshot: (@Sendable () -> Void)?
+    /// WLRE client hooks (Automatic Download Library). The replication
+    /// receiver is a client of this one session and never creates its own
+    /// WCSession or replaces the delegate. `done` must be called when the
+    /// main-actor processing of the envelope or staged file has finished.
+    var onWLREEnvelope: (@Sendable (WLRETransportEnvelope, @escaping @Sendable () -> Void) -> Void)?
+    var onWLREFile: (@Sendable (URL, WLREIncomingJournalEntry?, @escaping @Sendable () -> Void) -> Void)?
 
     func configure(incomingDirectory: URL) {
         WSEWatchIncomingBox.shared.setDirectory(incomingDirectory)
@@ -346,6 +356,31 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
         }
         simLink.onFile = { [weak self] data, metadata in
             guard let self else { return }
+            // DEBUG simulator link: WLRE files take the same durable staging
+            // path as a real WCSessionFile, just with the bytes written to a
+            // temporary file first.
+            if let envelope = WLREEnvelopeCodec.envelope(fromFileMetadata: metadata) {
+                guard let envelopeData = metadata[WLREConstants.envelopeKey] as? Data else { return }
+                let directory = WLREIncomingStager.shared.currentDirectory() ?? FileManager.default.temporaryDirectory
+                let ext = (metadata[WLREConstants.fileExtensionKey] as? String) ?? "bin"
+                let tempURL = directory.appendingPathComponent("wlre-sim-\(UUID().uuidString).\(ext)")
+                do { try data.write(to: tempURL, options: .atomic) } catch { return }
+                guard let staged = WLREIncomingStager.shared.stageSynchronously(sourceURL: tempURL, envelopeData: envelopeData) else {
+                    try? FileManager.default.removeItem(at: tempURL)
+                    return
+                }
+                _ = envelope
+                self.wlrePendingAdded()
+                let handler = self.onWLREFile
+                DispatchQueue.main.async {
+                    if let handler {
+                        handler(staged.fileURL, staged.journal) { self.wlrePendingFinished() }
+                    } else {
+                        self.wlrePendingFinished()
+                    }
+                }
+                return
+            }
             guard let record = WSEWatchIncomingBox.shared.acceptSimulated(data: data, metadata: metadata) else {
                 LWDiagnostics.shared.increment("receiveFileFailures")
                 return
@@ -365,6 +400,27 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
         let current = session
         lock.unlock()
         return current?.hasContentPending ?? false
+    }
+
+    /// True while a WLRE envelope or staged file is still being processed on
+    /// the main actor. Background tasks never complete while this is true.
+    var hasPendingWLRE: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return wlrePendingCount > 0
+    }
+
+    private func wlrePendingAdded() {
+        lock.lock()
+        wlrePendingCount += 1
+        lock.unlock()
+    }
+
+    private func wlrePendingFinished() {
+        lock.lock()
+        wlrePendingCount = max(0, wlrePendingCount - 1)
+        lock.unlock()
+        notifyBackgroundCoordinator()
     }
 
     var pendingTransferCount: Int {
@@ -472,6 +528,30 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
         #endif
     }
 
+    /// Durable WatchConnectivity user-info delivery for a WLRE envelope
+    /// (receipts, inventory, commit reports). Dictionaries are queued in an
+    /// outbox while the session is not active and flushed after activation.
+    /// `sendMessage` is never used for replication traffic.
+    @discardableResult
+    func sendWLREUserInfo(_ envelope: WLRETransportEnvelope) -> Bool {
+        guard let dictionary = try? WLREEnvelopeCodec.userInfoDictionary(for: envelope) else { return false }
+        #if DEBUG && targetEnvironment(simulator)
+        return simLink.send(dictionary: dictionary)
+        #else
+        lock.lock()
+        let current = session
+        let state = storedActivation
+        if current == nil || (state != .activated && state != .inactive) {
+            if wlreOutbox.count < 512 { wlreOutbox.append(dictionary) }
+            lock.unlock()
+            return true
+        }
+        lock.unlock()
+        current?.transferUserInfo(dictionary)
+        return true
+        #endif
+    }
+
     /// Sends a legacy LCW payload now when the iPhone is reachable.
     @discardableResult
     func sendRawInteractive(_ dictionary: [String: Any]) -> Bool {
@@ -546,6 +626,24 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
     // MARK: Receiving
 
     private func deliver(_ dictionary: [String: Any]) {
+        if WLREEnvelopeCodec.isWLREEnvelope(dictionary) {
+            guard let envelope = try? WLREEnvelopeCodec.envelope(fromDictionary: dictionary) else {
+                Self.logger.error("unreadable WLRE envelope")
+                LWDiagnostics.shared.increment("malformedWLRE")
+                notifyBackgroundCoordinator()
+                return
+            }
+            wlrePendingAdded()
+            let handler = onWLREEnvelope
+            DispatchQueue.main.async {
+                if let handler {
+                    handler(envelope) { self.wlrePendingFinished() }
+                } else {
+                    self.wlrePendingFinished()
+                }
+            }
+            return
+        }
         if dictionary[WSEConstants.envelopeKey] != nil {
             guard let envelope = try? WSECodec.envelope(from: dictionary) else {
                 Self.logger.error("unreadable WSE envelope")
@@ -577,6 +675,8 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
         storedCompanionInstalled = companionInstalled
         let pending = outbox
         outbox.removeAll()
+        let pendingWLRE = wlreOutbox
+        wlreOutbox.removeAll()
         let current = session
         lock.unlock()
         if state == .activated || state == .inactive, let current {
@@ -584,6 +684,9 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
                 if let dictionary = try? WSECodec.dictionary(for: envelope) {
                     current.transferUserInfo(dictionary)
                 }
+            }
+            for dictionary in pendingWLRE {
+                current.transferUserInfo(dictionary)
             }
         }
         let facts = WSEWatchConnectionFacts(activation: state, isReachable: reachable, isCompanionInstalled: companionInstalled)
@@ -676,6 +779,29 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
     }
 
     func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        // WLRE file: move the temporary URL into durable Application Support
+        // staging and write its sidecar BEFORE this delegate callback returns.
+        // No hashing or database work happens here.
+        let metadata = file.metadata ?? [:]
+        if WLREEnvelopeCodec.envelope(fromFileMetadata: metadata) != nil {
+            guard let envelopeData = metadata[WLREConstants.envelopeKey] as? Data,
+                  let staged = WLREIncomingStager.shared.stageSynchronously(sourceURL: file.fileURL, envelopeData: envelopeData) else {
+                LWDiagnostics.shared.increment("receiveFileFailures")
+                notifyBackgroundCoordinator()
+                return
+            }
+            wlrePendingAdded()
+            let handler = onWLREFile
+            DispatchQueue.main.async {
+                if let handler {
+                    handler(staged.fileURL, staged.journal) { self.wlrePendingFinished() }
+                } else {
+                    self.wlrePendingFinished()
+                }
+            }
+            notifyBackgroundCoordinator()
+            return
+        }
         guard let record = WSEWatchIncomingBox.shared.accept(file) else {
             LWDiagnostics.shared.increment("receiveFileFailures")
             notifyBackgroundCoordinator()
@@ -685,6 +811,7 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
         DispatchQueue.main.async {
             handler?(record)
         }
+        notifyBackgroundCoordinator()
     }
 
     func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
@@ -776,9 +903,11 @@ final class WSEWatchBackgroundCoordinator {
 
     private func completeReadyTasks() {
         guard !watchConnectivityTasks.isEmpty else { return }
-        // Never complete before the delegate has drained all incoming content
-        // and the engine has saved its checkpoint.
-        guard !WSEWatchSessionManager.shared.hasContentPending, !isEngineBusy() else { return }
+        // Never complete before the delegate has drained all incoming content,
+        // WLRE processing has finished and the engine saved its checkpoint.
+        guard !WSEWatchSessionManager.shared.hasContentPending,
+              !WSEWatchSessionManager.shared.hasPendingWLRE,
+              !isEngineBusy() else { return }
         for task in watchConnectivityTasks {
             complete(task)
         }

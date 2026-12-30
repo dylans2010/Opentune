@@ -241,6 +241,7 @@ final class WSEEngineCoordinator {
         pairing.setAccountScope(scope)
         pairing.migrateLegacyIfNeeded(accountID: id)
         refreshKnownDevices()
+        WLRECoordinator.shared.accountDidChange()
     }
 
     private func refreshKnownDevices() {
@@ -425,6 +426,8 @@ final class WSEEngineCoordinator {
         precomputed.prepare(snapshot: authoritativeSnapshot, accountScope: accountScope)
         startBootstrap(reason: "pairing")
         WSESyncScheduler.shared.scheduleNextIfNeeded()
+        // Automatic Download Library (WLRE) starts as soon as pairing is authorized.
+        WLRECoordinator.shared.pairingDidComplete()
     }
 
     /// Sends the legacy LCW authorization grant the watch authorization manager
@@ -1426,6 +1429,10 @@ final class WSEEngineCoordinator {
 
     private func enqueueOfflineAudioIfNeeded() {
         guard let library, let credential = pairing.credential else { return }
+        // Automatic Download Library (WLRE) owns audio replication for this
+        // pairing. Legacy audio queueing stays disabled so the same files are
+        // never submitted twice by two engines. Metadata sync is unchanged.
+        if WLRECoordinator.shared.ownsAudioReplication { return }
         let fullLibrary = downloadsFullLibrary
         guard state.preferences.automatic.downloadNewEligibleMusic || fullLibrary else {
             // Streaming from iPhone: keep audio off the watch.
@@ -1547,6 +1554,13 @@ final class WSEEngineCoordinator {
     /// Removes every audio download from the watch and stops audio transfers.
     func removeAllAudioFromWatch() {
         guard pairing.isPaired else { return }
+        if WLRECoordinator.shared.ownsAudioReplication {
+            // Never conflate deleting music with disabling preferences. WLRE
+            // removes only this watch's audio and keeps automatic-download
+            // preferences intact.
+            WLRECoordinator.shared.removeDownloadedMusic()
+            return
+        }
         for task in state.queue.tasks where task.kind == .audio && task.state != .cancelled {
             state.queue.cancel(transferID: task.transferID)
             retryTasks[task.transferID]?.cancel()

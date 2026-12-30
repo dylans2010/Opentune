@@ -1353,6 +1353,32 @@
 		FF9FA8F1436CD00BFBF189CE /* UserInteractionObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CC1EF3DD99393270522589D /* UserInteractionObserver.swift */; };
 		FFB01498CBDC941CED7C422C /* BackgroundExecutionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B85BB6B2E8CC149593062785 /* BackgroundExecutionManager.swift */; };
 		FFEAF2A1AFB3E67D0C85802A /* ConcertsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF538155C854F04975974EE1 /* ConcertsView.swift */; };
+		16A749430D76B823C105334B /* WLREProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF6BC174BDAAA4FC94452097 /* WLREProtocol.swift */; };
+		35297E1D9BC0C7A3387EE6BF /* WLREProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF6BC174BDAAA4FC94452097 /* WLREProtocol.swift */; };
+		9187ADD3BA8D67B2DB65F878 /* WLREPersistentStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E60A87FFB2F1FB3C3097226 /* WLREPersistentStore.swift */; };
+		B90C0DED6D5EB968303C0786 /* WLREPersistentStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E60A87FFB2F1FB3C3097226 /* WLREPersistentStore.swift */; };
+		91E826EF0DD7DD4AF7AC53DB /* WLREManifest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 392D5018F47BB2A713ECBE32 /* WLREManifest.swift */; };
+		96D70BC063D315E5776EB62B /* WLREManifest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 392D5018F47BB2A713ECBE32 /* WLREManifest.swift */; };
+		46ABC3C31502A280F3E01237 /* WLREPlanning.swift in Sources */ = {isa = PBXBuildFile; fileRef = C98CD78606E453139E5F1587 /* WLREPlanning.swift */; };
+		4B8DDE60417CFD0EFA7241F0 /* WLREPlanning.swift in Sources */ = {isa = PBXBuildFile; fileRef = C98CD78606E453139E5F1587 /* WLREPlanning.swift */; };
+		A17022C1EB60BE0054579A21 /* WLREOffline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E458154B10E033E3372ABF3 /* WLREOffline.swift */; };
+		6963918A34101C1BF87C3B14 /* WLREOffline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E458154B10E033E3372ABF3 /* WLREOffline.swift */; };
+		69A9A15A6F377D15A388681A /* WLREEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B969B38B975E49080F1E1038 /* WLREEvents.swift */; };
+		21A17633DB4296F28197C3C6 /* WLREEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B969B38B975E49080F1E1038 /* WLREEvents.swift */; };
+		03A7A9A758754F8D7E6E1CBE /* WLRETransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11E35B382A4D6794EF77D1C7 /* WLRETransport.swift */; };
+		977FCF0D38B0A3425B66B20A /* WLRETransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11E35B382A4D6794EF77D1C7 /* WLRETransport.swift */; };
+		7CDE013491AA9868FD7EFF92 /* WLREStaging.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30B408BB9AE89F8E1C1FA926 /* WLREStaging.swift */; };
+		1B1B563D26EDEB1880CA5F71 /* WLREStaging.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30B408BB9AE89F8E1C1FA926 /* WLREStaging.swift */; };
+		1ACFE659AF75393B975EB959 /* WLREPayloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06B498621BE863528EB51217 /* WLREPayloads.swift */; };
+		02734B01E66A92B749B9DF8B /* WLREPayloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06B498621BE863528EB51217 /* WLREPayloads.swift */; };
+		84DFA89E070A59CBF3F76A61 /* WLREReplicationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42A720681894AD3F5802CE11 /* WLREReplicationEngine.swift */; };
+		223AFE4BE56A71B2828C3B45 /* WLREReplicationEngine+Inbound.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80F98D930A8E0062660D3396 /* WLREReplicationEngine+Inbound.swift */; };
+		23BD319B16274C6A9F33E00B /* WLRECoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BB47A4AA29DCCA649F1BB1B /* WLRECoordinator.swift */; };
+		77DB515233F092D54361726C /* WLRELibraryHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F7D07F1F851746E63EBC44B /* WLRELibraryHost.swift */; };
+		1ABDE4CD4F484C0202B55E61 /* WLREWatchConnectivityTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEA2246EAF5A577BA4E17087 /* WLREWatchConnectivityTransport.swift */; };
+		FAB340162DB663C5253BEC03 /* WLRELibraryDownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E0123F56C29CE579EFBB214 /* WLRELibraryDownloadsView.swift */; };
+		6877783193A84287E8E5222B /* WLREWatchReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5F124E70B369B64D912741B /* WLREWatchReceiver.swift */; };
+		461283F30C23C091BE9CD3C4 /* WLREWatchReceiver+Assets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35C0E62C144C06F27D332CAA /* WLREWatchReceiver+Assets.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -2419,6 +2445,23 @@
 		FFB0E5C98D15E10855E235AA /* AdminAuthManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminAuthManager.swift; sourceTree = "<group>"; };
 		FFD3CD95EFD88D13268753A3 /* SettingsAboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsAboutView.swift; sourceTree = "<group>"; };
 		FFDC538F4C30F3ED0E5A20D0 /* SearchAutocompleteEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchAutocompleteEngine.swift; sourceTree = "<group>"; };
+		EF6BC174BDAAA4FC94452097 /* WLREProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WLREProtocol.swift"; sourceTree = "<group>"; };
+		3E60A87FFB2F1FB3C3097226 /* WLREPersistentStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WLREPersistentStore.swift"; sourceTree = "<group>"; };
+		392D5018F47BB2A713ECBE32 /* WLREManifest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WLREManifest.swift"; sourceTree = "<group>"; };
+		C98CD78606E453139E5F1587 /* WLREPlanning.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WLREPlanning.swift"; sourceTree = "<group>"; };
+		6E458154B10E033E3372ABF3 /* WLREOffline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WLREOffline.swift"; sourceTree = "<group>"; };
+		B969B38B975E49080F1E1038 /* WLREEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WLREEvents.swift"; sourceTree = "<group>"; };
+		11E35B382A4D6794EF77D1C7 /* WLRETransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WLRETransport.swift"; sourceTree = "<group>"; };
+		30B408BB9AE89F8E1C1FA926 /* WLREStaging.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WLREStaging.swift"; sourceTree = "<group>"; };
+		06B498621BE863528EB51217 /* WLREPayloads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WLREPayloads.swift"; sourceTree = "<group>"; };
+		42A720681894AD3F5802CE11 /* WLREReplicationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WLREReplicationEngine.swift"; sourceTree = "<group>"; };
+		80F98D930A8E0062660D3396 /* WLREReplicationEngine+Inbound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WLREReplicationEngine+Inbound.swift"; sourceTree = "<group>"; };
+		7BB47A4AA29DCCA649F1BB1B /* WLRECoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WLRECoordinator.swift"; sourceTree = "<group>"; };
+		0F7D07F1F851746E63EBC44B /* WLRELibraryHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WLRELibraryHost.swift"; sourceTree = "<group>"; };
+		CEA2246EAF5A577BA4E17087 /* WLREWatchConnectivityTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WLREWatchConnectivityTransport.swift"; sourceTree = "<group>"; };
+		3E0123F56C29CE579EFBB214 /* WLRELibraryDownloadsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WLRELibraryDownloadsView.swift"; sourceTree = "<group>"; };
+		D5F124E70B369B64D912741B /* WLREWatchReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WLREWatchReceiver.swift"; sourceTree = "<group>"; };
+		35C0E62C144C06F27D332CAA /* WLREWatchReceiver+Assets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WLREWatchReceiver+Assets.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -2474,6 +2517,7 @@
 		003AFF866C81C8D066D095FE /* Sources */ = {
 			isa = PBXGroup;
 			children = (
+				2E3FD26B8EE241F2F8573096 /* WatchLibraryReplication */,
 				475D84F2A3DDFE194E05C353 /* WatchIntegration */,
 				D13B4907B8700E0459D558D0 /* WatchSyncEngine */,
 			);
@@ -2613,6 +2657,11 @@
 		114C52C2BCDFF6B4EF06844D /* WatchSync */ = {
 			isa = PBXGroup;
 			children = (
+				CEA2246EAF5A577BA4E17087 /* WLREWatchConnectivityTransport.swift */,
+				0F7D07F1F851746E63EBC44B /* WLRELibraryHost.swift */,
+				7BB47A4AA29DCCA649F1BB1B /* WLRECoordinator.swift */,
+				80F98D930A8E0062660D3396 /* WLREReplicationEngine+Inbound.swift */,
+				42A720681894AD3F5802CE11 /* WLREReplicationEngine.swift */,
 				FCCADD7A062F7225BEA543C3 /* WatchSyncTestKit.swift */,
 				E64A62524C22540BF2729FF5 /* WSEArtworkManager.swift */,
 				83788FC61FC1924EC53FD678 /* WSEEngineCoordinator.swift */,
@@ -4910,6 +4959,7 @@
 		DE8F6124FF9E2DCDC9925692 /* WatchConnect */ = {
 			isa = PBXGroup;
 			children = (
+				3E0123F56C29CE579EFBB214 /* WLRELibraryDownloadsView.swift */,
 				1CC6B71DC5D145912C0CD773 /* LCWAccountBridge.swift */,
 				DE7F6A45D4220D562FC3DEE2 /* LCWComponents.swift */,
 				7EBA79848682E29C41E568C0 /* LCWDeviceManagementView.swift */,
@@ -5058,6 +5108,8 @@
 		EE90FDA57A4F9D1401D7B2BE /* WatchSyncEngine */ = {
 			isa = PBXGroup;
 			children = (
+				35C0E62C144C06F27D332CAA /* WLREWatchReceiver+Assets.swift */,
+				D5F124E70B369B64D912741B /* WLREWatchReceiver.swift */,
 				A60216831329CF958DDF1C55 /* WSEWatchEngine.swift */,
 				BF0F591325777EA30A9AA66E /* WSEWatchProcessing.swift */,
 				B7B9FF4B4F928E5580CC2EC6 /* WSEWatchSession.swift */,
@@ -5289,7 +5341,23 @@
 			path = Caching;
 			sourceTree = "<group>";
 		};
-/* End PBXGroup section */
+		2E3FD26B8EE241F2F8573096 /* WatchLibraryReplication */ = {
+			isa = PBXGroup;
+			children = (
+				06B498621BE863528EB51217 /* WLREPayloads.swift */,
+				30B408BB9AE89F8E1C1FA926 /* WLREStaging.swift */,
+				11E35B382A4D6794EF77D1C7 /* WLRETransport.swift */,
+				B969B38B975E49080F1E1038 /* WLREEvents.swift */,
+				6E458154B10E033E3372ABF3 /* WLREOffline.swift */,
+				C98CD78606E453139E5F1587 /* WLREPlanning.swift */,
+				392D5018F47BB2A713ECBE32 /* WLREManifest.swift */,
+				3E60A87FFB2F1FB3C3097226 /* WLREPersistentStore.swift */,
+				EF6BC174BDAAA4FC94452097 /* WLREProtocol.swift */,
+			);
+			path = WatchLibraryReplication;
+			sourceTree = "<group>";
+		};
+	/* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
 		0E706EFCF17049224B52DB29 /* OpenTuneMac */ = {
@@ -6022,6 +6090,17 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				461283F30C23C091BE9CD3C4 /* WLREWatchReceiver+Assets.swift in Sources */,
+				6877783193A84287E8E5222B /* WLREWatchReceiver.swift in Sources */,
+				1ACFE659AF75393B975EB959 /* WLREPayloads.swift in Sources */,
+				7CDE013491AA9868FD7EFF92 /* WLREStaging.swift in Sources */,
+				03A7A9A758754F8D7E6E1CBE /* WLRETransport.swift in Sources */,
+				69A9A15A6F377D15A388681A /* WLREEvents.swift in Sources */,
+				A17022C1EB60BE0054579A21 /* WLREOffline.swift in Sources */,
+				46ABC3C31502A280F3E01237 /* WLREPlanning.swift in Sources */,
+				91E826EF0DD7DD4AF7AC53DB /* WLREManifest.swift in Sources */,
+				9187ADD3BA8D67B2DB65F878 /* WLREPersistentStore.swift in Sources */,
+				16A749430D76B823C105334B /* WLREProtocol.swift in Sources */,
 				5682437C13F0119DBC922401 /* LCWManifest.swift in Sources */,
 				B721B5261E1DCEC12AEB1807 /* LCWModels.swift in Sources */,
 				A854FBB2D290D9AE78B4AD6B /* LCWPairingStateMachine.swift in Sources */,
@@ -6087,6 +6166,21 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FAB340162DB663C5253BEC03 /* WLRELibraryDownloadsView.swift in Sources */,
+				1ABDE4CD4F484C0202B55E61 /* WLREWatchConnectivityTransport.swift in Sources */,
+				77DB515233F092D54361726C /* WLRELibraryHost.swift in Sources */,
+				23BD319B16274C6A9F33E00B /* WLRECoordinator.swift in Sources */,
+				223AFE4BE56A71B2828C3B45 /* WLREReplicationEngine+Inbound.swift in Sources */,
+				84DFA89E070A59CBF3F76A61 /* WLREReplicationEngine.swift in Sources */,
+				02734B01E66A92B749B9DF8B /* WLREPayloads.swift in Sources */,
+				1B1B563D26EDEB1880CA5F71 /* WLREStaging.swift in Sources */,
+				977FCF0D38B0A3425B66B20A /* WLRETransport.swift in Sources */,
+				21A17633DB4296F28197C3C6 /* WLREEvents.swift in Sources */,
+				6963918A34101C1BF87C3B14 /* WLREOffline.swift in Sources */,
+				4B8DDE60417CFD0EFA7241F0 /* WLREPlanning.swift in Sources */,
+				96D70BC063D315E5776EB62B /* WLREManifest.swift in Sources */,
+				B90C0DED6D5EB968303C0786 /* WLREPersistentStore.swift in Sources */,
+				35297E1D9BC0C7A3387EE6BF /* WLREProtocol.swift in Sources */,
 				3BE7998F1BD9CA3D6A6182EF /* AXControllers.swift in Sources */,
 				69D1F8151CDC651E7017F6B2 /* AXNarration.swift in Sources */,
 				309A5A255ACC6EC5E199FDE1 /* AXQueuePreparation.swift in Sources */,

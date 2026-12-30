@@ -38,8 +38,10 @@ final class LCWIntegrationCenter {
         guard isWatchFeatureEnabled else { return }
         if let library {
             engine.start(library: library)
+            WLRECoordinator.shared.start(library: library)
         } else if let current = AppPlaybackBridge.shared.library {
             engine.start(library: current)
+            WLRECoordinator.shared.start(library: current)
         }
         logger.info("watch integration started")
     }
