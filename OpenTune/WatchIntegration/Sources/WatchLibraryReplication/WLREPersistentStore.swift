@@ -131,7 +131,6 @@ public enum WLREVerificationJobState: String, Codable, Sendable {
     case pending
     case verifying
     case verified
-    case installed
     case failed
 }
 
@@ -1319,13 +1318,6 @@ public final class WLREPersistentStore: @unchecked Sendable {
         defer { lock.unlock() }
         let rows = (try? query("SELECT page_index FROM manifest_pages WHERE manifest_id = ? ORDER BY page_index;", [.text(manifestID.uuidString)])) ?? []
         return rows.compactMap { row in row.int64(0).map(Int.init) }
-    }
-
-    public func deleteManifestPages(manifestID: UUID) {
-        lock.lock()
-        defer { lock.unlock() }
-        try? run("DELETE FROM manifest_pages WHERE manifest_id = ?;", [.text(manifestID.uuidString)])
-        try? run("DELETE FROM manifest_page_receipts WHERE manifest_id = ?;", [.text(manifestID.uuidString)])
     }
 
     public func recordManifestPageReceipt(manifestID: UUID, pageIndex: Int, deviceID: String, stage: String, digest: String?) throws {

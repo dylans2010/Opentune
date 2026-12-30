@@ -7,22 +7,17 @@ import OSLog
 enum WLRETrigger: String, Sendable {
     case automaticLibraryDownload
     case initialPairing
-    case initialLibrarySync
     case enabledPreference
     case downloadNow
     case libraryMutation
     case watchInventoryUpdate
     case fileTransferCompleted
     case verificationReceipt
-    case missingAssetDetected
-    case corruptedAssetDetected
     case applicationLaunch
-    case accountRestoration
     case watchReconnection
     case backgroundOpportunity
     case resume
     case retryFailed
-    case manualVerification
     case recovery
     case removeDownloadedMusic
 }
@@ -351,6 +346,14 @@ final class WLREReplicationEngine {
                 }
             }
             let root = try builder.finish()
+            for reference in root.pageIndex {
+                store.appendEvent(
+                    category: "manifest",
+                    name: WLREEventName.manifestPageCreated,
+                    correlationID: manifestID.uuidString,
+                    number: Double(reference.pageIndex)
+                )
+            }
             return ManifestBuildOutput(root: root, desired: builder.collectedDesiredAssets())
         }.value
         return build
@@ -1177,6 +1180,11 @@ final class WLREReplicationEngine {
                 metrics.bytesSubmitted = WLREStorageMath.addingClamped(metrics.bytesSubmitted, job.expectedByteCount ?? 0)
             } else {
                 try await transport.sendUserInfo(envelope)
+                if job.kind == .libraryManifest {
+                    // Replaceable aggregate summary: the latest manifest root is
+                    // also mirrored as application context. Best effort only.
+                    try? await transport.sendApplicationContext(envelope)
+                }
             }
             updated.state = .submitted
             updated.submittedAt = now

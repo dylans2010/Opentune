@@ -354,31 +354,4 @@ final class WLREPlanningTests: XCTestCase {
         XCTAssertLessThanOrEqual(machine.history.count, 64)
     }
 
-    func testEnumerationGuardDetectsRepeatedCursorsAndNoProgress() throws {
-        var guardState = WLREEnumerationGuard()
-        let snapshot = UUID()
-        try guardState.accept(WLRELibraryEnumerationPage(
-            snapshotID: snapshot,
-            cursor: "c1",
-            records: [WLRELibraryEntityRecord(entityType: .track, entityID: "t1")],
-            discoveredTrackCount: 1,
-            discoveredAssetCount: 0,
-            isComplete: false
-        ))
-        XCTAssertThrowsError(try guardState.accept(WLRELibraryEnumerationPage(snapshotID: snapshot, cursor: "c1", records: [], discoveredTrackCount: 1, discoveredAssetCount: 0, isComplete: false))) { error in
-            XCTAssertEqual(error as? WLREEnumerationError, .repeatedCursor("c1"))
-        }
-        // An incomplete page without a cursor is invalid.
-        XCTAssertThrowsError(try guardState.accept(WLRELibraryEnumerationPage(snapshotID: snapshot, cursor: nil, records: [], discoveredTrackCount: 1, discoveredAssetCount: 0, isComplete: false)))
-        // Four consecutive empty pages with fresh cursors are no progress.
-        for index in 0..<3 {
-            XCTAssertNoThrow(try guardState.accept(WLRELibraryEnumerationPage(snapshotID: snapshot, cursor: "empty-\(index)", records: [], discoveredTrackCount: 1, discoveredAssetCount: 0, isComplete: false)))
-        }
-        XCTAssertThrowsError(try guardState.accept(WLRELibraryEnumerationPage(snapshotID: snapshot, cursor: "empty-3", records: [], discoveredTrackCount: 1, discoveredAssetCount: 0, isComplete: false))) { error in
-            XCTAssertEqual(error as? WLREEnumerationError, .noProgress)
-        }
-        // A page marked complete needs no cursor and never throws.
-        XCTAssertNoThrow(try guardState.accept(WLRELibraryEnumerationPage(snapshotID: snapshot, cursor: nil, records: [], discoveredTrackCount: 1, discoveredAssetCount: 0, isComplete: true)))
-        XCTAssertEqual(guardState.discoveredRecords, 1)
-    }
 }

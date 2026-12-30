@@ -115,7 +115,7 @@ SQLite and the filesystem do not share a transaction; every cross-boundary opera
 
 `schemaVersion`, `url`, `init(url:createDirectories:)`, `init(inMemory:)`, `close()`, `transaction(_:)`.
 
-Sessions/ledger/manifest: `saveSession`, `fetchSession`, `saveLedger`, `fetchLedger(…assetID:)`, `fetchLedger(accountID:deviceID:)`, `ledgerSummary`, `replaceDesiredAssets`, `desiredAssets`, `saveManifestRoot`, `fetchManifestRoot`, `latestManifestRoot`, `saveManifestPage`, `fetchManifestPagePayload`, `manifestPageIndices`, `deleteManifestPages`, `recordManifestPageReceipt`, `manifestPageReceiptStage`, `markManifestCompleted`, `manifestCompletedAt`, `pruneManifestRoots`, `replaceLibraryEntities`, `libraryEntities`, `committedLibraryRevision`.
+Sessions/ledger/manifest: `saveSession`, `fetchSession`, `saveLedger`, `fetchLedger(…assetID:)`, `fetchLedger(accountID:deviceID:)`, `ledgerSummary`, `replaceDesiredAssets`, `desiredAssets`, `saveManifestRoot`, `fetchManifestRoot`, `latestManifestRoot`, `saveManifestPage`, `fetchManifestPagePayload`, `manifestPageIndices`, `recordManifestPageReceipt`, `manifestPageReceiptStage`, `markManifestCompleted`, `manifestCompletedAt`, `pruneManifestRoots`, `replaceLibraryEntities`, `libraryEntities`, `committedLibraryRevision`.
 
 Transport: `saveTransportJob`, `fetchTransportJob(operationID:)`, `fetchTransportJob(dedupKey:)`, `fetchTransportJobs`, `deleteTransportJob`, `pruneCompletedTransportJobs(olderThan:)`, `recordTransportAttempt`, `transportAttemptCount`.
 

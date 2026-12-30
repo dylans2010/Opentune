@@ -56,17 +56,17 @@ The specification lists proposed responsibility boundaries. Every responsibility
 
 ### Library discovery
 
-`WLRELibraryEnumerator` / cursor / snapshot builder / revision manager / change observer / dependency graph / completeness validator / playlist resolver are implemented in `WLRELibraryHost.swift` on `WLRECoordinator` and `WLREManifestBuilder`:
+Library discovery, dependency records, revision handling and playlist relationships are implemented in `WLRELibraryHost.swift` on `WLRECoordinator` and in `WLREManifestBuilder`:
 
 - `enumerateLibrary(accountID:deviceID:)` gathers every authoritative source (`Library.allLibrarySongs`, `liked`, `savedSongs`, `importedTracks`, all playlist songs, `downloads`, `recent`, saved entities) deduplicated by canonical track id (`gatherSongs(from:)`).
 - Records are built off the main actor (`Task.detached` → `buildRecords(from:)`) as a dependency graph of track, audio-asset, playlist, playlist-entry, favorite, album and artist entities.
-- `WLREEnumerationGuard` detects repeated cursors, missing cursors, invalid cursors and four consecutive empty pages with new cursors (no progress); `WLRELibraryEnumerationPage` is the cursor page type. The current host returns one complete, audited page; the guard and page type are ready for multi-source streaming enumeration without changing the protocol.
+- The host returns one complete snapshot gathered from the authoritative library sources and checks it before returning; failures throw and abort the manifest build for that pass, so a failed enumeration never advances the revision. Cursor pagination is not used by the current host (it reads the complete authoritative source set in one pass).
 - `WLRELibraryCompletenessValidator` role: `enumerateLibrary` returns `complete` only after all sources succeeded; failures throw and abort the manifest build for that pass, leaving desired state untouched. The manifest revision fingerprint (`WLREReplicationEngine.Keys.fingerprint`) changes only when the enumerated record set changes, so renames of playlists that do not alter records still produce a new revision when records change, and pure metadata-only changes do not re-transfer audio.
 - Library change triggers (`WLRECoordinator.subscribe(to:)`) observe the library's published state and coalesce rapid mutations with a debounce (`scheduleLibraryMutationCheck`) instead of building a manifest per mutation.
 
 ### Asset management
 
-- Identity: `WLREAssetIdentityResolver`, `WLREAssetIdentity`, `WLREAssetDeduplicationEngine`.
+- Identity: `WLREAssetIdentityResolver`, `WLREAssetIdentity`.
 - Eligibility: `WLREAssetEligibility` + `buildRecords` classification (local/remote/temporary).
 - Preparation: `WLREReplicationEngine` preparation pipeline using `WLRELibraryHost.resolveLocalSource` (verified existence, size, format, incremental SHA-256) and `requestRemoteDownload` / `preparationJobState` (existing `Library.download`, `DownloadProgressObserver`). Preparation runs off the main actor; bounded staging in `Application Support/OpenTune/WatchReplication/Accounts/<account>/…/Staging` with reuse of existing permanent iPhone downloads where possible (the source is read, hashed, and transferred from its existing URL; a staging copy is made only when the source is not already a stable permanent file).
 - Integrity: `WLREDigest.sha256Hex(ofFileAt:)` (incremental CryptoKit SHA-256, bounded memory), `WLREOfflinePlaybackValidator`, watch `AVURLAsset.load(.isPlayable)`.

@@ -79,10 +79,6 @@ public struct WLREFilesystemLayout: Sendable {
         return "\(WLREIdentifierValidator.sanitizedComponent(sha256)).\(ext)"
     }
 
-    public func audioURL(sha256: String, format: String) -> URL {
-        audio.appendingPathComponent(Self.audioFileName(sha256: sha256, format: format))
-    }
-
     /// Directory sizes are measured on demand. Missing directories count as 0.
     public static func directoryBytes(_ url: URL) -> Int64 {
         let manager = FileManager.default
@@ -96,11 +92,6 @@ public struct WLREFilesystemLayout: Sendable {
         return total
     }
 
-    public func fileBytes(_ url: URL) -> Int64 {
-        let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
-        guard values?.isRegularFile == true else { return 0 }
-        return Int64(values?.fileSize ?? 0)
-    }
 }
 
 /// Sidecar written next to every received temporary file before the

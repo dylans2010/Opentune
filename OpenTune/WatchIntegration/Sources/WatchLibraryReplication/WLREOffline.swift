@@ -260,12 +260,6 @@ public final class WLREPlaybackAssetLeaseManager: @unchecked Sendable {
         return !(tokensByAsset[assetID]?.isEmpty ?? true)
     }
 
-    public func leasedAssetIDs() -> Set<String> {
-        lock.lock()
-        defer { lock.unlock() }
-        return Set(tokensByAsset.keys)
-    }
-
     public func activeLeases() -> [Lease] {
         lock.lock()
         defer { lock.unlock() }

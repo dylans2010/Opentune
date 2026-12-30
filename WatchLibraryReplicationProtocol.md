@@ -50,7 +50,7 @@ Scoping rules: a session is bound to account + watch device + pairing generation
 | `libraryControl` | iPhone → watch (and report back) | userInfo | Remove / pause / resume / report storage / refresh inventory / verify / prune |
 | `libraryCompletion` | watch → iPhone | userInfo | Final completion receipt for a committed revision |
 
-`WLREManifestAnnouncement`, `WLREPageRequestBody`, `WLREInventoryRequest`, `WLREWatchCommitReport`, `WLREWatchCompletionReceipt`, `WLREWatchControlReport`, `WLREFailureReport` are defined in `WLREPayloads.swift`.
+`WLREPageRequestBody`, `WLREInventoryRequest`, `WLREWatchCommitReport`, `WLREWatchCompletionReceipt`, `WLREWatchControlReport`, `WLREFailureReport` are defined in `WLREPayloads.swift`.
 
 ---
 
@@ -82,7 +82,7 @@ Wire encoding:
 
 - User info / application context: `WLREEnvelopeCodec.userInfoDictionary(for:)` returns `["wlre.envelope": <encoded envelope Data>]`. Encoded size is limited to 240 000 bytes.
 - File transfer: `WLREEnvelopeCodec.fileMetadata(for:fileExtension:)` returns a property-list dictionary containing `wlre.envelope` (Data) plus `wlre.kind`, `wlre.operationID`, `wlre.replicationSessionID`, `wlre.fileExtension`, and optional `wlre.manifestID`, `wlre.pageIndex`, `wlre.assetID`, `wlre.assetVersion`, `wlre.sha256`, `wlre.byteCount` (NSNumber). The receiver can therefore move the temporary file and write its sidecar **before the delegate returns** without touching the database.
-- Application context: only replaceable aggregate state (see §10). WLRE never relies on application context for individual events that must be accounted for.
+- Application context: only replaceable aggregate state (see §10). The latest manifest root is mirrored as application context after its user-info transfer; WLRE never relies on application context for individual events that must be accounted for.
 
 ### 3.1 Validation (untrusted input)
 
@@ -147,7 +147,7 @@ Receiver rules:
 
 ### 4.3 Entity records
 
-`WLRELibraryEntityRecord` has `entityType` (`.track`, `.audioAsset`, `.playlist`, `.playlistEntry`, `.album`, `.artist`, `.favorite`, `.savedAlbum`, `.savedArtist`), `entityID`, optional `parentID`, `position`, metadata (`title`, `artist`, `album`, `durationMs`, `artworkURL`, `providerID`, `isLocal`, `isExplicit`), asset fields (`trackID`, `assetID`, `assetVersion`, `assetFormat`, `eligibility`, `byteCount`, `sha256`) and relationship fields (`trackIDs`, `playlists`, `addedAt`, `playCount`, `lastPlayedAt`).
+`WLRELibraryEntityRecord` has `entityType` (`.track`, `.audioAsset`, `.playlist`, `.playlistEntry`, `.album`, `.artist`, `.favorite`), `entityID`, optional `parentID`, `position`, metadata (`title`, `artist`, `album`, `durationMs`, `artworkURL`, `providerID`, `isLocal`, `isExplicit`), asset fields (`trackID`, `assetID`, `assetVersion`, `assetFormat`, `eligibility`, `byteCount`, `sha256`) and relationship fields (`trackIDs`, `playlists`, `addedAt`, `playCount`, `lastPlayedAt`).
 
 A library is a dependency graph, not a flat array: tracks reference audio assets, playlist entries reference tracks and belong to playlists, favorites and saved entities reference tracks. Several tracks/playlists may reference one asset; the asset is transferred and stored once. Artwork/lyrics are not required for audio playability.
 
@@ -171,7 +171,7 @@ Sender preparation (`WLREReplicationEngine`):
 - Remote sources are requested through the existing library download manager (`requestRemoteDownload(trackID:)` → `Library.download(song)`, job state from `DownloadProgressObserver.shared.jobsById`), never by handing a URL to the watch. Interrupted downloads resume through the existing manager; a verified local file is reused in place when possible.
 - A `WLREDesiredAsset` is scheduled for transfer only after the sender holds verified bytes.
 
-`WLREAssetDeduplicationEngine.transferGroups(_:)` groups desired assets with identical content/asset key so one physical file transfer satisfies every logical track.
+`WLREManifestBuilder` keeps one desired asset per `assetID|assetVersion`; `WLREAssetIdentityResolver` derives the asset id from provider, canonical source id and container format, never from title, playlist position or a signed URL. On the watch, verified files are content-addressed (`<sha256>.<ext>`), so identical verified content is stored once even when several assets or tracks reference it.
 
 ---
 
@@ -207,7 +207,7 @@ Crash windows:
 
 `WLREFailureCategory`: `temporaryConnectivity`, `systemSchedulingDelay`, `sessionActivation`, `remoteSourceResolution`, `expiredSourceAuthorization`, `insufficientPhoneStorage`, `insufficientWatchStorage`, `unknownStorageCapacity`, `filePreparation`, `fileTransport`, `invalidIncomingMetadata`, `checksumMismatch`, `unsupportedAudioFormat`, `databaseTransaction`, `missingManifestPage`, `accountMismatch`, `deviceMismatch`, `permanentContentRestriction`, `storageReservationExpired`, `interrupted`.
 
-`WLREFailureClassifier.classify(_:)` maps protocol, validation, file-system, URL and SQLite errors to these categories; `classifyHTTPStatus` maps 401/403 → authorization, 404/410 → source resolution, 408/429/5xx → temporary, others → source resolution.
+`WLREFailureClassifier.classify(_:)` maps protocol, validation, file-system, URL and SQLite errors to these categories.
 
 `WLRERetryPolicy.delay(for:attempts:randomUnit:)` is exponential from the category's base delay with ±20 % jitter, clamped to the category maximum. There is **no attempt cap** that abandons a song: after repeated failures the delay is clamped, diagnostics surface the asset, and the desired state keeps it. Recovery actions per category are defined in `WLRERetryPolicy.recoveryAction(for:)`.
 
@@ -221,7 +221,7 @@ Sender-side `transferFile` completion is not proof of installation. The watch ge
 - Fields: `receiptID`, `operationID`, `replicationSessionID`, `manifestID`, `assetID`, `assetVersion`, `deviceID`, `accountID`, `stage`, `actualByteCount`, `verifiedSHA256`, `failureCategory`, `failureMessage`, `committedRevision`, `createdAt`.
 - Delivery: `transferUserInfo` (durable), persisted before transmission (`watch.receipt.persisted`), applied idempotently by `receiptID` (`insertReceipt` returns false for duplicates).
 - The watch sends `durablyReceived` immediately after the verification job is persisted, and `availableOffline` only after verification, atomic installation, storage record and inventory update succeeded. Rejections carry a category and code.
-- The sender only advances the ledger to verified/installed/available when a receipt says so or when a verified inventory proves it. Out-of-order receipts never move an asset backwards (`WLREReceiptStage.isEarlier(than:)`).
+- The sender only advances the ledger to verified/installed/available when a receipt says so or when a verified inventory proves it. Out-of-order receipts never move an asset backwards.
 - `WLREWatchCommitReport` reports the committed revision, entity/asset counts and inventory digest. `WLREWatchCompletionReceipt` is emitted only when the watch independently finds every unique eligible asset of the committed revision installed and verified (including the empty-library case). It reports `complete` or `completeWithUnavailable` (restricted tracks present).
 
 ---
@@ -256,7 +256,7 @@ Sender-side `transferFile` completion is not proof of installation. The watch ge
 - **Disable Automatic Download Library:** stops automatic scheduling only; existing downloads and metadata stay.
 - **Remove Downloaded Music:** deletes only the selected watch's verified audio (skipping assets leased by active playback and reporting them), keeps metadata and manifests, clears staged/queued work for that watch, and suppresses automatic re-download (SQLite kv `wlre.suppressedRevision`) until the library revision changes or Download Now is used.
 
-`updateApplicationContext` carries only the replaceable aggregate summary (`WLRECoordinator`/`WLREReplicationEngine` context update with progress headline, revision, counts); losing or replacing it never loses work because all work is persisted in SQLite.
+`updateApplicationContext` carries only the replaceable aggregate summary: the latest manifest root envelope is mirrored as application context when it is submitted by user info, so a newly launched watch can pick up the current root without waiting for the user-info transfer. Losing or replacing it never loses work because every job and manifest is persisted in SQLite, and the watch treats a repeated root idempotently.
 
 ---
 

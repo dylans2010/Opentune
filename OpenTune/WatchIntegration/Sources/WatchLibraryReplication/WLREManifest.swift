@@ -93,46 +93,6 @@ public enum WLREAssetIdentityResolver {
     }
 }
 
-/// Groups logical tracks that can share one physical file. Deduplication never
-/// crosses account or licensing boundaries: the caller passes only assets in
-/// the same scope.
-public enum WLREAssetDeduplicationEngine {
-    /// Unique physical transfers keyed by the strongest identity we have:
-    /// verified content digest when present, otherwise asset id + version.
-    public static func transferGroups(_ assets: [WLREDesiredAsset]) -> [String: [WLREDesiredAsset]] {
-        var groups: [String: [WLREDesiredAsset]] = [:]
-        for asset in assets where asset.eligibility.isEligible {
-            let key: String
-            if let sha = asset.expectedSHA256, WLREDigest.isValidSHA256Hex(sha) {
-                key = "sha|\(sha)"
-            } else {
-                key = "asset|\(asset.assetID)|\(asset.assetVersion)"
-            }
-            groups[key, default: []].append(asset)
-        }
-        return groups
-    }
-
-    /// Bytes required when every transfer group is counted once.
-    public static func deduplicatedEligibleBytes(_ assets: [WLREDesiredAsset]) -> Int64 {
-        let groups = transferGroups(assets)
-        var total: Int64 = 0
-        for (_, members) in groups {
-            let bytes = members.compactMap(\.expectedByteCount).max() ?? 0
-            total = WLREStorageMath.addingClamped(total, bytes)
-        }
-        return total
-    }
-
-    /// Groups that still need a physical transfer: no member is already
-    /// available offline.
-    public static func missingTransferGroups(_ assets: [WLREDesiredAsset], offlineAssetIDs: Set<String>) -> [[WLREDesiredAsset]] {
-        transferGroups(assets).values.filter { group in
-            !group.contains { offlineAssetIDs.contains($0.assetID) }
-        }
-    }
-}
-
 // MARK: - Manifest builder (streaming, paginated)
 
 public struct WLREManifestPageDigestInput: Codable, Sendable, Equatable {

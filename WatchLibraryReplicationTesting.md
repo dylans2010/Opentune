@@ -96,7 +96,6 @@ Note on the large tests: “50 000 logical tracks” uses generated metadata and
 | `testAdaptiveWindowDecisions` | File/byte window, single oversized asset allowed when window empty, constrained mode |
 | `testSingleFlightGateCoalescesConcurrentRequestsWithoutLosingTriggers` | Pending request produces a follow-up pass |
 | `testSessionStateMachineTransitions` | Valid transitions, blocked/paused/complete behavior, history bound |
-| `testEnumerationGuardDetectsRepeatedCursorsAndNoProgress` | Repeated cursor, nil cursor, no-progress, complete page without cursor |
 
 ### 1.5 `WLREStagingAndReplicationTests.swift` — staging tests
 
@@ -223,7 +222,7 @@ Record actual measurements (memory, CPU, duration, transfer window behaviour, st
 
 Because no compiler exists here, the following were the only automated checks actually executed:
 
-- String/comment-aware delimiter balance (braces, brackets, parentheses) across 31 new/modified Swift files: 0 problems.
+- String/comment-aware delimiter balance (braces, brackets, parentheses) across all new WLRE Swift files and the edited integration files (directory scan covers 51 Swift files): 0 problems.
 - Cross-check that every `store.<member>` used by engine/coordinator/receiver files exists as a public member of `WLREPersistentStore`: 0 unknown members.
 - Cross-check that every referenced `WLRE*` type name used by the new files resolves to a declared type in the shared core or local files: 0 unresolved (after accounting for local types and nested types).
 - `OpenTune/Info.plist` parsed as XML after adding the two background identifiers.

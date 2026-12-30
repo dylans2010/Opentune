@@ -309,6 +309,7 @@ final class WLREWatchReceiver {
             try? FileManager.default.removeItem(at: pageJournal)
         }
         store.appendEvent(category: "manifest", name: WLREEventName.manifestPageReceived, correlationID: page.manifestID.uuidString, number: Double(page.pageIndex))
+        store.appendEvent(category: "manifest", name: WLREEventName.manifestPageVerified, correlationID: page.manifestID.uuidString, number: Double(page.pageIndex))
         await tryCommitManifestIfReady(now: now)
     }
 

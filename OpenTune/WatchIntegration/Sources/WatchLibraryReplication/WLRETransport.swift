@@ -104,8 +104,6 @@ public enum WLREEnvelopeCodec {
 /// Outcome of one transport submission attempt.
 public enum WLRETransportSubmissionResult: Sendable, Equatable {
     case submitted
-    case alreadyOutstanding
-    case cancelled
     case failed(WLREFailureCategory, String)
 }
 
@@ -171,14 +169,4 @@ public enum WLREFailureClassifier {
         return (.interrupted, "unknown")
     }
 
-    /// SQLite errors are database transaction failures and recoverable.
-    public static func classifyHTTPStatus(_ status: Int) -> (category: WLREFailureCategory, code: String)? {
-        switch status {
-        case 200...299: return nil
-        case 401, 403: return (.expiredSourceAuthorization, "http\(status)")
-        case 404, 410: return (.remoteSourceResolution, "http\(status)")
-        case 408, 429, 500...599: return (.temporaryConnectivity, "http\(status)")
-        default: return (.remoteSourceResolution, "http\(status)")
-        }
-    }
 }

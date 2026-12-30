@@ -1,86 +1,14 @@
 import Foundation
 
-// MARK: - Library enumeration contract
-
-public struct WLRELibraryEnumerationPage: Sendable, Equatable {
-    public var snapshotID: UUID
-    public var cursor: String?
-    public var records: [WLRELibraryEntityRecord]
-    public var discoveredTrackCount: Int
-    public var discoveredAssetCount: Int
-    public var isComplete: Bool
-    public var sourceIdentifier: String
-
-    public init(
-        snapshotID: UUID,
-        cursor: String?,
-        records: [WLRELibraryEntityRecord],
-        discoveredTrackCount: Int,
-        discoveredAssetCount: Int,
-        isComplete: Bool = false,
-        sourceIdentifier: String = "library"
-    ) {
-        self.snapshotID = snapshotID
-        self.cursor = cursor
-        self.records = records
-        self.discoveredTrackCount = discoveredTrackCount
-        self.discoveredAssetCount = discoveredAssetCount
-        self.isComplete = isComplete
-        self.sourceIdentifier = sourceIdentifier
-    }
-}
-
-/// The engine never reads a SwiftUI collection or a partially loaded list. It
-/// asks an enumerator that owns the authoritative library database. Pages are
-/// cursor based and have no artificial maximum count.
-public protocol WLRELibraryEnumerator: Sendable {
-    func beginEnumeration(accountID: String, deviceID: String) async throws -> WLRELibraryEnumerationPage
-    func enumerationPage(cursor: String, snapshotID: UUID) async throws -> WLRELibraryEnumerationPage
-}
-
+/// Library source failures raised by the enumeration host. A failure never
+/// completes an enumeration: the reconcile pass keeps the previous revision
+/// and retries later.
 public enum WLREEnumerationError: Error, LocalizedError, Equatable, Sendable {
-    case repeatedCursor(String)
-    case invalidCursor(String)
-    case noProgress
     case sourceUnavailable(String)
-    case sourceFailed(String)
-    case cancelled
 
     public var errorDescription: String? {
         switch self {
-        case .repeatedCursor: return "The library source returned the same cursor twice."
-        case .invalidCursor: return "The library source returned an invalid cursor."
-        case .noProgress: return "The library source stopped returning records before it finished."
         case .sourceUnavailable(let source): return "The library source \(source) is not available."
-        case .sourceFailed(let source): return "The library source \(source) failed to read."
-        case .cancelled: return "Library discovery was cancelled."
-        }
-    }
-}
-
-/// Guards one cursor walk against repeated cursors, empty pages that claim
-/// more work and absurd cursor values.
-public struct WLREEnumerationGuard: Sendable {
-    private var seenCursors = Set<String>()
-    private var emptyPageCount = 0
-    public private(set) var discoveredRecords = 0
-
-    public init() {}
-
-    public mutating func accept(_ page: WLRELibraryEnumerationPage) throws {
-        discoveredRecords += page.records.count
-        guard !page.isComplete else { return }
-        guard let cursor = page.cursor, !cursor.isEmpty, cursor.count <= 512 else {
-            throw WLREEnumerationError.invalidCursor(page.cursor ?? "nil")
-        }
-        guard seenCursors.insert(cursor).inserted else {
-            throw WLREEnumerationError.repeatedCursor(cursor)
-        }
-        if page.records.isEmpty {
-            emptyPageCount += 1
-            if emptyPageCount >= 4 { throw WLREEnumerationError.noProgress }
-        } else {
-            emptyPageCount = 0
         }
     }
 }
@@ -518,8 +446,6 @@ public enum WLREStorageReservationPlanner {
 public enum WLREWindowDecision: Sendable, Equatable {
     case allow
     case waitForWindow
-    case waitForWatchStorage(needed: Int64, available: Int64?)
-    case waitForWatchCapacityReport
     case constrained
 }
 

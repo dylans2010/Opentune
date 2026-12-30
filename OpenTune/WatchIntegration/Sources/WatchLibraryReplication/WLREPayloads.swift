@@ -168,21 +168,3 @@ public struct WLREFailureReport: Codable, Sendable, Equatable {
         self.occurredAt = occurredAt
     }
 }
-
-/// Small payload used by the sender to request an inventory digest or tell
-/// the watch which manifest revision is current.
-public struct WLREManifestAnnouncement: Codable, Sendable, Equatable {
-    public var manifestID: UUID
-    public var libraryRevision: Int64
-    public var expectedPageCount: Int
-    public var expectedEntityCount: Int
-    public var expectedAssetCount: Int
-
-    public init(manifestID: UUID, libraryRevision: Int64, expectedPageCount: Int, expectedEntityCount: Int, expectedAssetCount: Int) {
-        self.manifestID = manifestID
-        self.libraryRevision = libraryRevision
-        self.expectedPageCount = expectedPageCount
-        self.expectedEntityCount = expectedEntityCount
-        self.expectedAssetCount = expectedAssetCount
-    }
-}

@@ -129,10 +129,6 @@ public struct WLRETransportEnvelope: Codable, Sendable, Equatable {
     }
 
     public var kind: WLREMessageKind? { WLREMessageKind(rawValue: payloadKind) }
-
-    public func encoded() throws -> Data {
-        try WLRECodec.encode(self)
-    }
 }
 
 public struct WLREValidationContext: Sendable {
@@ -360,12 +356,6 @@ public enum WLREReceiptStage: String, Codable, Sendable, CaseIterable, Comparabl
 
     public static func < (lhs: WLREReceiptStage, rhs: WLREReceiptStage) -> Bool {
         lhs.order < rhs.order
-    }
-
-    /// Never regress a verified installed asset because a delayed receipt for
-    /// an earlier stage arrived.
-    public func isEarlier(than other: WLREReceiptStage) -> Bool {
-        other != .rejected && order < other.order
     }
 }
 
@@ -622,11 +612,6 @@ public enum WLREStorageCapacityState: Codable, Sendable, Equatable {
     case temporarilyUnavailable
     case insufficient(requiredBytes: Int64)
 
-    public var knownAvailableBytes: Int64? {
-        if case .known(let bytes) = self { return bytes }
-        return nil
-    }
-
     public var title: String {
         switch self {
         case .known(let bytes): return "\(WLREFormatter.bytes(bytes)) available"
@@ -656,8 +641,6 @@ public enum WLRELibraryEntityType: String, Codable, Sendable, CaseIterable {
     case album
     case artist
     case favorite
-    case savedAlbum
-    case savedArtist
 }
 
 /// One entity record inside a manifest page. Optional fields keep the wire
@@ -1157,17 +1140,4 @@ public enum WLREStorageMath {
         return total
     }
 
-    public static func multiplyingClamped(_ lhs: Int64, _ rhs: Int64) -> Int64 {
-        let (value, overflow) = max(0, lhs).multipliedReportingOverflow(by: max(0, rhs))
-        return overflow ? Int64.max : value
-    }
-
-    /// Turns a probe result into an explicit capacity state. A nil reading is
-    /// unknown, never zero.
-    public static func capacityState(availableBytes: Int64?, probeFailed: Bool = false) -> WLREStorageCapacityState {
-        guard let availableBytes else {
-            return probeFailed ? .temporarilyUnavailable : .unknown
-        }
-        return .known(availableBytes: max(0, availableBytes))
-    }
 }
