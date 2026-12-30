@@ -18,6 +18,10 @@ import {
   API_VERSION, PRODUCTION_CREDENTIAL_NAME, apiRelativePath, credentialVerifier, generateCredentialKeyId,
   generateGenerationSecret, planRank, routeSegments,
 } from "../_shared/api_pure.ts";
+import {
+  FEATURE_FLAGS_CONFIG_KEY, FEATURE_FLAGS_FILE_NAME, diffFeatureFlags, parseFeatureFlagsPlist,
+  storedPlistFromConfigValue, type ParsedFeatureFlags,
+} from "../_shared/feature_flags.ts";
 import { broadcastEntitlementChange, requireAdmin, type AdminIdentity, type Auth0Identity } from "../_shared/server.ts";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 
@@ -740,11 +744,87 @@ async function handle(req: Request): Promise<Response> {
           ok: true, credential: data as Record<string, unknown>, secret: material.secret,
           warning: "Copy this secret once into the website server secret manager. It is never shown again. Do not store it in the Management app.",
         }, action === "create" ? 201 : 200, path, req, rid,
-        { "X-PK-Provisioning:": "one-time", "Clear-Site-Data": "\"cache\"" });
+        { "X-PK-Provisioning": "one-time", "Clear-Site-Data": "\"cache\"" });
         await idem.complete(response, null);
         return response;
       }
       return apiError("NOT_FOUND", "Unknown credential route.", 404, path, req, rid);
+    }
+
+    // --- Global feature flags (FeatureFlags.plist in pk_configuration) ---
+    if (path === "/admin/feature-flags" && method === "GET") {
+      const { data, error } = await client.schema("pk_private").from("pk_configuration")
+        .select("value, updated_at, updated_by").eq("key", FEATURE_FLAGS_CONFIG_KEY).maybeSingle();
+      if (error) return apiError("BACKEND_UNAVAILABLE", "Could not load feature flags.", 503, path, req, rid);
+      const plist = storedPlistFromConfigValue(data?.value);
+      return apiJson({
+        ok: true, name: FEATURE_FLAGS_FILE_NAME, key: FEATURE_FLAGS_CONFIG_KEY,
+        configured: Boolean(plist), plist: plist ?? null,
+        updated_at: data?.updated_at ?? null, updated_by: data?.updated_by ?? null,
+      }, 200, path, req, rid);
+    }
+    if (path === "/admin/feature-flags" && method === "POST") {
+      const plist = typeof body.plist === "string" ? body.plist : "";
+      const validation = parseFeatureFlagsPlist(plist);
+      if (!validation.ok || !validation.data) {
+        return apiError("INVALID_FEATURE_FLAGS_PLIST", validation.message ?? "FeatureFlags.plist is not valid.", 400, path, req, rid);
+      }
+      const next = validation.data;
+      const reason = sanitizeText(body.reason, 300) ?? "updated_via_management";
+      const idem = await idempotency(client, "feature_flags.update", admin.userId, req, body, path);
+      if (idem.replay) return idem.replay;
+      const { data: current, error: readError } = await client.schema("pk_private").from("pk_configuration")
+        .select("value, updated_at").eq("key", FEATURE_FLAGS_CONFIG_KEY).maybeSingle();
+      if (readError) {
+        const failed = apiError("BACKEND_UNAVAILABLE", "Could not read the current feature flags.", 503, path, req, rid);
+        await idem.complete(failed, null);
+        return failed;
+      }
+      const base = sanitizeText(body.base_updated_at, 64);
+      if (base && current?.updated_at && String(current.updated_at) !== base) {
+        const conflict = apiError("FEATURE_FLAGS_CONFLICT", "Feature flags changed since this view loaded. Refresh before saving.", 409, path, req, rid);
+        await idem.complete(conflict, null);
+        return conflict;
+      }
+      let previous: ParsedFeatureFlags | null = null;
+      const previousPlist = storedPlistFromConfigValue(current?.value);
+      if (previousPlist) {
+        const parsedPrevious = parseFeatureFlagsPlist(previousPlist);
+        if (parsedPrevious.ok && parsedPrevious.data) previous = parsedPrevious.data;
+      }
+      const summary = diffFeatureFlags(previous, next);
+      const now = new Date().toISOString();
+      const { data: saved, error: saveError } = await client.schema("pk_private").from("pk_configuration").upsert({
+        key: FEATURE_FLAGS_CONFIG_KEY,
+        value: { name: FEATURE_FLAGS_FILE_NAME, format: "plist-xml", plist },
+        updated_at: now,
+        updated_by: admin.userId,
+      }, { onConflict: "key" }).select("updated_at, updated_by").single();
+      if (saveError) {
+        const failed = apiError("BACKEND_UNAVAILABLE", "Could not save feature flags.", 503, path, req, rid);
+        await idem.complete(failed, null);
+        return failed;
+      }
+      await writeAudit(client, admin, "feature_flags.updated", "feature_flags", FEATURE_FLAGS_CONFIG_KEY, {
+        reason,
+        flags_count: summary.flags_count,
+        enabled_count: summary.enabled_count,
+        config_count: summary.config_count,
+        added_flags: summary.added_flags,
+        removed_flags: summary.removed_flags,
+        changed_flags: summary.changed_flags,
+        added_config: summary.added_config,
+        removed_config: summary.removed_config,
+        changed_config: summary.changed_config,
+      });
+      const response = apiJson({
+        ok: true, name: FEATURE_FLAGS_FILE_NAME, key: FEATURE_FLAGS_CONFIG_KEY,
+        configured: true, plist,
+        updated_at: saved?.updated_at ?? now, updated_by: saved?.updated_by ?? admin.userId,
+        summary,
+      }, 200, path, req, rid);
+      await idem.complete(response, null);
+      return response;
     }
     if (path === "/admin/overview" && method === "GET") {
       const { data: keys } = await client.schema("pk_private").from("pk_license_keys")
@@ -766,11 +846,97 @@ async function handle(req: Request): Promise<Response> {
       const { count: activeMemberships } = await client.schema("pk_private").from("pk_user_entitlements")
         .select("id", { count: "exact", head: true }).is("revoked_at", null).gt("expires_at", new Date().toISOString());
       return apiJson({
-        ok: true, stats: {
+        ok: true, actor_role: admin.role, stats: {
           total, available, redeemed, revoked, expired, disabled,
           active_devices: activeDevices ?? 0, active_memberships: activeMemberships ?? 0,
         },
       }, 200, path, req, rid);
+    }
+    if (path === "/admin/device-limits" && method === "GET") {
+      const { data: plans } = await client.from("pk_plans")
+        .select("id, name, is_enabled, is_public, is_free, display_priority, max_devices, metadata")
+        .order("display_priority", { ascending: true });
+      const { data: bindings } = await client.schema("pk_private").from("pk_device_bindings")
+        .select("license_key_id").eq("status", "active").limit(100000);
+      const keyIds = [...new Set((bindings ?? []).map((b) => String(b.license_key_id)))];
+      const keyPlanById = new Map<string, string>();
+      for (let i = 0; i < keyIds.length; i += 200) {
+        const { data: keys } = await client.schema("pk_private").from("pk_license_keys")
+          .select("id, plan_id").in("id", keyIds.slice(i, i + 200));
+        for (const key of keys ?? []) keyPlanById.set(String(key.id), String(key.plan_id));
+      }
+      const usage = new Map<string, number>();
+      for (const binding of bindings ?? []) {
+        const planId = keyPlanById.get(String(binding.license_key_id));
+        if (planId) usage.set(planId, (usage.get(planId) ?? 0) + 1);
+      }
+      return apiJson({
+        ok: true,
+        plans: (plans ?? []).map((plan) => ({
+          ...plan,
+          device_policy: devicePolicyFor(plan as Record<string, unknown>),
+          active_bindings: usage.get(String(plan.id)) ?? 0,
+        })),
+        config: await client.schema("pk_private").from("pk_configuration")
+          .select("key, value").in("key", ["replacement_challenge_ttl_seconds", "playback_lease_ttl_seconds"])
+          .then((r) => r.data ?? []),
+      }, 200, path, req, rid);
+    }
+    if (path === "/admin/idempotency" && method === "GET") {
+      const { limit, offset } = parsePagination(Object.fromEntries(url.searchParams.entries()));
+      const scope = url.searchParams.get("scope");
+      const status = url.searchParams.get("status");
+      let query = client.schema("pk_private").from("pk_api_idempotency")
+        .select("scope, actor_key, idempotency_key, request_hash, status, status_code, created_at, expires_at", { count: "exact" });
+      if (scope) query = query.eq("scope", scope);
+      if (status) query = query.eq("status", status);
+      const { data, count, error } = await query.order("created_at", { ascending: false }).range(offset, offset + limit - 1);
+      if (error) return apiError("BACKEND_UNAVAILABLE", "Could not load idempotency records.", 503, path, req, rid);
+      return apiJson({ ok: true, records: data ?? [], total: count ?? 0 }, 200, path, req, rid);
+    }
+    if (path === "/admin/devices" && method === "GET") {
+      const limit = Math.min(200, Math.max(1, Number(url.searchParams.get("limit") ?? 100)));
+      const accountId = url.searchParams.get("account_id");
+      const status = url.searchParams.get("status");
+      let regQuery = client.schema("pk_private").from("pk_device_registrations")
+        .select("device_id, account_id, platform, device_name, installation_public_key, status, registered_at, last_seen_at", { count: "exact" });
+      let challengeQuery = client.schema("pk_private").from("pk_device_challenges")
+        .select("id, account_id, device_id, purpose, expires_at, consumed_at, created_at", { count: "exact" });
+      let bindingQuery = client.schema("pk_private").from("pk_device_bindings")
+        .select("id, account_id, license_key_id, entitlement_id, device_id, device_name, platform, status, activated_at, last_verified_at, removed_at, removal_reason", { count: "exact" });
+      if (accountId) {
+        regQuery = regQuery.eq("account_id", accountId);
+        challengeQuery = challengeQuery.eq("account_id", accountId);
+        bindingQuery = bindingQuery.eq("account_id", accountId);
+      }
+      if (status) {
+        regQuery = regQuery.eq("status", status);
+        bindingQuery = bindingQuery.eq("status", status);
+      }
+      const [regs, challenges, bindings] = await Promise.all([
+        regQuery.order("registered_at", { ascending: false }).limit(limit),
+        challengeQuery.order("created_at", { ascending: false }).limit(limit),
+        bindingQuery.order("activated_at", { ascending: false }).limit(limit),
+      ]);
+      if (regs.error || challenges.error || bindings.error) {
+        return apiError("BACKEND_UNAVAILABLE", "Could not load device records.", 503, path, req, rid);
+      }
+      return apiJson({
+        ok: true,
+        registrations: regs.data ?? [], registrations_total: regs.count ?? 0,
+        challenges: challenges.data ?? [], challenges_total: challenges.count ?? 0,
+        bindings: bindings.data ?? [], bindings_total: bindings.count ?? 0,
+      }, 200, path, req, rid);
+    }
+    if (path === "/admin/replacement-challenges" && method === "GET") {
+      const { limit, offset } = parsePagination(Object.fromEntries(url.searchParams.entries()));
+      const accountId = url.searchParams.get("account_id");
+      let query = client.schema("pk_private").from("pk_replacement_challenges")
+        .select("id, account_id, device_id, old_key_id, old_entitlement_id, old_version, expires_at, consumed_at, created_at", { count: "exact" });
+      if (accountId) query = query.eq("account_id", accountId);
+      const { data, count, error } = await query.order("created_at", { ascending: false }).range(offset, offset + limit - 1);
+      if (error) return apiError("BACKEND_UNAVAILABLE", "Could not load replacement challenges.", 503, path, req, rid);
+      return apiJson({ ok: true, challenges: data ?? [], total: count ?? 0 }, 200, path, req, rid);
     }
     // --- Activation keys: create more keys, list, inspect, revoke current key, replace ---
     if (path === "/admin/keys" && method === "GET") {
@@ -1060,6 +1226,36 @@ async function handle(req: Request): Promise<Response> {
         return apiJson({ ok: true, ...(data as Record<string, unknown>) }, 200, path, req, rid);
       }
     }
+    if (path === "/admin/credentials" && method === "GET") {
+      if (admin.role !== "owner") {
+        return apiError("ADMIN_FORBIDDEN", "Only the owner can view production credential metadata.", 403, path, req, rid);
+      }
+      return apiJson({ ok: true, ...(await buildGenerationCredentialPayload(client)) }, 200, path, req, rid);
+    }
+    if (path === "/admin/security/restrictions" && method === "GET") {
+      const { limit, offset } = parsePagination(Object.fromEntries(url.searchParams.entries()));
+      const accountId = url.searchParams.get("account_id");
+      const status = url.searchParams.get("status");
+      let query = client.schema("pk_private").from("pk_account_restrictions")
+        .select("id, account_id, restriction_type, reason, status, created_at, restored_at, restore_reason", { count: "exact" });
+      if (accountId) query = query.eq("account_id", accountId);
+      if (status) query = query.eq("status", status);
+      const { data, count, error } = await query.order("created_at", { ascending: false }).range(offset, offset + limit - 1);
+      if (error) return apiError("BACKEND_UNAVAILABLE", "Could not load account restrictions.", 503, path, req, rid);
+      return apiJson({ ok: true, restrictions: data ?? [], total: count ?? 0 }, 200, path, req, rid);
+    }
+    if (path === "/admin/security/sessions" && method === "GET") {
+      const { limit, offset } = parsePagination(Object.fromEntries(url.searchParams.entries()));
+      const accountId = url.searchParams.get("account_id");
+      const status = url.searchParams.get("status");
+      let query = client.schema("pk_private").from("pk_playback_sessions")
+        .select("id, account_id, device_id, entitlement_id, status, acquired_at, refreshed_at, expires_at, released_at, metadata", { count: "exact" });
+      if (accountId) query = query.eq("account_id", accountId);
+      if (status) query = query.eq("status", status);
+      const { data, count, error } = await query.order("acquired_at", { ascending: false }).range(offset, offset + limit - 1);
+      if (error) return apiError("BACKEND_UNAVAILABLE", "Could not load playback sessions.", 503, path, req, rid);
+      return apiJson({ ok: true, sessions: data ?? [], total: count ?? 0 }, 200, path, req, rid);
+    }
     if (path === "/admin/fulfillments" && method === "GET") {
       const { limit, offset } = parsePagination(Object.fromEntries(url.searchParams.entries()));
       const { data, count } = await client.schema("pk_private").from("pk_fulfillments")
@@ -1155,6 +1351,23 @@ async function handle(req: Request): Promise<Response> {
       const { data, count } = await query.order("created_at", { ascending: false }).range(offset, offset + limit - 1);
       return apiJson({ ok: true, events: data ?? [], total: count ?? 0 }, 200, path, req, rid);
     }
+    if (seg[1] === "security" && seg[2] === "events" && seg[3] && seg[4] === "review" && method === "POST") {
+      if (admin.role !== "admin" && admin.role !== "owner") {
+        return apiError("ADMIN_FORBIDDEN", "Only administrators can review security events.", 403, path, req, rid);
+      }
+      const reviewStatus = sanitizeText(body.reviewStatus, 32);
+      if (reviewStatus !== "reviewed" && reviewStatus !== "dismissed" && reviewStatus !== "open") {
+        return apiError("INVALID_REQUEST", "reviewStatus must be reviewed, dismissed or open.", 400, path, req, rid);
+      }
+      const { data, error } = await client.schema("pk_private").from("pk_security_events")
+        .update({ review_status: reviewStatus }).eq("id", seg[3])
+        .select("id, account_id, event_type, severity, device_id, license_key_id, actor, details, review_status, policy_version, created_at")
+        .maybeSingle();
+      if (error) return apiError("BACKEND_UNAVAILABLE", "Could not update the security event.", 503, path, req, rid);
+      if (!data) return apiError("NOT_FOUND", "Security event not found.", 404, path, req, rid);
+      await writeAudit(client, admin, "security_event.reviewed", "security_event", seg[3], { review_status: reviewStatus });
+      return apiJson({ ok: true, event: data }, 200, path, req, rid);
+    }
     if (seg[1] === "security" && seg[2] === "sessions" && seg[3] && seg[4] === "revoke" && method === "POST") {
       if (admin.role !== "admin" && admin.role !== "owner" && admin.role !== "support") {
         return apiError("ADMIN_FORBIDDEN", "Your role cannot revoke sessions.", 403, path, req, rid);
@@ -1217,9 +1430,18 @@ async function handle(req: Request): Promise<Response> {
         failed_patreon_events: failedEvents ?? 0, failed_admin_jobs: failedJobs ?? 0,
       }, 200, path, req, rid);
     }
+    if (path === "/admin/jobs" && method === "GET") {
+      const { limit, offset } = parsePagination(Object.fromEntries(url.searchParams.entries()));
+      const status = url.searchParams.get("status");
+      let query = client.schema("pk_private").from("pk_admin_jobs")
+        .select("id, actor_user_id, action, status, total, completed, results, created_at, updated_at", { count: "exact" });
+      if (status) query = query.eq("status", status);
+      const { data, count } = await query.order("created_at", { ascending: false }).range(offset, offset + limit - 1);
+      return apiJson({ ok: true, jobs: data ?? [], total: count ?? 0 }, 200, path, req, rid);
+    }
     if (seg[1] === "jobs" && seg[2] && seg.length === 3 && method === "GET") {
       const { data } = await client.schema("pk_private").from("pk_admin_jobs")
-        .select("id, action, status, total, completed, results, created_at, updated_at").eq("id", seg[2]).maybeSingle();
+        .select("id, actor_user_id, action, status, total, completed, results, created_at, updated_at").eq("id", seg[2]).maybeSingle();
       if (!data) return apiError("NOT_FOUND", "Job not found.", 404, path, req, rid);
       return apiJson({ ok: true, job: data }, 200, path, req, rid);
     }

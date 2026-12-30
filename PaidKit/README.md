@@ -10,6 +10,11 @@ contains:
   management, offline snapshot verification, Keychain cache and feature access.
 - **Admin Console** (`admin/`): private TypeScript web console, "Listenify Admin —
   Paid Plans".
+- **Native Management app** (`Management/`): Swift 6 SwiftUI macOS app for the
+  versioned Management API covering device limits, credential registry,
+  idempotency, device registrations/proof challenges/bindings, fulfillments,
+  replacement challenges, security events, restrictions, playback sessions, jobs
+  and atomic RPCs.
 - **Documentation** (this folder).
 
 ## Scope
@@ -107,6 +112,28 @@ npm run dev                  # http://127.0.0.1:5173
 
 Create the first administrator by adding an Auth0-free Supabase Auth user and a
 row in `pk_private.pk_admin_roles`. See [AdminConsole.md](AdminConsole.md).
+
+### 2b. Native Swift Management app
+
+```bash
+cd PaidKit/Management
+swift build
+swift run ListenifyManagement
+```
+
+The macOS SwiftUI app signs in with a Supabase Auth administrator account and
+stores only that session in the system Keychain. It talks to `/pk-api/v1/admin`
+with native `URLSession`. It never stores a service-role key or a production
+generation secret. Owner credential actions ask for the administrator password
+again for the step-up token and show a new secret once.
+
+Before launch, create the administrator in Supabase Auth and add its role row:
+
+```sql
+insert into pk_private.pk_admin_roles (user_id, role)
+select id, 'owner' from auth.users where email = 'admin@example.com'
+on conflict (user_id) do update set role = excluded.role;
+```
 
 ### 3. Native app
 

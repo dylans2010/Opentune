@@ -140,7 +140,11 @@ plus an explicit row in `pk_private.pk_admin_roles`. Roles are `viewer`, `suppor
 
 | Method | Path | Minimum role | Purpose |
 |---|---|---|---|
-| GET | `/admin/overview` | viewer | Real counts: keys, active devices, active memberships. |
+| GET | `/admin/overview` | viewer | Real counts: keys, active devices, active memberships, signed-in `actor_role`. |
+| GET | `/admin/device-limits` | viewer | Plan device limits, effective policy, active binding counts and related TTL policy. |
+| GET | `/admin/credentials` | owner | Production credential metadata and version history (never secret/verifier). |
+| GET | `/admin/idempotency` | viewer | Paginated idempotency metadata (`scope`, `status` filters; response bodies omitted). |
+| GET | `/admin/devices` | viewer | Device registrations, proof challenge metadata (no nonce) and bindings (`account_id`, `status` filters). |
 | GET | `/admin/keys` | viewer | Paginated/filterable masked key list (`status`, `plan_id`, `search`). |
 | POST | `/admin/keys` | admin | Create one manual activation key (plaintext once). |
 | POST | `/admin/keys/batch` | admin | Create a bounded batch (default max 500, configurable via `max_batch_quantity`). |
@@ -164,6 +168,11 @@ plus an explicit row in `pk_private.pk_admin_roles`. Roles are `viewer`, `suppor
 | GET | `/admin/patreon/events` | viewer | Sanitized webhook metadata. |
 | POST | `/admin/patreon/events/:id/reconcile` | admin | Reconcile an actual event against provider state. |
 | GET | `/admin/security/events` | viewer | Security event list (`severity`, `account_id` filters). |
+| POST | `/admin/security/events/:id/review` | admin | Set review status (`reviewed`, `dismissed` or `open`) with audit. |
+| GET | `/admin/security/restrictions` | viewer | Account restriction list (`account_id`, `status` filters). |
+| GET | `/admin/security/sessions` | viewer | Playback lease list without token hashes (`account_id`, `status` filters). |
+| GET | `/admin/replacement-challenges` | viewer | Replacement challenge metadata without token hashes (`account_id` filter). |
+| GET | `/admin/jobs` | viewer | Paginated admin job list (`status` filter). |
 | POST | `/admin/security/sessions/:id/revoke` | support | Revoke a playback lease. |
 | POST | `/admin/security/accounts/:id/restrict` | admin | Apply a scoped manual review restriction. |
 | POST | `/admin/security/accounts/:id/restore` | admin | Restore a restricted account. |
