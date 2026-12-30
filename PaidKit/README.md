@@ -74,7 +74,8 @@ supabase db push --remote
 for fn in pk-get-plans pk-get-entitlements pk-redeem-key pk-generate-keys \
   pk-revoke-key pk-revoke-entitlement pk-admin-manage-plans \
   pk-admin-manage-features pk-admin-license-management pk-admin-audit \
-  pk-patreon-link pk-patreon-callback pk-patreon-webhook pk-admin-patreon; do
+  pk-patreon-link pk-patreon-callback pk-patreon-webhook pk-admin-patreon \
+  pk-api; do
   supabase functions deploy "$fn" --no-verify-jwt
 done
 ```
@@ -133,13 +134,17 @@ membership.
 | [AdminConsole.md](AdminConsole.md) | Console setup, admin bootstrap, day-to-day operations |
 | [Patreon.md](Patreon.md) | Patreon OAuth, webhooks, tier mapping, limits and blocked checks |
 | [FutureSubscriptions.md](FutureSubscriptions.md) | Payment provider boundary and exclusions |
+| [../API-Docs.md](../API-Docs.md) | Versioned `pk-api/v1` contract, Website API vs Management App API, API key management |
+| [../openapi.yaml](../openapi.yaml) | OpenAPI 3.1 specification for `pk-api/v1` |
+| [../SecurityAudit.md](../SecurityAudit.md) | Source security audit and open findings |
+| [../SecurityTests.md](../SecurityTests.md) | Test evidence and blocked verification matrix |
 
 ## Verification commands
 
 ```bash
 # Edge function pure-logic tests (sanitized fixtures)
 cd PaidKit/supabase/functions && \
-  deno test --allow-env tests/paidkit_test.ts tests/patreon_test.ts
+  deno test --allow-env tests/paidkit_test.ts tests/patreon_test.ts tests/api_test.ts
 
 # Admin Console typecheck + production build
 cd PaidKit/admin && npm run build

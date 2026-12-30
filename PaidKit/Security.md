@@ -39,11 +39,32 @@
 - Links are one-to-one on both account ID and Patreon user ID. Transfers need an
   explicit disconnect by the current account.
 
+## Versioned API (`pk-api/v1`)
+
+- `PRODUCTION_GENERATION_KEY` is stored only as an HMAC-SHA-256 verifier in
+  `pk_private.pk_api_credentials`, keyed by the separate `PK_GENERATION_PEPPER`.
+  One active version per name/environment is enforced by index and transaction.
+  Create/rotate/revoke require owner role plus a fresh `X-PK-Step-Up-Token`.
+- Service routes verify the credential on every request in constant time; no
+  positive cache. Revocation blocks future generation but keeps issued keys valid.
+- Browser CORS exists only on `POST/OPTIONS /me/fulfillment/claim` for exact
+  configured origins; `X-PK-Generation-Key` is never allowed in browser headers.
+- `/me/keys/redeem` requires an installed Ed25519 device key and signed challenge,
+  enforces plan device limits and rejects silent different-key replacement.
+- Key revocation cascades to device bindings, license entitlements and leases.
+- All API errors use generic invalid-key messages to avoid enumeration; admin
+  mutations write audit records and use durable idempotency.
+- Full audit, open findings and tests: `SecurityAudit.md`, `SecurityTests.md`,
+  `API-Docs.md`.
+
 ## Manual checks not yet performed
 
 - Live OAuth, webhook and token refresh against Patreon.
 - Device build and end-to-end tests.
 - Remote deployment of the Patreon migration and functions (needs approval).
+- Applying `20261230060000_paidkit_api_protection.sql` and running database
+  RLS/transaction/concurrency tests in an isolated Supabase environment.
+- Deploying `pk-api` and verifying live auth, CORS, device caps and replacement.
 
 ## Checklist before production
 

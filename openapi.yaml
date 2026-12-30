@@ -1,0 +1,808 @@
+openapi: 3.1.0
+info:
+  title: Listenify PaidKit API
+  version: 1.0.0
+  description: >-
+    Versioned PaidKit API implemented by PaidKit/supabase/functions/pk-api.
+    Source contract: API-Docs.md. Production deployment requires approval.
+servers:
+  - url: https://hgsnppteyotryzcslzvt.supabase.co/functions/v1/pk-api/v1
+    description: ListenifyPro production (not deployed yet; verify /health after deployment)
+tags:
+  - name: Public
+  - name: Website API
+  - name: Management App API
+  - name: Native Customer API
+  - name: Service API
+components:
+  securitySchemes:
+    userToken:
+      type: http
+      scheme: bearer
+      description: Auth0 user access token (issuer and audience checked server-side).
+    adminToken:
+      type: http
+      scheme: bearer
+      description: Supabase Auth admin access token backed by pk_private.pk_admin_roles.
+    stepUpToken:
+      type: apiKey
+      in: header
+      name: X-PK-Step-Up-Token
+      description: Fresh (<= 600 s) Supabase admin access token for the same owner user.
+    generationKey:
+      type: apiKey
+      in: header
+      name: X-PK-Generation-Key
+      description: Server-only PRODUCTION_GENERATION_KEY from the website secret manager.
+    projectApiKey:
+      type: apiKey
+      in: header
+      name: apikey
+      description: Client-safe Supabase publishable key.
+    idempotencyKey:
+      type: apiKey
+      in: header
+      name: Idempotency-Key
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [ok, error]
+      properties:
+        ok:
+          const: false
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            request_id:
+              type: string
+            details:
+              type: object
+    OkEnvelope:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          const: true
+  responses:
+    Error:
+      description: API error envelope
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+    Offset:
+      name: offset
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    KeyId:
+      name: keyId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    AccountId:
+      name: accountId
+      in: path
+      required: true
+      schema:
+        type: string
+    DeviceRef:
+      name: deviceId
+      in: path
+      required: true
+      schema:
+        type: string
+        description: Device binding UUID or device_id value.
+paths:
+  /health:
+    get:
+      tags: [Public]
+      summary: Minimal availability and API version
+      responses:
+        '200':
+          description: OK
+  /plans:
+    get:
+      tags: [Public]
+      summary: List enabled public plans with features and device limits
+      responses:
+        '200':
+          description: Plans
+        '429':
+          $ref: '#/components/responses/Error'
+  /plans/{planId}:
+    get:
+      tags: [Public]
+      summary: One enabled public plan
+      parameters:
+        - name: planId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Plan
+        '404':
+          $ref: '#/components/responses/Error'
+  /me:
+    get:
+      tags: [Native Customer API, Website API]
+      security: [{ userToken: [], projectApiKey: [] }]
+      summary: Safe current account summary
+      responses:
+        '200':
+          description: Account summary
+        '401':
+          $ref: '#/components/responses/Error'
+  /me/entitlements:
+    get:
+      tags: [Native Customer API, Website API]
+      security: [{ userToken: [], projectApiKey: [] }]
+      summary: Effective entitlements, device limit and active devices
+      responses:
+        '200':
+          description: Entitlement state
+  /me/membership:
+    get:
+      tags: [Website API, Native Customer API]
+      security: [{ userToken: [], projectApiKey: [] }]
+      summary: Safe verified Patreon membership state
+      responses:
+        '200':
+          description: Membership state
+  /me/membership/refresh:
+    post:
+      tags: [Website API, Native Customer API]
+      security: [{ userToken: [], projectApiKey: [] }]
+      summary: Re-verify linked Patreon membership
+      responses:
+        '200':
+          description: Reconciled state
+        '404':
+          $ref: '#/components/responses/Error'
+  /me/patreon/link:
+    post:
+      tags: [Website API, Native Customer API]
+      security: [{ userToken: [], projectApiKey: [] }]
+      summary: Start Patreon OAuth or return already-linked state
+      responses:
+        '200':
+          description: Authorize URL or existing link
+  /me/patreon/unlink:
+    post:
+      tags: [Website API, Native Customer API]
+      security: [{ userToken: [], projectApiKey: [] }]
+      summary: Disconnect Patreon; removes only Patreon grant
+      responses:
+        '200':
+          description: Unlinked state
+  /me/fulfillment:
+    get:
+      tags: [Website API]
+      security: [{ userToken: [], projectApiKey: [] }]
+      summary: Eligibility and fulfillment history
+      responses:
+        '200':
+          description: Fulfillment state
+  /me/fulfillment/claim:
+    post:
+      tags: [Website API]
+      security: [{ userToken: [], projectApiKey: [] }, { idempotencyKey: [] }]
+      summary: Claim one account-bound key after verified paid Patreon membership
+      description: >-
+        The only customer auto-issuance path. Route-specific exact-origin CORS is
+        allowed for this route only. Plan comes from verified provider state.
+      responses:
+        '200':
+          description: Key issued once or already issued metadata
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /me/keys:
+    get:
+      tags: [Native Customer API, Website API]
+      security: [{ userToken: [], projectApiKey: [] }]
+      summary: Own masked key metadata and active devices
+      responses:
+        '200':
+          description: Keys
+  /me/keys/{keyId}:
+    get:
+      tags: [Native Customer API, Website API]
+      security: [{ userToken: [], projectApiKey: [] }]
+      summary: One owned key with activation metadata
+      parameters:
+        - $ref: '#/components/parameters/KeyId'
+      responses:
+        '200':
+          description: Key
+        '404':
+          $ref: '#/components/responses/Error'
+  /me/keys/redeem:
+    post:
+      tags: [Native Customer API]
+      security: [{ userToken: [], projectApiKey: [] }, { idempotencyKey: [] }]
+      summary: Activate key on current proven device; preview/confirm different-key replacement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key, deviceId, proof]
+              properties:
+                key:
+                  type: string
+                deviceId:
+                  type: string
+                deviceName:
+                  type: string
+                platform:
+                  type: string
+                confirmation_token:
+                  type: string
+                proof:
+                  type: object
+                  required: [challengeId, signature]
+                  properties:
+                    challengeId:
+                      type: string
+                      format: uuid
+                    signature:
+                      type: string
+      responses:
+        '200':
+          description: Device activated or replacement committed
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /me/devices:
+    get:
+      tags: [Native Customer API, Website API]
+      security: [{ userToken: [], projectApiKey: [] }]
+      summary: Own device binding history
+      responses:
+        '200':
+          description: Devices
+  /me/devices/register:
+    post:
+      tags: [Native Customer API]
+      security: [{ userToken: [], projectApiKey: [] }]
+      summary: Register installation public key and create proof challenge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [deviceId, installationPublicKey]
+              properties:
+                deviceId:
+                  type: string
+                deviceName:
+                  type: string
+                platform:
+                  type: string
+                installationPublicKey:
+                  type: string
+                purpose:
+                  type: string
+                  enum: [redeem, replace, remove]
+      responses:
+        '200':
+          description: Challenge nonce and expiry
+        '409':
+          $ref: '#/components/responses/Error'
+  /me/devices/{deviceId}/remove:
+    post:
+      tags: [Native Customer API]
+      security: [{ userToken: [], projectApiKey: [] }]
+      summary: Remove own device binding with signed proof
+      parameters:
+        - $ref: '#/components/parameters/DeviceRef'
+      responses:
+        '200':
+          description: Removed
+        '403':
+          $ref: '#/components/responses/Error'
+  /me/protection:
+    get:
+      tags: [Native Customer API]
+      security: [{ userToken: [], projectApiKey: [] }]
+      summary: Restriction/session status and recovery hint
+      responses:
+        '200':
+          description: Protection state
+  /me/sessions/acquire:
+    post:
+      tags: [Native Customer API]
+      security: [{ userToken: [], projectApiKey: [] }]
+      summary: Acquire bounded playback lease for an active device
+      responses:
+        '200':
+          description: Lease token (shown once)
+        '403':
+          $ref: '#/components/responses/Error'
+  /me/sessions/{sessionId}/refresh:
+    post:
+      tags: [Native Customer API]
+      security: [{ userToken: [], projectApiKey: [] }]
+      summary: Refresh owned active playback lease
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Refreshed
+  /me/sessions/{sessionId}/release:
+    post:
+      tags: [Native Customer API]
+      security: [{ userToken: [], projectApiKey: [] }]
+      summary: Release owned playback lease
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Released
+  /admin/overview:
+    get:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Real operational counts
+      responses:
+        '200':
+          description: Overview
+  /admin/keys:
+    get:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: List masked activation keys
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: plan_id
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Key list
+    post:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }, { idempotencyKey: [] }]
+      summary: Create one manual activation key (admin/owner)
+      responses:
+        '201':
+          description: One-time plaintext key
+        '403':
+          $ref: '#/components/responses/Error'
+  /admin/keys/batch:
+    post:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }, { idempotencyKey: [] }]
+      summary: Create a bounded activation-key batch (admin/owner)
+      responses:
+        '201':
+          description: One-time plaintext keys and job id
+  /admin/keys/bulk-revoke:
+    post:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Revoke up to 100 reviewed keys with per-item results
+      responses:
+        '200':
+          description: Results
+  /admin/keys/{keyId}:
+    get:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Key detail and device activation inspector
+      parameters:
+        - $ref: '#/components/parameters/KeyId'
+      responses:
+        '200':
+          description: Key detail
+  /admin/keys/{keyId}/revoke:
+    post:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }, { idempotencyKey: [] }]
+      summary: Revoke current key, bindings, leases and license entitlements
+      parameters:
+        - $ref: '#/components/parameters/KeyId'
+      responses:
+        '200':
+          description: Revoked counts
+  /admin/keys/{keyId}/replace:
+    post:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }, { idempotencyKey: [] }]
+      summary: Create replacement key and revoke old key atomically
+      parameters:
+        - $ref: '#/components/parameters/KeyId'
+      responses:
+        '200':
+          description: New key shown once; old key revoked
+  /admin/keys/{keyId}/redemptions:
+    get:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Activation history
+      parameters:
+        - $ref: '#/components/parameters/KeyId'
+      responses:
+        '200':
+          description: Redemptions
+  /admin/keys/{keyId}/devices:
+    get:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Device bindings for key
+      parameters:
+        - $ref: '#/components/parameters/KeyId'
+      responses:
+        '200':
+          description: Devices
+  /admin/members:
+    get:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Search accounts by account ID
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Members
+  /admin/members/{accountId}:
+    get:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Account entitlements, devices and Patreon summary
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+      responses:
+        '200':
+          description: Member summary
+  /admin/members/{accountId}/entitlements:
+    get:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Account entitlements and current plan
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+      responses:
+        '200':
+          description: Entitlements
+  /admin/members/{accountId}/devices:
+    get:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Account device history
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+      responses:
+        '200':
+          description: Devices
+  /admin/members/{accountId}/devices/{deviceId}/remove:
+    post:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Remove a device with reason and audit (support/admin/owner)
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/DeviceRef'
+      responses:
+        '200':
+          description: Removed
+  /admin/fulfillments:
+    get:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Paginated fulfillment list
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Fulfillments
+  /admin/fulfillments/{id}:
+    get:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Fulfillment detail with bindings
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Fulfillment
+  /admin/fulfillments/{id}/reconcile:
+    post:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Reconcile provider membership for fulfillment account
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Reconcile result
+  /admin/fulfillments/{id}/retry:
+    post:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Safe retry of existing fulfillment; never re-shows raw key
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Retry result
+  /admin/patreon/status:
+    get:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Nonsecret Patreon configuration and health
+      responses:
+        '200':
+          description: Status
+  /admin/patreon/tiers:
+    get:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Tier mappings and plan device limits
+      responses:
+        '200':
+          description: Tiers
+  /admin/patreon/events:
+    get:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Sanitized webhook events
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Events
+  /admin/patreon/events/{id}/reconcile:
+    post:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Reconcile event against authoritative provider state
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Reconcile result
+  /admin/security/events:
+    get:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Security events with review status
+      parameters:
+        - name: severity
+          in: query
+          schema:
+            type: string
+            enum: [info, low, medium, high, critical]
+        - name: account_id
+          in: query
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Security events
+  /admin/security/sessions/{id}/revoke:
+    post:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Revoke a playback lease with reason and audit
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Revoked
+  /admin/security/accounts/{id}/restrict:
+    post:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Apply scoped manual review restriction (admin/owner)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Restriction
+  /admin/security/accounts/{id}/restore:
+    post:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Restore restricted account (admin/owner)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Restored
+  /admin/audit:
+    get:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Append-only admin audit log
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Audit entries
+  /admin/policies:
+    get:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Read-only plans and policy values
+      responses:
+        '200':
+          description: Policies
+  /admin/diagnostics:
+    get:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Redacted health and failure counts
+      responses:
+        '200':
+          description: Diagnostics
+  /admin/jobs/{jobId}:
+    get:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: Admin job result metadata
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Job
+  /admin/generation-credentials/production:
+    get:
+      tags: [Management App API]
+      security: [{ adminToken: [], projectApiKey: [] }]
+      summary: PRODUCTION_GENERATION_KEY metadata and history (no secret)
+      responses:
+        '200':
+          description: Credential metadata
+  /admin/generation-credentials/production/create:
+    post:
+      tags: [Management App API]
+      security: [{ adminToken: [], stepUpToken: [], projectApiKey: [] }, { idempotencyKey: [] }]
+      summary: Create initial PRODUCTION_GENERATION_KEY (owner + step-up); secret shown once
+      responses:
+        '201':
+          description: Credential and one-time secret
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /admin/generation-credentials/production/rotate:
+    post:
+      tags: [Management App API]
+      security: [{ adminToken: [], stepUpToken: [], projectApiKey: [] }, { idempotencyKey: [] }]
+      summary: Atomically rotate PRODUCTION_GENERATION_KEY (owner + step-up)
+      responses:
+        '200':
+          description: Credential and one-time secret
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /admin/generation-credentials/production/revoke:
+    post:
+      tags: [Management App API]
+      security: [{ adminToken: [], stepUpToken: [], projectApiKey: [] }, { idempotencyKey: [] }]
+      summary: Revoke active PRODUCTION_GENERATION_KEY (owner + step-up)
+      responses:
+        '200':
+          description: Revoked metadata
+  /service/generation-credential/status:
+    get:
+      tags: [Service API]
+      security: [{ generationKey: [], projectApiKey: [] }]
+      summary: Check generation credential validity without exposing secret
+      responses:
+        '200':
+          description: Valid credential key ID and version
+        '401':
+          $ref: '#/components/responses/Error'
+  /service/fulfillment/generate:
+    post:
+      tags: [Service API]
+      security: [{ generationKey: [], userToken: [], projectApiKey: [] }, { idempotencyKey: [] }]
+      summary: Server-to-server verified fulfillment generation
+      description: >-
+        Requires server-only PRODUCTION_GENERATION_KEY and verified user token.
+        No lifetime business quota; short-term distributed limits apply. Account
+        comes from the verified token, never JSON.
+      responses:
+        '200':
+          description: One-time key or already-issued metadata
+        '401':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'

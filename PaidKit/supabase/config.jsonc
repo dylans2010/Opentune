@@ -516,6 +516,7 @@
     "pk-patreon-link": { "verify_jwt": false },
     "pk-patreon-callback": { "verify_jwt": false },
     "pk-patreon-webhook": { "verify_jwt": false },
-    "pk-admin-patreon": { "verify_jwt": false }
+    "pk-admin-patreon": { "verify_jwt": false },
+    "pk-api": { "verify_jwt": false }
   }
 }

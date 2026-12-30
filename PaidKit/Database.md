@@ -45,6 +45,17 @@ Functions.
 | `pk_patreon_tier_mappings` | Campaign tier ID → Listenify plan with precedence and enabled flag |
 | `pk_patreon_memberships` | Last verified Patreon membership state and mapped plan |
 | `pk_patreon_webhook_events` | Durable webhook dedupe key, attempts and processing status |
+| `pk_api_credentials` | Server-only API credential registry (`PRODUCTION_GENERATION_KEY`) storing only an HMAC verifier; one active version per name/environment |
+| `pk_api_idempotency` | Durable idempotency rows for mutating API routes |
+| `pk_device_registrations` | Trusted installation ID, account, platform and Ed25519 public key |
+| `pk_device_challenges` | Short-lived nonce challenges for device proof |
+| `pk_device_bindings` | Per-key active/removed/revoked paid device slots |
+| `pk_fulfillments` | One verified fulfillment family per account/provider source |
+| `pk_replacement_challenges` | Bound, short-lived token for explicit different-key replacement |
+| `pk_security_events` | Sanitized security events and review status |
+| `pk_account_restrictions` | Active/restored manual restrictions |
+| `pk_playback_sessions` | Bounded independent playback leases |
+| `pk_admin_jobs` | Admin batch job status and sanitized results |
 
 Every private table has RLS enabled with no policies for `anon` or `authenticated`.
 `service_role` bypasses RLS, and all access goes through Edge Functions.
@@ -78,6 +89,14 @@ A partial unique index allows only one active Patreon entitlement per account.
 Migration `20261230030000_paidkit_patreon_plan_seed.sql` seeds plan metadata
 without creating entitlements. Tier mapping rows and campaign ID stay pending
 API campaign verification.
+
+`public.pk_plans.max_devices` stores the paid device limit (Free 0, Plus/Pro 1,
+Premium 2, Unlimited 5, One 10) from migration `20261230060000_paidkit_api_protection.sql`.
+That migration also adds the versioned API credential registry, device proof and
+binding tables, fulfillments, replacement challenges, security events, playback
+leases and atomic RPCs (`pk_rotate_api_credential`, `pk_revoke_api_credential`,
+`pk_consume_device_challenge`, `pk_activate_device_key`, `pk_remove_device_binding`,
+`pk_revoke_key_cascade`, `pk_replace_selected_activation`). See `API-Docs.md`.
 
 ## Atomic redemption RPC
 
