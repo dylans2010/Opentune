@@ -691,7 +691,7 @@ Every single time a task finishes, in this order, no exceptions:
 
 ## Siri & App Intents
 
-- Everything is in `OpenTune/OpenTune/Siri`; `OpenTune/SiriIntegration.md` is the reference. `SiriManager` (registered with
+- Everything is in `OpenTune/OpenTune/Siri`; the source files there are the reference. `SiriManager` (registered with
   `AppDependencyManager` in `OpenTuneApp.init`) is the only place intents do work: every `perform()` is
   `try await siri.run(Self.catalog.id) { … }` and the manager delegates to `Player`, `Library`, `DJSession` and the other
   existing managers. Never put business logic in an intent.

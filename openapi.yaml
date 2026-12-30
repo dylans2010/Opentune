@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: >-
     Versioned PaidKit API implemented by PaidKit/supabase/functions/pk-api.
-    Source contract: API-Docs.md. Production deployment requires approval.
+    Source contract: the endpoints and schemas in this document. Production deployment requires approval.
 servers:
   - url: https://hgsnppteyotryzcslzvt.supabase.co/functions/v1/pk-api/v1
     description: ListenifyPro production (not deployed yet; verify /health after deployment)
