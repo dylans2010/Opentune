@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// "Library Downloads" inside Listenify Connect's paired Apple Watch
@@ -31,7 +32,7 @@ struct WLREDownloadsSection: View {
         } header: {
             Text("Library Downloads")
         } footer: {
-            Text("Listenify hands downloads to watchOS, which delivers them in the background when the Apple Watch is charging, near this iPhone, and has free space. Large libraries can take a long time; Listenify keeps working until the watch confirms every downloadable song.")
+            Text("Listenify hands downloads to watchOS, which delivers them in the background when the Apple Watch is near this iPhone and has free space. Large libraries can take a long time; Listenify keeps working until the watch confirms every downloadable song.")
         }
 
         Section {
@@ -356,7 +357,7 @@ struct WLREDiagnosticsView: View {
     @State private var coordinator = WLRECoordinator.shared
     @State private var snapshot = WLREDiagnosticsSnapshot()
     @State private var confirmAction: WLREConfirmAction?
-    @State private var refreshTimer: Timer?
+    private let refreshTimer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
     enum WLREConfirmAction: String, Identifiable {
         case removeMusic
@@ -449,20 +450,15 @@ struct WLREDiagnosticsView: View {
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done") {
-                    refreshTimer?.invalidate()
                     dismiss()
                 }
             }
         }
         .onAppear {
             refresh()
-            refreshTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
-                Task { @MainActor in refresh() }
-            }
         }
-        .onDisappear {
-            refreshTimer?.invalidate()
-            refreshTimer = nil
+        .onReceive(refreshTimer) { _ in
+            refresh()
         }
         .confirmationDialog(confirmAction?.title ?? "", isPresented: Binding(
             get: { confirmAction != nil },

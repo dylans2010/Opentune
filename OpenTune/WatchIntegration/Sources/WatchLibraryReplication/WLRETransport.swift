@@ -131,7 +131,7 @@ public enum WLREFailureClassifier {
                 return (.invalidIncomingMetadata, "manifestInvalid")
             }
         }
-        if let storeError = error as? WLREPersistentStore.StoreError {
+        if error is WLREPersistentStore.StoreError {
             return (.databaseTransaction, "database")
         }
         let nsError = error as NSError

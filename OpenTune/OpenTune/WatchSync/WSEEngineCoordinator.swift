@@ -520,6 +520,7 @@ final class WSEEngineCoordinator {
         persist()
         refreshHealthReport()
         WSESyncScheduler.shared.cancel()
+        WLRECoordinator.shared.accountDidChange()
         log("pairing", "revoked")
     }
 

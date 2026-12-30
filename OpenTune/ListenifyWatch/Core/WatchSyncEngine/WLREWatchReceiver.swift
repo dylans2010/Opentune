@@ -34,7 +34,7 @@ final class WLREWatchReceiver {
     private(set) var committedRevision: Int64 = 0
     private(set) var committedManifestID: UUID?
     private(set) var lastError: String?
-    private(set) var installedAssetCount = 0
+    var installedAssetCount = 0
     private(set) var lastPlaybackLeaseDescription: String?
 
     private(set) var store: WLREPersistentStore?
@@ -313,7 +313,7 @@ final class WLREWatchReceiver {
         await tryCommitManifestIfReady(now: now)
     }
 
-    private func tryCommitManifestIfReady(now: Date) async {
+    func tryCommitManifestIfReady(now: Date) async {
         guard refreshIdentity(), let store else { return }
         guard !manifestWorkRunning else { return }
         guard let root = store.latestManifestRoot(accountID: accountScope ?? "", deviceID: ownDeviceID) else { return }

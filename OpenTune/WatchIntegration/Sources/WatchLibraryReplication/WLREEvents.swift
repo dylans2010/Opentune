@@ -277,7 +277,6 @@ public enum WLREDiagnosticsEngine {
         let revision = completion.libraryRevision
         let ledger = store.fetchLedger(accountID: accountID, deviceID: deviceID)
         let summary = store.ledgerSummary(accountID: accountID, deviceID: deviceID, revision: revision)
-        let jobs = store.fetchTransportJobs(accountID: accountID, deviceID: deviceID)
         let receipts = store.fetchReceipts(accountID: accountID, deviceID: deviceID)
         let reservations = store.activeReservations(accountID: accountID, deviceID: deviceID)
         let recovered = store.recoveryOperations(accountID: accountID, deviceID: deviceID, limit: 200)

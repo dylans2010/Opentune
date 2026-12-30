@@ -105,7 +105,6 @@ public struct WLRESessionStateMachine: Sendable, Equatable {
 
 public enum WLRECompletionStatus: String, Codable, Sendable {
     case incomplete
-    case allDownloadableReady
     case completeWithUnavailable
     case complete
 }
@@ -140,8 +139,6 @@ public struct WLRECompletionReport: Sendable, Equatable {
         switch status {
         case .complete:
             return "Your music is available without your iPhone."
-        case .allDownloadableReady:
-            return "All downloadable music is ready."
         case .completeWithUnavailable:
             return "All downloadable music is available offline."
         case .incomplete:

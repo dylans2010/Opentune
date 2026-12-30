@@ -1054,6 +1054,9 @@ final class LWAppCoordinator: ObservableObject {
         if let snapshot = engine.librarySnapshot {
             applyLibrary(snapshot)
         }
+        // Legacy snapshot application drops manifest-only tracks; merge the
+        // replication projection again so both sources stay visible.
+        applyReplicatedLibrary()
     }
 
     // MARK: State mirroring

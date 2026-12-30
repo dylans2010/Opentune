@@ -184,14 +184,10 @@ public enum WLREManifestDigest {
 public final class WLREManifestBuilder {
     public enum BuilderError: Error, LocalizedError {
         case alreadyFinished
-        case emptyManifest
-        case encodingFailed
 
         public var errorDescription: String? {
             switch self {
             case .alreadyFinished: return "The manifest builder already finished."
-            case .emptyManifest: return "The manifest has no records."
-            case .encodingFailed: return "A manifest page could not be encoded."
             }
         }
     }
@@ -506,10 +502,9 @@ public enum WLREManifestAssembler {
         root.pageIndex.filter { !received.contains($0.pageIndex) }
     }
 
-    /// Desired assets derived from committed manifest records. Each track with
-    /// an audio asset produces one desired asset; duplicate asset references
-    /// are preserved as separate track rows and later de-duplicated by the
-    /// deduplication engine.
+    /// Desired assets derived from committed manifest records. Each audio
+    /// asset record produces one desired asset; tracks that share an asset
+    /// keep their own track rows.
     public static func desiredAssets(from entities: [WLRELibraryEntityRecord]) -> [WLREDesiredAsset] {
         var result: [WLREDesiredAsset] = []
         for record in entities where record.entityType == .audioAsset {

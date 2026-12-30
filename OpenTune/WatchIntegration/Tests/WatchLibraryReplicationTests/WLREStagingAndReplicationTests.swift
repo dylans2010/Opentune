@@ -138,13 +138,14 @@ final class WLREReplicationHarness {
     private var toWatch: [(envelope: WLRETransportEnvelope, fileBytes: Data?, pageData: Data?)] = []
     private var toPhone: [(envelope: WLRETransportEnvelope, payload: Data)] = []
 
-    // Fault injection.
-    private(set) var dropFiles: [String: Int] = [:]
-    private(set) var corruptFiles: [String: Int] = [:]
-    private(set) var dropPageIndices: [Int: Int] = [:]
-    private(set) var dropReceipts: [String: Int] = [:]
-    private(set) var duplicateFiles: Set<String> = []
-    private(set) var duplicatePages: Set<Int> = []
+    // Fault injection (tests mutate these from other test types).
+    var dropFiles: [String: Int] = [:]
+    var corruptFiles: [String: Int] = [:]
+    var dropPageIndices: [Int: Int] = [:]
+    var dropReceipts: [String: Int] = [:]
+    var duplicateFiles: Set<String> = []
+    var duplicatePages: Set<Int> = []
+    private var lastRequestedMissingPages: [Int] = []
 
     // Observability counters.
     private(set) var fileSubmissions: [String: Int] = [:]
@@ -272,6 +273,7 @@ final class WLREReplicationHarness {
         inventoryDigestMatches = false
         receiverCommitted = false
         watchInventory = []
+        lastRequestedMissingPages = []
         try buildManifest(trackCount: trackCount)
     }
 
@@ -378,6 +380,20 @@ final class WLREReplicationHarness {
                 break
             }
         }
+        requestMissingPagesIfNeeded()
+    }
+
+    /// Watch-side missing-page request: asks the sender only for pages it has
+    /// not persisted yet, and never repeats the same request twice in a row.
+    private func requestMissingPagesIfNeeded() {
+        guard let root = receiverRoot, root.manifestID == manifestID else { return }
+        let received = Set(receiverStore.manifestPageIndices(manifestID: root.manifestID))
+        let missing = root.pageIndex.map(\.pageIndex).filter { !received.contains($0) }.sorted()
+        guard !missing.isEmpty, missing != lastRequestedMissingPages else { return }
+        lastRequestedMissingPages = missing
+        requestedPages.append(missing)
+        guard let payload = try? WLRECodec.encode(WLREPageRequestBody(manifestID: root.manifestID, pageIndices: missing)) else { return }
+        toPhone.append((WLREFixtures.envelope(kind: .libraryManifestPageRequest, accountID: accountID, targetDeviceID: phoneID, manifestID: root.manifestID, payload: payload), payload))
     }
 
     private var watchContext: WLREValidationContext {
@@ -442,6 +458,9 @@ final class WLREReplicationHarness {
             }
             return
         }
+        // A duplicate delivery of an installed asset is idempotent and does
+        // not produce a second receipt.
+        let alreadyInstalled = receiverStore.assetStorageRecord(accountID: accountID, deviceID: watchID, assetID: assetID, assetVersion: version) != nil
         receiverFileDigests[assetID] = digest
         rejectedAssets.removeValue(forKey: assetID)
         let fileName = WLREFilesystemLayout.audioFileName(sha256: digest, format: "m4a")
@@ -450,6 +469,7 @@ final class WLREReplicationHarness {
         try? receiverStore.saveAssetStorageRecord(record)
         let entry = WLREInventoryEntry(assetID: assetID, assetVersion: version, sha256: digest, byteCount: Int64(bytes.count))
         try? receiverStore.upsertInventoryEntry(accountID: accountID, deviceID: watchID, entry: entry, now: now)
+        guard !alreadyInstalled else { return }
         let receipt = WLREReceipt(
             operationID: envelope.operationID,
             manifestID: envelope.manifestID,
@@ -577,7 +597,6 @@ final class WLREReplicationHarness {
                 }
             case .libraryManifestPageRequest:
                 guard let request = try? WLRECodec.decode(WLREPageRequestBody.self, from: item.payload) else { continue }
-                requestedPages.append(request.pageIndices)
                 for index in request.pageIndices { enqueuePage(index) }
             case .libraryInventoryPage:
                 guard let page = try? WLRECodec.decode(WLREInventoryPage.self, from: item.payload) else { continue }

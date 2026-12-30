@@ -78,7 +78,7 @@ final class WLRECoordinator {
     /// audio queueing must not also submit the same files. Metadata sync
     /// through WSE stays untouched.
     var ownsAudioReplication: Bool {
-        WSEEngineCoordinator.shared.isPaired
+        WSEEngineCoordinator.shared.isPaired && isConfigured
     }
 
     var isPaused: Bool { paused }
@@ -97,7 +97,6 @@ final class WLRECoordinator {
     func start(library: Library) {
         self.library = library
         subscribe(to: library)
-        subscribeToDownloadObserver()
         if !started {
             started = true
             WSESessionManager.shared.setWLREHandlers(
@@ -147,14 +146,6 @@ final class WLRECoordinator {
             .store(in: &cancellables)
     }
 
-    private func subscribeToDownloadObserver() {
-        DownloadProgressObserver.shared.objectWillChange
-            .sink { [weak self] _ in
-                Task { @MainActor in self?.scheduleLibraryMutationCheck() }
-            }
-            .store(in: &cancellables)
-    }
-
     private func scheduleLibraryMutationCheck() {
         let now = Date()
         guard now.timeIntervalSince(lastLibrarySignalAt) > 0.25 else { return }
@@ -175,7 +166,14 @@ final class WLRECoordinator {
         isWatchPaired = paired
         sessionActivated = WSESessionManager.shared.activation == .active
         watchAppInstalled = WSESessionManager.shared.isWatchAppInstalled
-        guard paired, let credential else { return }
+        guard paired, let credential else {
+            if engine != nil {
+                teardownEngine()
+                accountScope = nil
+                targetDeviceID = nil
+            }
+            return
+        }
         let scope = credential.accountScope
         let peer = credential.peerDeviceID
         guard !scope.isEmpty, !peer.isEmpty else { return }
@@ -238,6 +236,7 @@ final class WLRECoordinator {
     func accountDidChange() {
         refreshIdentity()
         refreshProgress()
+        WLREBackgroundScheduler.shared.scheduleNextIfNeeded()
     }
 
     private func sessionStateChanged() {
@@ -669,19 +668,21 @@ final class WLREBackgroundScheduler {
     func register() {
         guard !registered else { return }
         registered = true
-        let refreshRegistered = BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.refreshIdentifier, using: nil) { task in
+        let refreshRegistered = BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.refreshIdentifier, using: nil) { @Sendable task in
             guard let refresh = task as? BGAppRefreshTask else {
                 task.setTaskCompleted(success: false)
                 return
             }
-            Task { @MainActor in Self.shared.handle(refresh) }
+            let box = WLREBackgroundTaskBox(refresh)
+            Task { @MainActor in Self.shared.handle(box) }
         }
-        let processingRegistered = BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.processingIdentifier, using: nil) { task in
+        let processingRegistered = BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.processingIdentifier, using: nil) { @Sendable task in
             guard let processing = task as? BGProcessingTask else {
                 task.setTaskCompleted(success: false)
                 return
             }
-            Task { @MainActor in Self.shared.handle(processing) }
+            let box = WLREBackgroundTaskBox(processing)
+            Task { @MainActor in Self.shared.handle(box) }
         }
         if !refreshRegistered || !processingRegistered {
             logger.error("WLRE background task registration failed refresh=\(refreshRegistered, privacy: .public) processing=\(processingRegistered, privacy: .public)")
@@ -716,16 +717,44 @@ final class WLREBackgroundScheduler {
         }
     }
 
-    private func handle(_ task: BGTask) {
+    private func handle(_ box: WLREBackgroundTaskBox) {
         scheduleNextIfNeeded()
         let work = Task { @MainActor in
+            // A background launch can run before any SwiftUI scene exists.
+            if let library = AppPlaybackBridge.shared.library {
+                WLRECoordinator.shared.start(library: library)
+            }
             await WLRECoordinator.shared.handleBackgroundOpportunity()
-            task.setTaskCompleted(success: !Task.isCancelled)
+            box.complete(!Task.isCancelled)
         }
-        task.expirationHandler = {
-            // Persisted state is transactional; cancelling stops new steps and
-            // the next opportunity resumes from the durable ledger.
+        // Persisted state is transactional; cancelling stops new steps and
+        // the next opportunity resumes from the durable ledger.
+        box.setExpirationHandler { @Sendable in
             work.cancel()
+            box.complete(false)
         }
+    }
+}
+
+/// Thread-safe wrapper so the non-Sendable `BGTask` never crosses into a
+/// `@MainActor` task closure.
+private final class WLREBackgroundTaskBox: @unchecked Sendable {
+    private let task: BGTask
+    private let lock = NSLock()
+    private var finished = false
+
+    init(_ task: BGTask) { self.task = task }
+
+    func setExpirationHandler(_ handler: @escaping @Sendable () -> Void) {
+        task.expirationHandler = handler
+    }
+
+    func complete(_ success: Bool) {
+        lock.lock()
+        let alreadyFinished = finished
+        finished = true
+        lock.unlock()
+        guard !alreadyFinished else { return }
+        task.setTaskCompleted(success: success)
     }
 }

@@ -71,8 +71,13 @@ final class WLREManifestTests: XCTestCase {
     func testPaginationForSmallLibrariesWithPlaylists() throws {
         for trackCount in [10, 100] {
             let records = WLREFixtures.records(trackCount: trackCount, sharedEvery: 7, playlists: 4)
+            // Shared audio assets appear under several tracks but the builder
+            // accepts each canonical key once, so the entity count is smaller
+            // than the raw fixture count.
+            let uniqueAssets = Set(records.filter { $0.entityType == .audioAsset }.compactMap(\.assetID))
+            let expectedEntityCount = trackCount + uniqueAssets.count + 4 * (1 + min(trackCount, 25))
             let result = try build(records: records)
-            XCTAssertEqual(result.root.expectedEntityCount, records.count)
+            XCTAssertEqual(result.root.expectedEntityCount, expectedEntityCount)
             XCTAssertEqual(result.root.expectedPageCount, result.pages.count)
             XCTAssertEqual(result.root.expectedPlaylistCount, 4)
 
@@ -95,11 +100,10 @@ final class WLREManifestTests: XCTestCase {
             }
             XCTAssertTrue(WLREManifestAssembler.missingPages(root: result.root, received: received).isEmpty)
             XCTAssertEqual(received.count, result.root.expectedPageCount)
-            XCTAssertEqual(entities.count, records.count)
+            XCTAssertEqual(entities.count, expectedEntityCount)
 
             // Duplicate references to one asset collapse to one desired asset,
             // while every logical track keeps its own row.
-            let uniqueAssets = Set(records.filter { $0.entityType == .audioAsset }.compactMap(\.assetID))
             XCTAssertEqual(result.root.expectedUniqueAssetCount, uniqueAssets.count)
             let desired = WLREManifestAssembler.desiredAssets(from: entities)
             XCTAssertEqual(Set(desired.map { "\($0.assetID)|\($0.assetVersion)" }).count, uniqueAssets.count)
@@ -202,12 +206,13 @@ final class WLREManifestTests: XCTestCase {
             }
         }
         let root = try builder.finish(emit: emit)
-        XCTAssertEqual(root.expectedEntityCount, trackCount * 2 + playlists + playlists * min(trackCount, 200))
+        let uniqueAssetCount = trackCount - ((trackCount - 1) / sharedEvery)
+        XCTAssertEqual(root.expectedEntityCount, trackCount + uniqueAssetCount + playlists + playlists * min(trackCount, 200))
         XCTAssertEqual(totalRecords, root.expectedEntityCount)
         XCTAssertEqual(pageCount, root.expectedPageCount)
         XCTAssertEqual(root.pageIndex.count, pageCount)
         XCTAssertTrue(root.pageIndex.allSatisfy { pageDigestsByIndex[$0.pageIndex] == $0.digest })
-        XCTAssertEqual(root.expectedUniqueAssetCount, trackCount - ((trackCount - 1) / sharedEvery))
+        XCTAssertEqual(root.expectedUniqueAssetCount, uniqueAssetCount)
         XCTAssertGreaterThan(pageCount, 1)
         XCTAssertLessThanOrEqual(maximumRecordsOnPage, WLREConstants.manifestPageMaximumRecords)
         XCTAssertNoThrow(try WLREManifestAssembler.validate(root: root, expectedAccountID: WLREFixtures.accountID, expectedDeviceID: WLREFixtures.watchID))
@@ -293,7 +298,7 @@ final class WLREManifestTests: XCTestCase {
     func testDesiredAssetDigestIsOrderIndependent() throws {
         let records = WLREFixtures.records(trackCount: 20, sharedEvery: 4)
         let forward = try build(records: records)
-        let backward = try build(records: records.reversed())
+        let backward = try build(records: Array(records.reversed()))
         XCTAssertEqual(forward.root.desiredAssetDigest, backward.root.desiredAssetDigest)
         XCTAssertEqual(forward.root.rootDigest, backward.root.rootDigest)
     }

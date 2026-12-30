@@ -69,7 +69,7 @@ final class WLREPlanningTests: XCTestCase {
         let desired = [eligible, restricted, temporary].map { asset in
             WLREDesiredAsset(assetID: asset.assetID, trackID: asset.trackID, assetVersion: asset.assetVersion, eligibility: asset.eligibility, expectedByteCount: asset.expectedByteCount, expectedSHA256: asset.expectedSHA256)
         }
-        var missing = WLREReconciliationEngine.missingEligibleAssets(desired: desired, inventory: [])
+        let missing = WLREReconciliationEngine.missingEligibleAssets(desired: desired, inventory: [])
         XCTAssertEqual(missing.map(\.assetID), ["a1"])
 
         var wrongVersion = inventoryEntry(for: eligible)
@@ -177,7 +177,8 @@ final class WLREPlanningTests: XCTestCase {
         let report = completion(ledger: [eligible, restricted], inventory: [inventoryEntry(for: eligible)])
         XCTAssertEqual(report.status, .completeWithUnavailable)
         XCTAssertEqual(report.eligibleCount, 1)
-        XCTAssertEqual(report.unavailableCount, 1)
+        XCTAssertEqual(report.restrictedCount, 1)
+        XCTAssertEqual(report.unavailableCount, 0)
     }
 
     func testEmptyLibraryCompletes() {
@@ -198,7 +199,12 @@ final class WLREPlanningTests: XCTestCase {
     }
 
     func testOldRevisionEntriesDoNotSatisfyNewRevision() {
-        let old = ledgerEntry(revision: WLREFixtures.revision - 1, offline: true)
+        let old = ledgerEntry(
+            revision: WLREFixtures.revision - 1,
+            sha: WLREFixtures.sha("old-audio-a1"),
+            bytes: 90,
+            offline: true
+        )
         let report = completion(ledger: [old], inventory: [inventoryEntry(for: old)])
         XCTAssertEqual(report.status, .complete, "The old revision contributes no eligible entries to the new revision")
 
@@ -230,7 +236,6 @@ final class WLREPlanningTests: XCTestCase {
     }
 
     func testPermanentCategoriesAreNotTransient() {
-        XCTAssertFalse(WLREFailureCategory.protectedContent.isTransient)
         XCTAssertFalse(WLREFailureCategory.unsupportedAudioFormat.isTransient)
         XCTAssertFalse(WLREFailureCategory.permanentContentRestriction.isTransient)
         XCTAssertTrue(WLREFailureCategory.temporaryConnectivity.isTransient)

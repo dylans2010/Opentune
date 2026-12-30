@@ -138,6 +138,7 @@ final class LWLibraryStore: ObservableObject {
         var localPlayedAt: [String: Date]
         var localPlayCounts: [String: Int]
         var playlistSongOrder: [String: [String]]?
+        var legacyOfflineTrackIDs: [String]?
     }
 
     /// Serial background writer so encoding the library never blocks a tap or
@@ -146,6 +147,9 @@ final class LWLibraryStore: ObservableObject {
 
     private var localPlayedAt: [String: Date] = [:]
     private var localPlayCounts: [String: Int] = [:]
+    /// Track ids the legacy WSE download flow reports as offline. Kept apart
+    /// from the WLRE projection so removal on either side clears the flag.
+    private var legacyOfflineTrackIDs: Set<String> = []
 
     init() {
         loadPersisted()
@@ -245,6 +249,7 @@ final class LWLibraryStore: ObservableObject {
         let localFavorites = localFavoriteIDs
         let playedAt = localPlayedAt
         let counts = localPlayCounts
+        legacyOfflineTrackIDs = Set(snapshot.tracks.filter { $0.track.isAvailableOffline }.map(\.id))
         tracks = snapshot.tracks.map { item in
             var copy = item
             if localFavorites.contains(copy.id) { copy.favorite = true }
@@ -278,7 +283,7 @@ final class LWLibraryStore: ObservableObject {
         for item in replicatedTracks {
             var merged = item
             if let existing = byID[item.id] {
-                merged.track.isAvailableOffline = existing.track.isAvailableOffline || item.track.isAvailableOffline
+                merged.track.isAvailableOffline = item.track.isAvailableOffline || legacyOfflineTrackIDs.contains(item.id)
                 merged.favorite = existing.favorite || item.favorite || localFavoriteIDs.contains(item.id)
                 // Manifest membership is authoritative for replicated
                 // playlists; watch-created playlists stay on the track.
@@ -338,6 +343,7 @@ final class LWLibraryStore: ObservableObject {
 
     /// Marks a track as playable offline after its audio was verified.
     func markOffline(trackID: String) {
+        legacyOfflineTrackIDs.insert(trackID)
         guard let index = tracks.firstIndex(where: { $0.id == trackID }) else { return }
         tracks[index].track.isAvailableOffline = true
         tracksByID[trackID] = tracks[index]
@@ -345,6 +351,7 @@ final class LWLibraryStore: ObservableObject {
     }
 
     func clearOffline(trackID: String) {
+        legacyOfflineTrackIDs.remove(trackID)
         guard let index = tracks.firstIndex(where: { $0.id == trackID }) else { return }
         tracks[index].track.isAvailableOffline = false
         tracksByID[trackID] = tracks[index]
@@ -581,6 +588,7 @@ final class LWLibraryStore: ObservableObject {
         localPlayedAt = saved.localPlayedAt
         localPlayCounts = saved.localPlayCounts
         playlistSongOrder = saved.playlistSongOrder ?? [:]
+        legacyOfflineTrackIDs = Set(saved.legacyOfflineTrackIDs ?? [])
         tracksByID = Dictionary(tracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
@@ -594,7 +602,8 @@ final class LWLibraryStore: ObservableObject {
             pendingLocalPlays: pendingLocalPlays,
             localPlayedAt: localPlayedAt,
             localPlayCounts: localPlayCounts,
-            playlistSongOrder: playlistSongOrder
+            playlistSongOrder: playlistSongOrder,
+            legacyOfflineTrackIDs: Array(legacyOfflineTrackIDs)
         )
         let directory = storage.root
         let url = libraryURL

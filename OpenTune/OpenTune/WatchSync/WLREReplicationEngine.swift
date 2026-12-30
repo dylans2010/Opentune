@@ -184,10 +184,10 @@ final class WLREReplicationEngine {
     weak var host: (any WLRELibraryHost)?
 
     private let logger = Logger(subsystem: "com.opentune.app", category: "WLRE")
-    private(set) var machine: WLRESessionStateMachine
-    private(set) var window = WLREAdaptiveTransferWindow()
-    private(set) var metrics = WLREMetricsCollector()
-    private(set) var watchStorage: WLREStorageReport?
+    var machine: WLRESessionStateMachine
+    var window = WLREAdaptiveTransferWindow()
+    var metrics = WLREMetricsCollector()
+    var watchStorage: WLREStorageReport?
     private(set) var completion: WLRECompletionReport = WLREProgressSnapshot.emptyCompletion
     private(set) var lastReconcileError: String?
     private(set) var lifecycleStage: String = "idle"
@@ -309,10 +309,12 @@ final class WLREReplicationEngine {
     }
 
     private static func offMain<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
-        try await Task.detached(priority: .utility, operation: work).value
+        try await Task.detached(priority: .utility) { () async throws -> T in
+            try work()
+        }.value
     }
 
-    private static func computeFingerprint(records: [WLRELibraryEntityRecord]) throws -> String {
+    private nonisolated static func computeFingerprint(records: [WLRELibraryEntityRecord]) throws -> String {
         var hasher = SHA256()
         for record in records {
             let data = try WLRECodec.encode(record)
@@ -371,6 +373,10 @@ final class WLREReplicationEngine {
         watchAppInstalled: Bool,
         sessionActivated: Bool
     ) async -> Bool {
+        // Local copies keep off-main closures free of actor-isolated access.
+        let store = self.store
+        let accountID = self.accountID
+        let deviceID = self.deviceID
         let now = Date()
         let startedAt = Date()
         reconciliationRunning = true
@@ -764,12 +770,13 @@ final class WLREReplicationEngine {
         store.appendEvent(category: "asset", name: WLREEventName.assetPreparationStarted, assetID: entry.assetID, text: "local")
         do {
             let url = local.url
+            let format = entry.format
             let verification: (digest: String, byteCount: Int64, format: String) = try await Self.offMain {
                 let size = Int64((try url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
                 guard size > 0 else {
                     throw NSError(domain: "WLRE", code: 10, userInfo: [NSLocalizedDescriptionKey: "The audio file is empty."])
                 }
-                let ext = entry.format ?? WLREFilesFormat.normalized(url.pathExtension)
+                let ext = format ?? WLREFilesFormat.normalized(url.pathExtension)
                 guard WLREFilesFormat.isSupported(ext) else {
                     throw NSError(domain: "WLRE", code: WLREErrorCode.unsupportedFormat, userInfo: [NSLocalizedDescriptionKey: "Unsupported audio format."])
                 }
@@ -811,7 +818,7 @@ final class WLREReplicationEngine {
 
     // MARK: - Transport jobs
 
-    private func jobDedupKey(kind: WLREMessageKind, manifestID: UUID?, pageIndex: Int?, assetID: String?, assetVersion: String?) -> String {
+    func jobDedupKey(kind: WLREMessageKind, manifestID: UUID?, pageIndex: Int?, assetID: String?, assetVersion: String?) -> String {
         [
             accountID,
             deviceID,
@@ -837,8 +844,8 @@ final class WLREReplicationEngine {
                     manifestID: root.manifestID,
                     kind: .libraryManifest,
                     payloadData: data,
-                    sha256: root.rootDigest,
-                    expectedByteCount: Int64(data.count)
+                    expectedByteCount: Int64(data.count),
+                    sha256: root.rootDigest
                 )
                 try store.saveTransportJob(job)
                 store.appendEvent(category: "transport", name: WLREEventName.transportJobPersisted, correlationID: root.manifestID.uuidString, operationID: job.operationID.uuidString)

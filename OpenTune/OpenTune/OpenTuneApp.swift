@@ -66,6 +66,7 @@ struct OpenTuneApp: App {
         GlobalCacheManager.shared.playlistSuggestionStore = suggestions
         registerLyricsBackgroundRefresh(library: library)
         WSESyncScheduler.shared.register()
+        WLREBackgroundScheduler.shared.register()
         // Background App Intents can execute before SwiftUI ever appears. Restore
         // the persisted queue here so transport shortcuts act on the real session
         // instead of seeing an empty cold-start player.

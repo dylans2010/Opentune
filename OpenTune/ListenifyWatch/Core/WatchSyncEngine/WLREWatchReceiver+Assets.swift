@@ -285,10 +285,18 @@ extension WLREWatchReceiver {
 
             // 2. Content-addressed install. Identical verified bytes under a
             // different asset id reuse the same physical file.
-            var destinationValid = false
-            if manager.fileExists(atPath: destination.path) {
-                destinationValid = fileSize(destination) == verified.bytes
-            }
+            // Reuse an existing content-addressed file only when its digest
+            // still matches. A corrupt file with the right length must be
+            // replaced, not adopted.
+            let expectedSHA = verified.sha
+            let expectedBytes = verified.bytes
+            let destinationValid = await Task.detached(priority: .utility) {
+                let manager = FileManager.default
+                guard manager.fileExists(atPath: destination.path),
+                      Int64((try? destination.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) == expectedBytes,
+                      let digest = try? WLREDigest.sha256Hex(ofFileAt: destination) else { return false }
+                return digest == expectedSHA
+            }.value
             if !destinationValid {
                 try? manager.removeItem(at: destination)
                 do {

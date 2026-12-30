@@ -24,8 +24,8 @@ contains:
 This release implements activation keys, memberships, entitlements, expiration,
 revocation, cross-device sync and Patreon membership verification. Patreon
 handles Patreon billing and renewals. Listenify does **not** show Patreon prices,
-checkout or purchase UI. See [Patreon.md](Patreon.md) and
-[FutureSubscriptions.md](FutureSubscriptions.md).
+checkout or purchase UI. See the Patreon functions under
+`PaidKit/supabase/functions`.
 
 > **Phase 3 campaign verified:** the Patreon migrations
 > (`20261230020000_paidkit_patreon.sql`, `20261230030000_paidkit_patreon_plan_seed.sql`,
@@ -42,8 +42,8 @@ checkout or purchase UI. See [Patreon.md](Patreon.md) and
 > benefits. Patreon portal Send Test returned HTTP 200 for all three membership
 > events; the receiver ignored them as unlinked users and created no
 > entitlement. Live OAuth, real membership delivery and app-side feature
-> enforcement are still unverified. See [Patreon.md](Patreon.md) and
-> `PatreonSetup.md` Section 5C.
+> enforcement are still unverified. See the PaidKit backend source under
+> `PaidKit/supabase/functions`.
 
 ## Supabase project
 
@@ -71,7 +71,7 @@ cached entitlements are preserved without revocation.
 > **Versioned API deployed:** `pk-api` version 1 and migration
 > `20261230060000_paidkit_api_protection.sql` are live on ListenifyPro since
 > 2026-12-30. `PK_GENERATION_PEPPER` is set. `PRODUCTION_GENERATION_KEY` is not
-> created yet. See [../API-Docs.md](../API-Docs.md) for the deployed contract.
+> created yet. See [../openapi.yaml](../openapi.yaml) for the deployed contract.
 
 ## Quick start
 
@@ -93,7 +93,7 @@ done
 ```
 
 Patreon also needs its four secrets from `.env.example` and the Patreon app
-settings described in [Patreon.md](Patreon.md).
+settings configured in the Patreon developer portal.
 
 > The Edge Functions call the `pk_private` schema through PostgREST as the
 > service role. The schema is listed in API exposed schemas, but `anon` and
@@ -113,7 +113,7 @@ npm run dev                  # http://127.0.0.1:5173
 ```
 
 Create the first administrator by adding an Auth0-free Supabase Auth user and a
-row in `pk_private.pk_admin_roles`. See [AdminConsole.md](AdminConsole.md).
+row in `pk_private.pk_admin_roles`.
 
 ### 2b. Native Swift Management app
 
@@ -164,19 +164,7 @@ of that screen. Apps poll `/feature-flags`, which reads the live plist from
 
 | File | Contents |
 |---|---|
-| [Architecture.md](Architecture.md) | Swift modules, responsibilities and data flow |
-| [Database.md](Database.md) | Tables, RLS, RPC and migration conventions |
-| [Security.md](Security.md) | Threat model, secrets, redaction, audit |
-| [ActivationKeys.md](ActivationKeys.md) | Key format, entropy, digest, generation, lifecycle |
-| [Entitlements.md](Entitlements.md) | Membership policy, offline snapshots, verification |
-| [FeatureIntegration.md](FeatureIntegration.md) | `PKManager.hasAccess(to:)` and adding features |
-| [AdminConsole.md](AdminConsole.md) | Console setup, admin bootstrap, day-to-day operations |
-| [Patreon.md](Patreon.md) | Patreon OAuth, webhooks, tier mapping, limits and blocked checks |
-| [FutureSubscriptions.md](FutureSubscriptions.md) | Payment provider boundary and exclusions |
-| [../API-Docs.md](../API-Docs.md) | Versioned `pk-api/v1` contract, Website API vs Management App API, API key management |
 | [../openapi.yaml](../openapi.yaml) | OpenAPI 3.1 specification for `pk-api/v1` |
-| [../SecurityAudit.md](../SecurityAudit.md) | Source security audit and open findings |
-| [../SecurityTests.md](../SecurityTests.md) | Test evidence and blocked verification matrix |
 
 ## Verification commands
 
@@ -195,5 +183,5 @@ cd OpenTune && xcodegen generate && \
     CODE_SIGNING_ALLOWED=NO ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO
 ```
 
-See [Security.md](Security.md) for the security checklist and the manual
-integration test procedure.
+See the functions and tests under `PaidKit/supabase/functions` for the
+security checklist and the manual integration test procedure.

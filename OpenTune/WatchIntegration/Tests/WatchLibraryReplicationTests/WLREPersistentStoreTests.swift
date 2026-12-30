@@ -60,7 +60,8 @@ final class WLREPersistentStoreTests: XCTestCase {
 
     func testManifestPersistenceAndPageReceipts() throws {
         let manifestID = UUID()
-        let builder = WLREManifestBuilder(manifestID: manifestID, accountID: WLREFixtures.accountID, targetDeviceID: WLREFixtures.watchID, libraryRevision: 3)
+        // Whole-second timestamp round-trips exactly through millisecond storage.
+        let builder = WLREManifestBuilder(manifestID: manifestID, accountID: WLREFixtures.accountID, targetDeviceID: WLREFixtures.watchID, libraryRevision: 3, createdAt: Date(timeIntervalSince1970: 1_700_000_000))
         var pages: [(WLREManifestPage, Data)] = []
         for record in WLREFixtures.records(trackCount: 400) {
             try builder.append(record) { page, data in pages.append((page, data)) }

@@ -2,7 +2,9 @@ import Foundation
 import SQLite3
 
 // SQLite's `SQLITE_TRANSIENT` is a C macro that Swift cannot import directly.
-private let wlreSQLiteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+private var wlreSQLiteTransient: sqlite3_destructor_type {
+    unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+}
 
 private func wlreCheck(_ code: Int32, _ db: OpaquePointer?, _ context: String) throws {
     guard code == SQLITE_OK || code == SQLITE_DONE || code == SQLITE_ROW else {
@@ -67,7 +69,7 @@ public struct WLRESQLRow: Sendable {
 
 // MARK: - Persisted records
 
-public struct WLRELedgerSummary: Sendable, Equatable {
+public struct WLRELedgerSummary: Codable, Sendable, Equatable {
     public var totalAssets: Int = 0
     public var eligibleAssets: Int = 0
     public var verifiedOfflineAssets: Int = 0
@@ -874,11 +876,6 @@ public final class WLREPersistentStore: @unchecked Sendable {
 
     private static func millis(_ date: Date) -> Double {
         date.timeIntervalSince1970 * 1000
-    }
-
-    private static func date(_ millis: Double?) -> Date? {
-        guard let millis else { return nil }
-        return Date(timeIntervalSince1970: millis / 1000)
     }
 
     // MARK: Key-value state
