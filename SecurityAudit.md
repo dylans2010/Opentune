@@ -43,8 +43,16 @@ changed. This is an incremental source audit, not a claim that the system is ful
 - Revoking `PRODUCTION_GENERATION_KEY` does not revoke issued activation keys.
 - No production paid flag (`com.Listenify.PaidPlans.isEnabled`) is changed by this work.
 
+## Deployment status (2026-12-30)
+
+The migration and `pk-api` function are deployed to ListenifyPro production, and
+`PK_GENERATION_PEPPER` is set. Live `/health`, `/plans`, unauthenticated admin
+401, missing generation credential 401, and claim/admin CORS checks passed.
+`PRODUCTION_GENERATION_KEY` is not created yet.
+
 ## Production decision
 
-**NO-GO until**: database migration/RLS/concurrency tests pass in an isolated
-environment; legacy route migration is approved; Management/website/native client
-changes are implemented and tested; live provider tests are approved and completed.
+**NO-GO for enabling Paid Plans until**: database RLS/concurrency tests pass in an
+isolated environment; legacy route migration is approved; Management/website/native
+client changes are implemented and tested; live provider tests are approved and
+completed.

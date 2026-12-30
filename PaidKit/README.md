@@ -61,6 +61,11 @@ release approval, can be turned on in the Feature Flags inspector or remotely).
 When off: Settings hides "Your Plan", activation requests are blocked, and
 cached entitlements are preserved without revocation.
 
+> **Versioned API deployed:** `pk-api` version 1 and migration
+> `20261230060000_paidkit_api_protection.sql` are live on ListenifyPro since
+> 2026-12-30. `PK_GENERATION_PEPPER` is set. `PRODUCTION_GENERATION_KEY` is not
+> created yet. See [../API-Docs.md](../API-Docs.md) for the deployed contract.
+
 ## Quick start
 
 ### 1. Backend

@@ -48,7 +48,18 @@ Result: **29 passed, 0 failed**. Type check passed. Lint passed after fixes.
 | LIVE-02 | Client | Management app API-key UI, website `/purchase-code` BFF/claim | BLOCKED (separate repositories) |
 | LIVE-03 | Native | Swift device proof, device slots, replacement confirmation alert, Management credential UI | BLOCKED (not implemented in this task) |
 
-## Production verification checklist (after approval)
+## Live production checks (2026-12-30)
+
+- Migration `20261230060000` applied to ListenifyPro (`supabase migration list` shows Remote match).
+- `pk-api` ACTIVE, version 1.
+- `GET /health` → 200, `cache-control: no-store`.
+- `GET /plans` → 200, 6 plans, device limits `free:0, plus:1, pro:1, premium:2, unlimited:5, one:10`.
+- `GET /admin/overview` without token → 401.
+- `GET /service/generation-credential/status` without credential → 401.
+- Claim preflight with allowed origin → 204 with exact allow-origin; denied origin → no allow-origin; admin preflight → no CORS headers.
+- `PK_GENERATION_PEPPER` set (value not shown). `PRODUCTION_GENERATION_KEY` not created yet.
+
+## Production verification checklist (remaining)
 
 1. Review migration and rollback impact; apply to isolated environment; run
    DB-01 through DB-07 and HTTP-01 through HTTP-03 with fictitious accounts.

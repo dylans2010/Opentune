@@ -4,11 +4,14 @@ This is the integration contract for the versioned PaidKit HTTP API implemented 
 `PaidKit/supabase/functions/pk-api/index.ts` with additive migration
 `PaidKit/supabase/migrations/20261230060000_paidkit_api_protection.sql`.
 
-> **Deployment status:** the router, migration, tests and OpenAPI specification are
-> implemented in source. They are **not deployed** to ListenifyPro production yet.
-> Production deployment needs explicit developer approval. The base path below is
-> the confirmed Supabase project URL plus the function name; verify `/health` after
-> an approved deployment before cutting over website or Management traffic.
+> **Deployment status:** **deployed to ListenifyPro production on 2026-12-30**
+> (`pk-api` version 1, migration `20261230060000` applied, `PK_GENERATION_PEPPER`
+> secret set). Live checks passed: `/health` 200, `/plans` 200 (6 plans with
+> device limits), unauthenticated `/admin/overview` 401, missing credential
+> `/service/generation-credential/status` 401, claim CORS exact-origin preflight
+> 204 with allowed origin and no allow-origin header for a denied origin, admin
+> preflight has no CORS headers. `PRODUCTION_GENERATION_KEY` has **not** been
+> created yet; create it from Management (owner + step-up) when ready.
 
 - **Base URL:** `https://hgsnppteyotryzcslzvt.supabase.co/functions/v1/pk-api/v1`
 - **Project:** ListenifyPro (`hgsnppteyotryzcslzvt`)
@@ -461,8 +464,8 @@ Never put a real secret in this file, git, docs, logs or test fixtures.
    migration/deployment requires explicit developer approval.
 2. Set `PK_GENERATION_PEPPER` and `PK_WEBSITE_ORIGIN` secrets (placeholders only
    in `.env.example`).
-3. `cd PaidKit && supabase functions deploy pk-api --no-verify-jwt` (after approval).
-4. Verify `GET /functions/v1/pk-api/v1/health` and the route/CORS checks.
+3. `cd PaidKit && supabase functions deploy pk-api --no-verify-jwt` (done).
+4. Verify `GET /functions/v1/pk-api/v1/health` and the route/CORS checks (done).
 5. Create `PRODUCTION_GENERATION_KEY` once from Management (owner + step-up),
    copy it into the website server secret manager, then verify
    `GET /service/generation-credential/status`.
@@ -477,15 +480,18 @@ cd PaidKit/supabase/functions && \
 ```
 
 Current source test result: **29 passed, 0 failed** (Deno unit tests for pure
-logic: keys, credentials, CORS, step-up, pagination, Patreon helpers). Database
-transactional/RLS/concurrency tests need a local or approved isolated Supabase
-database; Docker is not available in this workspace, so they are **not run** here.
-See `SecurityAudit.md` and `SecurityTests.md` for the exact status and blockers.
+logic: keys, credentials, CORS, step-up, pagination, Patreon helpers). The
+production migration applied successfully and live health/auth/CORS checks
+passed. Database transactional/RLS/concurrency tests were not run locally because
+Docker is not available in this workspace; run them against an approved isolated
+environment before enabling Paid Plans. See `SecurityAudit.md` and
+`SecurityTests.md` for the exact status and blockers.
 
 ## 11. Blocked / not verified in this workspace
 
-- Production deployment, remote migration push, real secret provisioning and live
-  endpoint checks: **blocked on developer approval / production environment**.
+- Production deployment, migration push and `PK_GENERATION_PEPPER` provisioning:
+  **done on 2026-12-30**. `PRODUCTION_GENERATION_KEY` creation/rotation/revoke live
+  checks still need an owner admin session with step-up.
 - Management app and website repositories are separate and not present here;
   their UI/client code is **not changed**. This file supplies the exact contracts
   and implementation notes.
