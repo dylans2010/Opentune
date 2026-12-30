@@ -46,8 +46,8 @@ Use the `REFERENCE ID` column for the row whose `NAME` is `ListenifyPro`.
 ## Feature flag
 
 `com.Listenify.PaidPlans.isEnabled` (bundled in
-`OpenTune/CloudShared/FeatureFlagsList.plist`, enabled by default, can be turned
-off in the Feature Flags inspector or remotely).
+`OpenTune/CloudShared/FeatureFlagsList.plist`; currently **off** pending
+release approval, can be turned on in the Feature Flags inspector or remotely).
 
 When off: Settings hides "Your Plan", activation requests are blocked, and
 cached entitlements are preserved without revocation.

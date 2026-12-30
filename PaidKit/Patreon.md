@@ -273,6 +273,10 @@ The **Patreon** tab shows:
   identifiers but no actual feature gate calls use `hasAccess(to:)` yet. No
   plan feature mappings or plan descriptions were changed; this needs a
   developer decision before launch.
+- **Feature flag:** `com.Listenify.PaidPlans.isEnabled` is set to `false` in
+  `OpenTune/CloudShared/FeatureFlagsList.plist` pending release approval.
+  Server-side Patreon authorization also remains disabled by the empty
+  `campaign_id` and empty tier mappings.
 - **Management:** no native SwiftUI macOS Management application source is
   present in this workspace; only the TypeScript `PaidKit/admin` console and
   the OpenTune macOS target exist. No Management app was created or modified.

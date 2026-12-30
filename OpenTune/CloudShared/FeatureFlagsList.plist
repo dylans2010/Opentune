@@ -7,7 +7,7 @@
 		<key>DevelopmentPhase</key>
 		<string>Beta</string>
 		<key>IsEnabled</key>
-		<true/>
+		<false/>
 		<key>SupportedPlatform</key>
 		<string>Both</string>
 	</dict>
