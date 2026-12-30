@@ -143,6 +143,17 @@ paths:
           description: Plan
         '404':
           $ref: '#/components/responses/Error'
+  /feature-flags:
+    get:
+      tags: [Public]
+      summary: Live FeatureFlags.plist stored in pk_configuration as global_feature_flags
+      responses:
+        '200':
+          description: Feature flags plist envelope
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
   /me:
     get:
       tags: [Native Customer API, Website API]

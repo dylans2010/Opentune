@@ -58,6 +58,7 @@ Rules:
 | GET | `/health` | Minimal availability and contract version. No internals. |
 | GET | `/plans` | Enabled public plans with feature lists and `max_devices`. |
 | GET | `/plans/:planId` | One enabled public plan. |
+| GET | `/feature-flags` | Live `FeatureFlags.plist` XML in `pk_configuration` key `global_feature_flags`. |
 
 `max_devices` is the paid device limit: Free `0` (no paid key required),
 Plus `1`, Pro `1`, Premium `2`, Unlimited `5`, One `10`. Each plan also returns
@@ -66,6 +67,12 @@ Plus `1`, Pro `1`, Premium `2`, Unlimited `5`, One `10`. Each plan also returns
 `display` text (for example `2 activated devices` or `No paid key required`).
 These are simultaneous active redeemed personal device bindings, not playback
 sessions or lifetime redemptions.
+
+The native iOS and macOS apps fetch feature flags from `/feature-flags` instead
+of GitHub. The value is stored in `pk_private.pk_configuration` under
+`global_feature_flags`; Management app admins edit every flag and configuration
+entry through `GET/POST /admin/feature-flags`. The server validates the plist
+before saving, checks `base_updated_at` for conflicts, and writes an audit log.
 
 ## 3. Website API
 

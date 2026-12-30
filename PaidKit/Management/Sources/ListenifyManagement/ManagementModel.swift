@@ -4,6 +4,7 @@ import Observation
 enum AdminSection: String, CaseIterable, Identifiable, Sendable {
     case overview
     case deviceLimits
+    case featureFlags
     case credentials
     case idempotency
     case devices
@@ -21,6 +22,7 @@ enum AdminSection: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .overview: return "Overview"
         case .deviceLimits: return "Device Limits"
+        case .featureFlags: return "Feature Flags"
         case .credentials: return "Credential Registry"
         case .idempotency: return "Idempotency"
         case .devices: return "Device Registry"
@@ -38,6 +40,7 @@ enum AdminSection: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .overview: return "gauge.with.dots.needle.33percent"
         case .deviceLimits: return "laptopcomputer.and.iphone"
+        case .featureFlags: return "flag.fill"
         case .credentials: return "key.horizontal.fill"
         case .idempotency: return "arrow.triangle.2.circlepath"
         case .devices: return "desktopcomputer"
@@ -58,6 +61,7 @@ enum AdminSection: String, CaseIterable, Identifiable, Sendable {
 final class ManagementModel {
     let client = AdminAPIClient()
     let deviceLimits = DeviceLimitsManager()
+    let featureFlags = FeatureFlagsManager()
     let credentials = CredentialRegistryManager()
     let idempotency = IdempotencyManager()
     let devices = DeviceRegistryManager()
@@ -112,6 +116,7 @@ final class ManagementModel {
         switch selectedSection {
         case .overview: await loadOverview()
         case .deviceLimits: await deviceLimits.load(client: client)
+        case .featureFlags: await featureFlags.load(client: client)
         case .credentials: await credentials.load(client: client)
         case .idempotency: await idempotency.load(client: client)
         case .devices: await devices.load(client: client)

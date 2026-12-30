@@ -10,8 +10,10 @@ contains:
   management, offline snapshot verification, Keychain cache and feature access.
 - **Admin Console** (`admin/`): private TypeScript web console, "Listenify Admin —
   Paid Plans".
-- **Native Management app** (`Management/`): Swift 6 SwiftUI macOS app for the
-  versioned Management API covering device limits, credential registry,
+- **Native Management app** (`Management/`): Swift 6 SwiftUI macOS app (also
+  available under **Your Plan → Protection Management** in the iOS app) for the
+  versioned Management API covering live **Feature Flags**
+  (`global_feature_flags` FeatureFlags.plist), device limits, credential registry,
   idempotency, device registrations/proof challenges/bindings, fulfillments,
   replacement challenges, security events, restrictions, playback sessions, jobs
   and atomic RPCs.
@@ -125,7 +127,10 @@ The macOS SwiftUI app signs in with a Supabase Auth administrator account and
 stores only that session in the system Keychain. It talks to `/pk-api/v1/admin`
 with native `URLSession`. It never stores a service-role key or a production
 generation secret. Owner credential actions ask for the administrator password
-again for the step-up token and show a new secret once.
+again for the step-up token and show a new secret once. **Feature Flags** loads
+`FeatureFlags.plist` from `pk_private.pk_configuration` key
+`global_feature_flags` and lets admins edit every flag and configuration entry;
+apps poll `GET /feature-flags` in `pk-api` instead of GitHub.
 
 Before launch, create the administrator in Supabase Auth and add its role row:
 
@@ -139,7 +144,9 @@ on conflict (user_id) do update set role = excluded.role;
 
 Build the `OpenTune` scheme as usual. The feature flag is on by default.
 Open **Settings → Your Plan** to view plans, activate a key or manage the
-membership.
+membership. Protection Management (including **Feature Flags**) is at the bottom
+of that screen. Apps poll `/feature-flags`, which reads the live plist from
+`pk_private.pk_configuration` key `global_feature_flags`.
 
 ## Generate a test key and redeem it
 

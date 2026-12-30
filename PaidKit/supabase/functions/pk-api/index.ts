@@ -306,6 +306,28 @@ async function handle(req: Request): Promise<Response> {
       },
     }, 200, path, req, rid);
   }
+  if (path === "/feature-flags" && method === "GET") {
+    if (!await limitApi(client, "api:public:flags:ip", ip, 120, 60)) {
+      return apiError("RATE_LIMITED", "Too many requests. Try again shortly.", 429, path, req, rid);
+    }
+    const { data, error } = await client.schema("pk_private").from("pk_configuration")
+      .select("value, updated_at").eq("key", FEATURE_FLAGS_CONFIG_KEY).maybeSingle();
+    if (error) return apiError("BACKEND_UNAVAILABLE", "Could not load feature flags.", 503, path, req, rid);
+    const plist = storedPlistFromConfigValue(data?.value);
+    if (!plist) return apiError("FEATURE_FLAGS_UNAVAILABLE", "Feature flags are not configured.", 404, path, req, rid);
+    const version = String(data?.updated_at ?? "");
+    const etag = `"${version}"`;
+    if (req.headers.get("if-none-match") === etag) {
+      return new Response(null, {
+        status: 304,
+        headers: { "ETag": etag, "Cache-Control": "no-store", "X-Request-Id": rid },
+      });
+    }
+    return apiJson({
+      ok: true, name: FEATURE_FLAGS_FILE_NAME, key: FEATURE_FLAGS_CONFIG_KEY,
+      plist, updated_at: data?.updated_at ?? null,
+    }, 200, path, req, rid, { "ETag": etag });
+  }
 
   // -------------------------------------------------------------------------
   // Service-only generation credential verification / fulfillment

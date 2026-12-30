@@ -77,6 +77,7 @@ struct RootView: View {
     @State private var lastHandledDoubleTapAt = Date.distantPast
     @State private var lastHandledDoubleTap: AppTab?
     @State private var tabContentSize = CGSize.zero
+    @State private var ios18TabBarClearance: CGFloat = 0
     @State private var searchFocusToken = 0
     @State private var didRestoreSession = false
     @State private var activeSheet: RootSheet?
@@ -339,17 +340,30 @@ struct RootView: View {
     private var tabContent: some View {
         if #available(iOS 26.0, *) {
             tabContentWithAccessory
-        } else if showsBottomAccessory {
-            baseTabContent
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    FloatingMiniPlayer(
-                        openPlayer: { openPlayer(.nowPlaying) },
-                        openRadio: { station in activeSheet = .radio(station) },
-                        isHidden: playerCover != nil
-                    )
-                }
         } else {
+            // iOS 18 has no Liquid Glass and no tabViewBottomAccessory. Use a
+            // UIKit tab bar probe only on that layout to lift the SwiftUI mini
+            // player directly above the native tab bar instead of over it.
             baseTabContent
+                .background {
+                    IOS18TabBarClearanceBridge { clearance in
+                        if abs(ios18TabBarClearance - clearance) > 0.5 {
+                            ios18TabBarClearance = clearance
+                        }
+                    }
+                    .frame(width: 0, height: 0)
+                }
+                .overlay(alignment: .bottom) {
+                    if showsBottomAccessory {
+                        FloatingMiniPlayer(
+                            openPlayer: { openPlayer(.nowPlaying) },
+                            openRadio: { station in activeSheet = .radio(station) },
+                            isHidden: playerCover != nil
+                        )
+                        .padding(.bottom, ios18TabBarClearance)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
         }
     }
 
@@ -642,7 +656,14 @@ private final class TabBarTitleController: UIViewController {
             guard index < tabs.count else { break }
             item.title = showsTitle ? tabs[index].title : nil
         }
-        applyCompactMetrics(to: tabBarController.tabBar)
+        if #available(iOS 26.0, *) {
+            applyCompactMetrics(to: tabBarController.tabBar)
+        } else if !tabBarController.tabBar.transform.isIdentity {
+            // Restore the untouched native iOS 18 tab bar.
+            tabBarController.tabBar.transform = .identity
+            tabBarController.tabBar.layer.sublayerTransform = CATransform3DIdentity
+            tabBarController.tabBar.bounds.size.width = tabBarController.tabBar.superview?.bounds.width ?? tabBarController.tabBar.bounds.width
+        }
     }
 
     private func applyCompactMetrics(to tabBar: UITabBar) {
@@ -697,6 +718,125 @@ private final class TabBarTitleController: UIViewController {
         if let root = view.window?.rootViewController { return root }
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         return scenes.flatMap(\.windows).first { $0.isKeyWindow }?.rootViewController
+    }
+
+    private func findTabBarController(in controller: UIViewController?) -> UITabBarController? {
+        guard let controller else { return nil }
+        if let tabBarController = controller as? UITabBarController { return tabBarController }
+        for child in controller.children {
+            if let found = findTabBarController(in: child) { return found }
+        }
+        return nil
+    }
+}
+
+/// iOS 18-only UIKit probe. It observes the real UITabBar layout and reports
+/// the distance from the top of the tab bar to the bottom of the window, so the
+/// SwiftUI mini player sits directly above the native tab bar. The iOS 26 path
+/// uses tabViewBottomAccessory and never creates this bridge.
+private struct IOS18TabBarClearanceBridge: UIViewControllerRepresentable {
+    var onChange: (CGFloat) -> Void
+
+    func makeUIViewController(context: Context) -> IOS18TabBarProbeController {
+        let controller = IOS18TabBarProbeController()
+        controller.onChange = onChange
+        return controller
+    }
+
+    func updateUIViewController(_ uiViewController: IOS18TabBarProbeController, context: Context) {
+        uiViewController.onChange = onChange
+        uiViewController.refresh()
+    }
+}
+
+private final class IOS18TabBarLayoutTrackerView: UIView {
+    var onLayout: (() -> Void)?
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        onLayout?()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        onLayout?()
+    }
+}
+
+private final class IOS18TabBarProbeController: UIViewController {
+    var onChange: ((CGFloat) -> Void)?
+    private weak var trackedTabBar: UITabBar?
+    private var tracker: IOS18TabBarLayoutTrackerView?
+    private var lastReported: CGFloat = -1
+
+    override func loadView() {
+        let view = UIView()
+        view.backgroundColor = .clear
+        view.isUserInteractionEnabled = false
+        self.view = view
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        attachIfNeeded()
+        measure()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        attachIfNeeded()
+        measure()
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+            self?.attachIfNeeded()
+            self?.measure()
+        }
+    }
+
+    func refresh() {
+        attachIfNeeded()
+        measure()
+    }
+
+    private func attachIfNeeded() {
+        guard #unavailable(iOS 26.0) else { return }
+        if let tracker, tracker.superview != nil { return }
+        guard let tabBar = trackedTabBar ?? findTabBar() else { return }
+        let trackerView = IOS18TabBarLayoutTrackerView()
+        trackerView.backgroundColor = .clear
+        trackerView.isUserInteractionEnabled = false
+        trackerView.frame = tabBar.bounds
+        trackerView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        trackerView.onLayout = { [weak self] in
+            self?.measure()
+        }
+        tabBar.insertSubview(trackerView, at: 0)
+        trackedTabBar = tabBar
+        tracker = trackerView
+    }
+
+    private func measure() {
+        guard #unavailable(iOS 26.0) else { return }
+        guard let tabBar = trackedTabBar ?? findTabBar(), let window = tabBar.window else { return }
+        let tabBarFrame = tabBar.convert(tabBar.bounds, to: window)
+        let clearance = max(0, window.bounds.maxY - tabBarFrame.minY)
+        guard abs(clearance - lastReported) > 0.5 else { return }
+        lastReported = clearance
+        DispatchQueue.main.async { [weak self] in
+            self?.onChange?(clearance)
+        }
+    }
+
+    private func findTabBar() -> UITabBar? {
+        let root = view.window?.rootViewController ?? UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first { $0.isKeyWindow }?
+            .rootViewController
+        return findTabBarController(in: root)?.tabBar
     }
 
     private func findTabBarController(in controller: UIViewController?) -> UITabBarController? {

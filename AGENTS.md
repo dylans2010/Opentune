@@ -742,12 +742,16 @@ Every single time a task finishes, in this order, no exceptions:
 - `com.Listenify.FirebaseDiagnostics.isEnabled` is off: it hides the "Check Firebase Connections" entry in iOS
   Settings and the macOS General tab. `SocialDebugView` / `MacFirebaseDebugView` and everything they check are
   untouched; turning the flag on brings the entry back.
-- Flags load from the bundled plist at launch and refresh live from
-  `https://raw.githubusercontent.com/dylans2010/Opentune/main/OpenTune/CloudShared/FeatureFlagsList.plist`
-  every 5 seconds while the app is running (plus when it becomes active). Editing that file on GitHub
-  therefore changes flag state without rebuilding. The remote file must remain a complete, well-formed
-  registry: malformed, partial, or unreachable responses keep the last valid registry. Do not add a
-  runtime toggle UI unless asked.
+- Flags load from the bundled plist at launch and refresh live from PaidKit
+  `GET /pk-api/v1/feature-flags`, which reads `pk_private.pk_configuration` key
+  `global_feature_flags` (a FeatureFlags.plist XML document), every 5 seconds while
+  the app is running (plus when it becomes active). Admins edit every flag and
+  configuration entry in the Management app (**Your Plan → Protection Management →
+  Feature Flags** on iOS, or **Feature Flags** in the macOS Management app), which
+  saves through `GET/POST /admin/feature-flags`. Do not edit GitHub raw files for
+  live flag changes. The stored plist must remain a complete, well-formed registry:
+  malformed, partial, or unreachable responses keep the last valid registry.
+  Do not add a runtime toggle UI to the customer app unless asked.
 
 **How to create a Feature Flag?**
 - The `com.Listenify.` is the main app domain, it will NEVER change.

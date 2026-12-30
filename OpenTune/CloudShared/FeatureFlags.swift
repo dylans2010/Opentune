@@ -345,6 +345,14 @@ extension Notification.Name {
     static let featureFlagsDidChange = Notification.Name("com.Listenify.FeatureFlags.didChange")
 }
 
+private struct RemoteFeatureFlagsEnvelope: Decodable, Sendable {
+    let plist: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case plist
+    }
+}
+
 private struct FeatureFlagsRuntimeState: Sendable {
     /// Effective registry = base (server ?? bundled) with local overrides applied.
     var registryStorage: [String: FeatureFlag]
@@ -367,6 +375,7 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
     @ObservationIgnored private let lock: OSAllocatedUnfairLock<FeatureFlagsRuntimeState>
     @ObservationIgnored private let remoteURL = FeatureFlagsRuntime.configuredRemoteURL()
     @ObservationIgnored private let refreshIntervalNanoseconds: UInt64 = 5_000_000_000
+    private static let remoteAnonKey = "sb_publishable_uY6mOVIs1obgOfgCtzOOvg_XIbEz50e"
 
     private(set) var revision = 0
 
@@ -548,10 +557,7 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
     /// no conditional headers), validate it, then atomically replace the server
     /// layer and clear local overrides. Nothing changes on failure.
     func resetToServer() async -> Bool {
-        var request = URLRequest(url: remoteURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              let httpResponse = response as? HTTPURLResponse,
+        guard let (data, httpResponse) = await fetchRemotePlist(useConditionalHeaders: false),
               (200..<300).contains(httpResponse.statusCode),
               !data.isEmpty else {
             return false
@@ -593,19 +599,7 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
     }
 
     func refreshRemoteFlags() async {
-        var components = URLComponents(url: remoteURL, resolvingAgainstBaseURL: false)
-        components?.queryItems = [URLQueryItem(name: "refreshedAt", value: String(Int(Date().timeIntervalSince1970)))]
-        var request = URLRequest(url: components?.url ?? remoteURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
-        let (etag, lastModified) = validators()
-        if let etag {
-            request.setValue(etag, forHTTPHeaderField: "If-None-Match")
-        }
-        if let lastModified {
-            request.setValue(lastModified, forHTTPHeaderField: "If-Modified-Since")
-        }
-
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              let httpResponse = response as? HTTPURLResponse else {
+        guard let (data, httpResponse) = await fetchRemotePlist(useConditionalHeaders: true) else {
             return
         }
         if httpResponse.statusCode == 304 {
@@ -642,6 +636,42 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
 
     private func validators() -> (String?, String?) {
         lock.withLock { ($0.remoteETag, $0.remoteLastModified) }
+    }
+
+    /// Fetches the plist document from the PaidKit API, which reads
+    /// pk_private.pk_configuration key `global_feature_flags`.
+    private func fetchRemotePlist(useConditionalHeaders: Bool) async -> (Data, HTTPURLResponse)? {
+        var components = URLComponents(url: remoteURL, resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "refreshedAt", value: String(Int(Date().timeIntervalSince1970)))]
+        var request = URLRequest(url: components?.url ?? remoteURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        request.setValue(Self.remoteAnonKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(Self.remoteAnonKey)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if useConditionalHeaders {
+            let (etag, lastModified) = validators()
+            if let etag {
+                request.setValue(etag, forHTTPHeaderField: "If-None-Match")
+            }
+            if let lastModified {
+                request.setValue(lastModified, forHTTPHeaderField: "If-Modified-Since")
+            }
+        }
+        guard let (body, response) = try? await URLSession.shared.data(for: request),
+              let httpResponse = response as? HTTPURLResponse else {
+            return nil
+        }
+        if httpResponse.statusCode == 304 {
+            return (Data(), httpResponse)
+        }
+        guard (200..<300).contains(httpResponse.statusCode) else {
+            return (Data(), httpResponse)
+        }
+        guard let envelope = try? JSONDecoder().decode(RemoteFeatureFlagsEnvelope.self, from: body),
+              let plist = envelope.plist,
+              let data = plist.data(using: .utf8), !data.isEmpty else {
+            return nil
+        }
+        return (data, httpResponse)
     }
 
     // MARK: Effective registry
@@ -807,7 +837,9 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
             return url
         }
         #endif
-        return URL(string: "https://raw.githubusercontent.com/dylans2010/Opentune/main/OpenTune/CloudShared/FeatureFlagsList.plist")!
+        // PaidKit API public route reads pk_private.pk_configuration key
+        // `global_feature_flags`. GitHub raw hosting is no longer used.
+        return URL(string: "https://hgsnppteyotryzcslzvt.supabase.co/functions/v1/pk-api/v1/feature-flags")!
     }
 
     private static let allowedAdKitFrequencyValues: Set<String> = [

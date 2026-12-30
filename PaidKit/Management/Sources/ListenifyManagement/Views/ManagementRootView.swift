@@ -25,6 +25,7 @@ struct ManagementShellView: View {
             List(selection: $bindable.selectedSection) {
                 Section("General") {
                     row(.overview)
+                    row(.featureFlags)
                 }
                 Section("Protection") {
                     row(.deviceLimits)
@@ -87,6 +88,7 @@ struct ManagementShellView: View {
         switch section {
         case .overview: OverviewView()
         case .deviceLimits: DeviceLimitsView()
+        case .featureFlags: FeatureFlagsView()
         case .credentials: CredentialRegistryView()
         case .idempotency: IdempotencyView()
         case .devices: DeviceRegistryView()

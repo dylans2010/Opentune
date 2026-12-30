@@ -4,6 +4,7 @@ import SwiftUI
 
 enum PKManagementSection: String, CaseIterable, Identifiable, Sendable {
     case deviceLimits
+    case featureFlags
     case credentials
     case idempotency
     case devices
@@ -20,6 +21,7 @@ enum PKManagementSection: String, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .deviceLimits: return "Device Limits"
+        case .featureFlags: return "Feature Flags"
         case .credentials: return "Credential Registry"
         case .idempotency: return "Idempotency"
         case .devices: return "Device Registry"
@@ -36,6 +38,7 @@ enum PKManagementSection: String, CaseIterable, Identifiable, Sendable {
     var systemImage: String {
         switch self {
         case .deviceLimits: return "laptopcomputer.and.iphone"
+        case .featureFlags: return "flag.fill"
         case .credentials: return "key.horizontal.fill"
         case .idempotency: return "arrow.triangle.2.circlepath"
         case .devices: return "desktopcomputer"
@@ -52,6 +55,7 @@ enum PKManagementSection: String, CaseIterable, Identifiable, Sendable {
     var subtitle: String {
         switch self {
         case .deviceLimits: return "Plan device caps and active binding counts."
+        case .featureFlags: return "Edit global_feature_flags (FeatureFlags.plist) for every app."
         case .credentials: return "Production generation credential metadata and step-up actions."
         case .idempotency: return "Durable mutating-request records."
         case .devices: return "Registrations, proof challenges and device bindings."
@@ -116,6 +120,7 @@ struct PKManagementPlanSection: View {
 final class PKManagementModel {
     let client = AdminAPIClient()
     let deviceLimits = DeviceLimitsManager()
+    let featureFlags = FeatureFlagsManager()
     let credentials = CredentialRegistryManager()
     let idempotency = IdempotencyManager()
     let devices = DeviceRegistryManager()
@@ -205,6 +210,7 @@ struct PKManagementConsoleView: View {
     private var detail: some View {
         switch section {
         case .deviceLimits: PKDeviceLimitsView()
+        case .featureFlags: PKFeatureFlagsView()
         case .credentials: PKCredentialRegistryView()
         case .idempotency: PKIdempotencyView()
         case .devices: PKDeviceRegistryView()

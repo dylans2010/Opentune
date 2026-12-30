@@ -246,8 +246,7 @@ Do these in order. Items 1 and 2 are blockers for every other test.
 
 3. **Fill the Release AdMob IDs.** Edit the `Release` config under the `OpenTune` target in `OpenTune/project.yml` and set all five `ADKIT_ADMOB_*` values. Leave Debug on Google's official test IDs. Run `xcodegen generate`. Confirm the built app's Info.plist resolves every `$(ADKIT_ADMOB_*)` placeholder. The Google provider also checks that `GADApplicationIdentifier` matches the configured app ID in production.
 
-4. **Push the server flag file.** The single server source of truth is `OpenTune/CloudShared/FeatureFlagsList.plist`, served from:
-   `https://raw.githubusercontent.com/dylans2010/Opentune/main/OpenTune/CloudShared/FeatureFlagsList.plist`
+4. **Publish the live flag file in the database.** The runtime source of truth is `pk_private.pk_configuration` key `global_feature_flags`, read through PaidKit `GET /feature-flags`. Seed or edit it with the Management app Feature Flags screen; the bundled `OpenTune/CloudShared/FeatureFlagsList.plist` stays the shipped fallback. GitHub raw hosting is no longer used.
 
    The local file has the 9 boolean flags plus `frequency = disabled` and `provider = automatic`. The GitHub copy is stale until this file is committed and pushed to `main`. Remote validation rejects a file that is missing bundled keys, has the wrong type, or has an invalid enum value. Until pushed, the app rejects the remote file and keeps bundled defaults (all ads off). **Do not commit or push without an explicit request.**
 
@@ -539,7 +538,7 @@ Copy this list when you return to the project:
 - [ ] Release binary has no debug controller, debug entry, mock provider, or debug override store.
 - [ ] All five Release `ADKIT_ADMOB_*` values are real and resolved in Info.plist.
 - [ ] Debug still uses only official Google test IDs.
-- [ ] `OpenTune/CloudShared/FeatureFlagsList.plist` is pushed to GitHub `main`; raw URL has all 11 AdKit keys.
+- [ ] `global_feature_flags` in the database has all 11 AdKit keys; bundled `FeatureFlagsList.plist` stays the fallback.
 - [ ] AdMob app is registered for `com.opentune.ios`, linked to the App Store, and readiness review is approved.
 - [ ] Native, banner, rewarded, and interstitial ad units exist.
 - [ ] European and US state messages are published (if serving those regions); no IDFA message unless ATT is intentionally enabled.
