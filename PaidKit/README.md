@@ -29,7 +29,9 @@ checkout or purchase UI. See [Patreon.md](Patreon.md) and
 > All four `PATREON_*` secrets are set. Creator-authorized Patreon API v2
 > verification confirmed campaign `17414593` (Listenify / `buy_listenify`) and
 > all five paid tiers; campaign ID, tier mappings and API-verified metadata are
-> stored. Plan feature mappings and descriptions now follow the approved
+> stored. Replacement `PATREON_CLIENT_ID` / `PATREON_CLIENT_SECRET` were
+> provisioned on 2026-12-30; `PATREON_WEBHOOK_SECRET` is unchanged. Do not reuse
+> the earlier exposed credentials. Plan feature mappings and descriptions now follow the approved
 > benefits. Patreon portal Send Test returned HTTP 200 for all three membership
 > events; the receiver ignored them as unlinked users and created no
 > entitlement. Live OAuth, real membership delivery and app-side feature

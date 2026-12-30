@@ -60,7 +60,11 @@ and a real sandbox before production use. See "Blocked live checks" below.
   grants, and RLS is enabled on every private table.
 - Phase 3: all four `PATREON_*` secrets are configured on ListenifyPro since
   2026-12-30. Values are never recorded here. The redirect URI matches the
-  deployed callback URL exactly.
+  deployed callback URL exactly. On 2026-12-30 the replacement
+  `PATREON_CLIENT_ID` and `PATREON_CLIENT_SECRET` were provisioned after the
+  earlier chat handoff; the previously exposed client pair must not be reused.
+  `PATREON_WEBHOOK_SECRET` was not in that handoff and stays unchanged until
+  Patreon-side replacement is approved. Old client retirement is not verified.
 - Creator-authorized Patreon API v2 verification (2026-12-30) confirmed the
   creator identity user `154156901` (Listenify, vanity `buy_listenify`) owns
   campaign `17414593`, and the five paid tiers match the approved IDs and
