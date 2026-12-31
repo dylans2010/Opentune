@@ -21,6 +21,8 @@ public enum WFKError: Error, LocalizedError, Equatable, Sendable, Identifiable {
     case unsupportedOperation(String)
     case importTooLarge(limitBytes: Int, actualBytes: Int)
     case importRejected(String)
+    case importUnsafePath
+    case importUnreadable
     case persistenceFailed(String)
 
     public var id: String {
@@ -42,6 +44,8 @@ public enum WFKError: Error, LocalizedError, Equatable, Sendable, Identifiable {
         case .unsupportedOperation: return "unsupportedOperation"
         case .importTooLarge: return "importTooLarge"
         case .importRejected: return "importRejected"
+        case .importUnsafePath: return "importUnsafePath"
+        case .importUnreadable: return "importUnreadable"
         case .persistenceFailed: return "persistenceFailed"
         }
     }
@@ -65,6 +69,8 @@ public enum WFKError: Error, LocalizedError, Equatable, Sendable, Identifiable {
         case .unsupportedOperation: return "Not Available on This Apple Watch"
         case .importTooLarge: return "File Too Large"
         case .importRejected: return "File Not Accepted"
+        case .importUnsafePath: return "File Path Not Safe"
+        case .importUnreadable: return "File Could Not Be Read"
         case .persistenceFailed: return "Design Could Not Be Saved"
         }
     }
@@ -108,6 +114,10 @@ public enum WFKError: Error, LocalizedError, Equatable, Sendable, Identifiable {
             return "This file is larger than the \(limit) limit for shared Listenify watch face designs."
         case .importRejected:
             return "This file is not a valid Listenify watch face design."
+        case .importUnsafePath:
+            return "This file path is not safe to use."
+        case .importUnreadable:
+            return "This file could not be read."
         case .persistenceFailed:
             return "Listenify could not write this design to storage. Your existing designs are unchanged."
         }
@@ -158,6 +168,8 @@ public enum WFKError: Error, LocalizedError, Equatable, Sendable, Identifiable {
             return "Ask for a smaller Listenify design file, or save only the design without embedded artwork."
         case .importRejected:
             return "Choose a .listenifyface file exported from Listenify."
+        case .importUnsafePath, .importUnreadable:
+            return "Choose another file and try again."
         case .persistenceFailed:
             return "Free some storage space, then save the design again."
         }
@@ -166,7 +178,7 @@ public enum WFKError: Error, LocalizedError, Equatable, Sendable, Identifiable {
     /// Title for the main recovery button. `nil` when the user can only dismiss.
     public var recoveryActionTitle: String? {
         switch self {
-        case .featureDisabled, .unsupportedFaceTemplate, .corruptedConfiguration, .importRejected, .importTooLarge:
+        case .featureDisabled, .unsupportedFaceTemplate, .corruptedConfiguration, .importRejected, .importTooLarge, .importUnsafePath, .importUnreadable:
             return "OK"
         case .unsupportedWatchModel, .unsupportedWatchOSVersion, .invalidComplicationAssignment, .missingArtwork, .invalidNativeFacePackage:
             return "Choose Again"
@@ -224,7 +236,7 @@ public enum WFKError: Error, LocalizedError, Equatable, Sendable, Identifiable {
             return "storage required=\(required) available=\(available)"
         case .importTooLarge(let limit, let actual):
             return "import limit=\(limit) actual=\(actual)"
-        case .featureDisabled, .unavailablePairedDevice, .installationCancelled:
+        case .featureDisabled, .unavailablePairedDevice, .installationCancelled, .importUnsafePath, .importUnreadable:
             return id
         }
     }

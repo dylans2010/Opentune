@@ -27,7 +27,7 @@ public final class WFKAppIntegration {
     private init() {}
 
     /// Called once from `OpenTuneApp.init`. Cheap and idempotent.
-    public static func bootstrap(library: Library, player: Player) {
+    static func bootstrap(library: Library, player: Player) {
         shared.start(library: library, player: player)
     }
 
@@ -317,9 +317,9 @@ public final class WFKAppIntegration {
         case .nowPlaying:
             guard let song = player?.current else { return nil }
             return candidate(for: song, source: .nowPlaying, title: song.title)
-        case .selectedSong(let id):
+        case .song(let id):
             guard let song = librarySongs.first(where: { $0.videoId == id }) else { return nil }
-            return candidate(for: song, source: .selectedSong(id: id), title: song.title)
+            return candidate(for: song, source: .song(id: id), title: song.title)
         case .album(let id, let name, let artist):
             let pool = librarySongs
             guard let song = pool.first(where: { !id.isEmpty && $0.albumId == id })

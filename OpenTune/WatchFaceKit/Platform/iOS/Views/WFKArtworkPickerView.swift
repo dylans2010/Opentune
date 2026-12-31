@@ -1,6 +1,7 @@
 import SwiftUI
 import WatchFaceKitCore
 import PhotosUI
+import OpenTuneCore
 
 /// Stage B: chooses the music source for the face. Uses the existing library,
 /// SearchKit and artwork cache; custom photos come from PhotosPicker.
@@ -314,7 +315,7 @@ struct WFKArtworkPickerView: View {
     private func chooseSong(_ song: Song) {
         let candidate = integration.candidate(
             for: song,
-            source: .selectedSong(id: song.videoId),
+            source: .song(id: song.videoId),
             title: song.title
         )
         picker = nil

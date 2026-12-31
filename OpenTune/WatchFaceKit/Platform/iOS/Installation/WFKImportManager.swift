@@ -143,8 +143,8 @@ public final class WFKImportManager: ObservableObject {
             design.style.artwork.reference = WFKArtworkReference(
                 id: "imported-\(design.id.prefix(8))",
                 title: "Imported Artwork",
-                rights: .userProvided,
-                localFileName: stored
+                localFileName: stored,
+                rights: .userProvided
             )
             if manager.configuration.preferences.automaticArtworkColorExtraction,
                design.style.palette.isAutomatic,

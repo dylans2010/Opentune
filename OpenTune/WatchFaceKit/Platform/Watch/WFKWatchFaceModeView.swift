@@ -68,16 +68,16 @@ struct WFKWatchFaceModeView: View {
             reloadDesignImageIfNeeded()
             requestCurrentArtworkIfNeeded()
         }
-        .onChange(of: selectedDesignID) { _, _ in
+        .wfkOnChange(of: selectedDesignID) { _ in
             reloadDesignImageIfNeeded()
         }
-        .onChange(of: activeDesign?.id) { _, _ in
+        .wfkOnChange(of: activeDesign?.id) { _ in
             reloadDesignImageIfNeeded()
         }
-        .onChange(of: artworkCache.updateToken) { _, _ in
+        .wfkOnChange(of: artworkCache.updateToken) { _ in
             reloadDesignImageIfNeeded()
         }
-        .onChange(of: isLuminanceReduced) { _, reduced in
+        .wfkOnChange(of: isLuminanceReduced) { reduced in
             if !reduced { reloadDesignImageIfNeeded() }
         }
         .sheet(isPresented: $showFacesSheet) {
@@ -651,7 +651,10 @@ private struct WFKWatchAnalogClock: View {
         GeometryReader { geo in
             let s = min(geo.size.width, geo.size.height)
             let components = Calendar.current.dateComponents([.hour, .minute, .second], from: date)
-            let seconds = Double((components.hour ?? 0) * 3600 + (components.minute ?? 0) * 60 + (components.second ?? 0))
+            let hour = Double(components.hour ?? 0)
+            let minute = Double(components.minute ?? 0)
+            let second = Double(components.second ?? 0)
+            let seconds = hour * 3600 + minute * 60 + second
             ZStack {
                 ForEach(0..<12, id: \.self) { index in
                     Capsule()
@@ -690,6 +693,17 @@ private struct WFKWatchAnalogClock: View {
 }
 
 // MARK: - Watch-side palette helpers
+
+private extension View {
+    @ViewBuilder
+    func wfkOnChange<V: Equatable>(of value: V, perform action: @escaping (V) -> Void) -> some View {
+        if #available(watchOS 10.0, *) {
+            onChange(of: value) { _, newValue in action(newValue) }
+        } else {
+            onChange(of: value) { newValue in action(newValue) }
+        }
+    }
+}
 
 private extension WFKColorComponents {
     var colorWatch: Color {

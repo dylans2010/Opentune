@@ -4,6 +4,12 @@ import os
 import WatchConnectivity
 @preconcurrency import WatchKit
 
+/// Carries a non-Sendable payload (WatchConnectivity dictionaries) across a
+/// main-queue hop. The box itself is immutable after creation.
+struct WSEUncheckedSendableBox<Value>: @unchecked Sendable {
+    let value: Value
+}
+
 enum WSEWatchActivationState: String, Equatable, Sendable {
     case unknown
     case unsupported
@@ -392,7 +398,8 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
                     return
                 }
                 let handler = self.onWFKFile
-                DispatchQueue.main.async { handler?(staged, metadata) }
+                let metadataBox = WSEUncheckedSendableBox(value: metadata)
+                DispatchQueue.main.async { handler?(staged, metadataBox.value) }
                 return
             }
             guard let record = WSEWatchIncomingBox.shared.acceptSimulated(data: data, metadata: metadata) else {
@@ -642,7 +649,8 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
     private func deliver(_ dictionary: [String: Any]) {
         if dictionary["wfk.envelope"] != nil {
             let handler = onWFKMessage
-            DispatchQueue.main.async { handler?(dictionary) }
+            let box = WSEUncheckedSendableBox(value: dictionary)
+            DispatchQueue.main.async { handler?(box.value) }
             return
         }
         if WLREEnvelopeCodec.isWLREEnvelope(dictionary) {
@@ -830,7 +838,8 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
                 return
             }
             let handler = onWFKFile
-            DispatchQueue.main.async { handler?(staged, metadata) }
+            let metadataBox = WSEUncheckedSendableBox(value: metadata)
+            DispatchQueue.main.async { handler?(staged, metadataBox.value) }
             notifyBackgroundCoordinator()
             return
         }

@@ -39,7 +39,6 @@ public enum WFKIncomingFileStager {
     /// Writes raw bytes delivered by the DEBUG simulator link into the staging
     /// folder so simulator runs follow the same path as device runs.
     public static func stage(data: Data, transferID: String, fileName: String) -> URL? {
-        let fm = FileManager.default
         let directory = stagingDirectory()
         let safeName = WFKPackageValidator.isSafeFileName(fileName)
             ? fileName

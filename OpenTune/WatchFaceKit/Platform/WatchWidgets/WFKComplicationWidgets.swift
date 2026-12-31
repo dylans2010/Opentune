@@ -267,13 +267,77 @@ struct WFKWatchFaceComplicationWidget: Widget {
 // MARK: - watchOS 10+ configurable widget
 
 @available(watchOS 10.0, *)
-extension WFKComplicationKind: @retroactive AppEnum {
-    public static let typeDisplayRepresentation: TypeDisplayRepresentation = "Listenify Complication"
-    public static let caseDisplayRepresentations: [WFKComplicationKind: DisplayRepresentation] = Dictionary(
-        uniqueKeysWithValues: WFKComplicationKind.allCases.map { kind in
-            (kind, DisplayRepresentation(title: "\(kind.title)", subtitle: "\(kind.category.title)"))
-        }
-    )
+enum WFKWidgetComplicationChoice: String, AppEnum, CaseIterable {
+    case nowPlaying = "playback.nowPlaying"
+    case currentSong = "playback.currentSong"
+    case currentArtist = "playback.currentArtist"
+    case currentAlbum = "playback.currentAlbum"
+    case albumArtwork = "playback.albumArtwork"
+    case playbackStatus = "playback.status"
+    case openPlayer = "playback.openPlayer"
+    case favorites = "library.favorites"
+    case recentlyPlayed = "library.recentlyPlayed"
+    case recentlyAdded = "library.recentlyAdded"
+    case libraryShortcut = "library.shortcut"
+    case playlistShortcut = "library.playlistShortcut"
+    case downloadedMusic = "library.downloadedMusic"
+    case offlineLibrary = "library.offlineLibrary"
+    case launchDJ = "discovery.launchDJ"
+    case smartShuffle = "discovery.smartShuffle"
+    case musicDiscovery = "discovery.musicDiscovery"
+    case quickPicks = "discovery.quickPicks"
+    case internetRadio = "discovery.internetRadio"
+    case listeningTime = "statistics.listeningTime"
+    case songsPlayed = "statistics.songsPlayed"
+    case topArtist = "statistics.topArtist"
+    case topSong = "statistics.topSong"
+    case rewindSummary = "statistics.rewindSummary"
+    case dailyListeningActivity = "statistics.dailyActivity"
+    case downloadStatus = "device.downloadStatus"
+    case offlineAvailability = "device.offlineAvailability"
+    case librarySyncStatus = "device.librarySyncStatus"
+    case watchConnectionStatus = "device.watchConnection"
+
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Listenify Complication"
+    static let caseDisplayRepresentations: [WFKWidgetComplicationChoice: DisplayRepresentation] = [
+        .nowPlaying: DisplayRepresentation(title: "Now Playing"),
+        .currentSong: DisplayRepresentation(title: "Current Song"),
+        .currentArtist: DisplayRepresentation(title: "Current Artist"),
+        .currentAlbum: DisplayRepresentation(title: "Current Album"),
+        .albumArtwork: DisplayRepresentation(title: "Album Artwork"),
+        .playbackStatus: DisplayRepresentation(title: "Playback Status"),
+        .openPlayer: DisplayRepresentation(title: "Open Player"),
+        .favorites: DisplayRepresentation(title: "Favorites"),
+        .recentlyPlayed: DisplayRepresentation(title: "Recently Played"),
+        .recentlyAdded: DisplayRepresentation(title: "Recently Added"),
+        .libraryShortcut: DisplayRepresentation(title: "Library Shortcut"),
+        .playlistShortcut: DisplayRepresentation(title: "Playlist Shortcut"),
+        .downloadedMusic: DisplayRepresentation(title: "Downloaded Music"),
+        .offlineLibrary: DisplayRepresentation(title: "Offline Library"),
+        .launchDJ: DisplayRepresentation(title: "Launch DJ"),
+        .smartShuffle: DisplayRepresentation(title: "Smart Shuffle"),
+        .musicDiscovery: DisplayRepresentation(title: "Music Discovery"),
+        .quickPicks: DisplayRepresentation(title: "Quick Picks"),
+        .internetRadio: DisplayRepresentation(title: "Internet Radio"),
+        .listeningTime: DisplayRepresentation(title: "Listening Time"),
+        .songsPlayed: DisplayRepresentation(title: "Songs Played"),
+        .topArtist: DisplayRepresentation(title: "Top Artist"),
+        .topSong: DisplayRepresentation(title: "Top Song"),
+        .rewindSummary: DisplayRepresentation(title: "Rewind Summary"),
+        .dailyListeningActivity: DisplayRepresentation(title: "Daily Listening Activity"),
+        .downloadStatus: DisplayRepresentation(title: "Download Status"),
+        .offlineAvailability: DisplayRepresentation(title: "Offline Availability"),
+        .librarySyncStatus: DisplayRepresentation(title: "Library Sync Status"),
+        .watchConnectionStatus: DisplayRepresentation(title: "Listenify Watch Connection"),
+    ]
+
+    var kind: WFKComplicationKind {
+        WFKComplicationKind(rawValue: rawValue) ?? .nowPlaying
+    }
+
+    init(kind: WFKComplicationKind) {
+        self = WFKWidgetComplicationChoice(rawValue: kind.rawValue) ?? .nowPlaying
+    }
 }
 
 @available(watchOS 10.0, *)
@@ -282,11 +346,11 @@ struct WFKComplicationSelectionIntent: WidgetConfigurationIntent {
     static let description = IntentDescription("Choose which Listenify complication this widget shows. Tapping it opens the matching Listenify screen; it does not control playback in place.")
 
     @Parameter(title: "Complication", default: .nowPlaying)
-    var kind: WFKComplicationKind
+    var kind: WFKWidgetComplicationChoice
 
     init() {}
 
-    init(kind: WFKComplicationKind) {
+    init(kind: WFKWidgetComplicationChoice) {
         self.kind = kind
     }
 }
@@ -298,11 +362,11 @@ struct WFKConfigurableComplicationProvider: AppIntentTimelineProvider {
     }
 
     func snapshot(for configuration: WFKComplicationSelectionIntent, in context: Context) async -> WFKComplicationEntry {
-        WFKWidgetEntryFactory.entry(for: configuration.kind)
+        WFKWidgetEntryFactory.entry(for: configuration.kind.kind)
     }
 
     func timeline(for configuration: WFKComplicationSelectionIntent, in context: Context) async -> Timeline<WFKComplicationEntry> {
-        WFKWidgetEntryFactory.timeline(for: configuration.kind)
+        WFKWidgetEntryFactory.timeline(for: configuration.kind.kind)
     }
 
     func recommendations() -> [AppIntentRecommendation<WFKComplicationSelectionIntent>] {

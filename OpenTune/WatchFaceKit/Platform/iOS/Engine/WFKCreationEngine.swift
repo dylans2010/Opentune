@@ -144,7 +144,8 @@ public final class WFKCreationEngine: ObservableObject {
     public func applyArtwork(_ candidate: WFKArtworkCandidate) async {
         artworkTask?.cancel()
         let task = Task { [weak self] in
-            await self?.performArtworkApply(candidate)
+            guard let self else { return }
+            await self.performArtworkApply(candidate)
         }
         artworkTask = task
         await task.value
@@ -201,7 +202,7 @@ public final class WFKCreationEngine: ObservableObject {
         reference?.localFileName = storedName
         reference?.remoteURLString = nil
         if reference == nil {
-            reference = WFKArtworkReference(id: "custom-\(storedName)", title: "Custom Image", rights: .userProvided, localFileName: storedName)
+            reference = WFKArtworkReference(id: "custom-\(storedName)", title: "Custom Image", localFileName: storedName, rights: .userProvided)
         }
         let resolvedReference = reference
         mutate { face in

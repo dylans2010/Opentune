@@ -3,6 +3,11 @@ import Observation
 import OSLog
 import WatchConnectivity
 
+/// Carries a non-Sendable WatchConnectivity dictionary into a main-actor hop.
+private struct WSESessionSendableBox<Value>: @unchecked Sendable {
+    let value: Value
+}
+
 enum WSESessionActivation: String, Sendable {
     case unknown
     case unsupported
@@ -267,10 +272,11 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
                 let wfkTransferID = metadata[WSEConstants.transferIDKey] as? String ?? UUID().uuidString
                 let name = metadata["wfk.file.name"] as? String ?? "incoming-\(wfkTransferID).bin"
                 guard let staged = WFKIncomingFileStager.stage(data: data, transferID: wfkTransferID, fileName: name) else { return }
+                let box = WSESessionSendableBox(value: metadata)
                 Task { @MainActor in
                     self?.fileTransferCount += 1
                     self?.lastReceivedAt = Date()
-                    self?.wfkFileHandler?(staged, metadata)
+                    self?.wfkFileHandler?(staged, box.value)
                 }
                 return
             }
@@ -717,9 +723,10 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
 
     private nonisolated func receive(_ dictionary: [String: Any]) {
         if dictionary["wfk.envelope"] != nil {
+            let box = WSESessionSendableBox(value: dictionary)
             Task { @MainActor in
                 self.lastReceivedAt = Date()
-                self.wfkMessageHandler?(dictionary)
+                self.wfkMessageHandler?(box.value)
             }
             return
         }
@@ -771,11 +778,12 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
             let wfkTransferID = metadata[WSEConstants.transferIDKey] as? String ?? UUID().uuidString
             let name = metadata["wfk.file.name"] as? String ?? "incoming-\(wfkTransferID).bin"
             let staged = WFKIncomingFileStager.stage(sourceURL: file.fileURL, transferID: wfkTransferID, fileName: name)
+            let box = WSESessionSendableBox(value: metadata)
             Task { @MainActor in
                 self.fileTransferCount += 1
                 self.lastReceivedAt = Date()
                 if let staged {
-                    self.wfkFileHandler?(staged, metadata)
+                    self.wfkFileHandler?(staged, box.value)
                 } else {
                     self.lastError = "Received file could not be saved."
                 }
