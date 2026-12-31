@@ -38,6 +38,7 @@ final class MacPlayer: ObservableObject {
     nonisolated(unsafe) private var failObserver: NSObjectProtocol?
     private var itemStatusObservation: NSKeyValueObservation?
     private var loadTask: Task<Void, Never>?
+    private var streamPrefetchTask: Task<Void, Never>?
     private var lyricsTask: Task<Void, Never>?
     private var artworkForVideoId: String?
     private var currentStream: Innertube.Stream?
@@ -78,6 +79,7 @@ final class MacPlayer: ObservableObject {
         }
         itemStatusObservation?.invalidate()
         loadTask?.cancel()
+        streamPrefetchTask?.cancel()
         lyricsTask?.cancel()
         audioLevelTask?.cancel()
     }
@@ -515,6 +517,7 @@ final class MacPlayer: ObservableObject {
                     asset = AVURLAsset(url: playbackURL, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
                 }
                 let item = AVPlayerItem(asset: asset)
+                if !isOffline { item.preferredForwardBufferDuration = 4 }
                 item.preferredPeakBitRate = self.settings.losslessAudio ? 0 : 256_000
                 self.applySpatialization(to: item)
                 self.observePlayerItem(item, song: song)
@@ -522,6 +525,7 @@ final class MacPlayer: ObservableObject {
                 self.installAudioLevelTap(for: item, asset: asset)
 
                 self.trackListening(song, startPositionSeconds: 0, isOffline: isOffline)
+                if !isOffline { self.prefetchNextStream() }
 
                 if autoPlay {
                     self.resumePlayback()
@@ -539,6 +543,18 @@ final class MacPlayer: ObservableObject {
                 OpenTuneLog.playback.error("Playback load failed for \(song.videoId, privacy: .public): \(error.localizedDescription, privacy: .public)")
                 self.updateNowPlaying()
             }
+        }
+    }
+
+    private func prefetchNextStream() {
+        streamPrefetchTask?.cancel()
+        let songs = queueState.songs
+        guard let nextIndex = queueState.nextIndex(repeatMode: repeatMode),
+              songs.indices.contains(nextIndex) else { return }
+        let next = songs[nextIndex]
+        guard library.offlineURL(for: next.videoId) == nil else { return }
+        streamPrefetchTask = Task {
+            _ = try? await Innertube.shared.stream(next.videoId)
         }
     }
 

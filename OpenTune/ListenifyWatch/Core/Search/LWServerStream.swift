@@ -56,10 +56,12 @@ actor LWServerStreamClient {
         ),
     ]
 
+    private static let visitorDataKey = "innertube.visitorData"
+
     private let session: URLSession = {
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 12
-        config.timeoutIntervalForResource = 20
+        config.timeoutIntervalForRequest = 6
+        config.timeoutIntervalForResource = 12
         config.waitsForConnectivity = false
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         return URLSession(configuration: config)
@@ -67,8 +69,9 @@ actor LWServerStreamClient {
 
     /// Visitor data YouTube requires for player requests. Without it most
     /// clients answer LOGIN_REQUIRED ("Sign in to confirm you're not a bot")
-    /// and the song cannot be resolved.
-    private var visitorData: String?
+    /// and the song cannot be resolved. Persisted so later launches skip the
+    /// extra visitor request.
+    private var visitorData: String? = UserDefaults.standard.string(forKey: visitorDataKey)
 
     private func ensureVisitorData() async {
         guard visitorData == nil else { return }
@@ -89,10 +92,11 @@ actor LWServerStreamClient {
             "X-YouTube-Client-Name": "67",
             "X-YouTube-Client-Version": Self.webRemixVersion,
         ]
-        guard let json = await post("\(Self.musicBase)/visitor_id", body: body, headers: headers, timeout: 6),
+        guard let json = await post("\(Self.musicBase)/visitor_id", body: body, headers: headers, timeout: 4),
               let value = (json["responseContext"] as? [String: Any])?["visitorData"] as? String,
               !value.isEmpty else { return }
         visitorData = value
+        UserDefaults.standard.set(value, forKey: Self.visitorDataKey)
     }
 
     // MARK: Search
@@ -100,7 +104,8 @@ actor LWServerStreamClient {
     func search(query: String) async -> [LCWLibraryTrack] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
-        await ensureVisitorData()
+        // Warm the visitor for the next stream request without delaying search.
+        if visitorData == nil { Task { await self.ensureVisitorData() } }
         var client: [String: Any] = [
             "clientName": "WEB_REMIX",
             "clientVersion": Self.webRemixVersion,
@@ -124,7 +129,7 @@ actor LWServerStreamClient {
             "X-YouTube-Client-Version": Self.webRemixVersion,
         ]
         if let visitorData { headers["X-Goog-Visitor-Id"] = visitorData }
-        guard let json = await post("\(Self.musicBase)/search", body: body, headers: headers) else { return [] }
+        guard let json = await post("\(Self.musicBase)/search", body: body, headers: headers, timeout: 5) else { return [] }
         return Self.parseSearch(json)
     }
 
@@ -303,7 +308,12 @@ actor LWServerStreamClient {
             if let status = (json["playabilityStatus"] as? [String: Any])?["status"] as? String,
                status != "OK" { continue }
             if let candidate = Self.pickStream(json, userAgent: client.userAgent) {
-                // Some clients return a URL that only serves the first minute.
+                // VISIONOS is the trusted primary on the phone too; benchmarks
+                // showed its direct streams always serve the whole file.
+                if client.name == "VISIONOS" {
+                    return candidate.resource
+                }
+                // Other clients return a URL that only serves the first minute.
                 // Probe the end of the file before handing it to AVPlayer; a
                 // 403 means this client is restricted, so try the next one.
                 let whole = await servesWholeFile(candidate)
@@ -364,7 +374,7 @@ actor LWServerStreamClient {
 
     private func servesWholeFile(_ candidate: StreamCandidate) async -> Bool? {
         guard !candidate.isHLS, let length = candidate.contentLength, length > 4 else { return nil }
-        var request = URLRequest(url: candidate.resource.url, timeoutInterval: 6)
+        var request = URLRequest(url: candidate.resource.url, timeoutInterval: 2)
         for (key, value) in candidate.resource.headers { request.setValue(value, forHTTPHeaderField: key) }
         request.setValue("bytes=\(length - 2)-\(length - 1)", forHTTPHeaderField: "Range")
         guard let (_, response) = try? await session.data(for: request),
@@ -386,7 +396,7 @@ actor LWServerStreamClient {
         _ urlString: String,
         body: [String: Any],
         headers: [String: String],
-        timeout: TimeInterval = 12
+        timeout: TimeInterval = 6
     ) async -> [String: Any]? {
         guard let url = URL(string: urlString),
               let payload = try? JSONSerialization.data(withJSONObject: body) else { return nil }

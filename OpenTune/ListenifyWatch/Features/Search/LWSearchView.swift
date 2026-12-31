@@ -134,7 +134,7 @@ struct LWSearchView: View {
             .filter { !$0.isEmpty }
     }
 
-    /// 300 ms debounce. The previous task is cancelled so an older query can
+    /// Short debounce. The previous task is cancelled so an older query can
     /// never replace a newer one.
     private func scheduleSearch(for term: String) {
         searchTask?.cancel()
@@ -146,10 +146,14 @@ struct LWSearchView: View {
         }
         isSearching = true
         searchTask = Task {
-            try? await Task.sleep(nanoseconds: 300_000_000)
+            try? await Task.sleep(nanoseconds: 140_000_000)
             guard !Task.isCancelled else { return }
             let local = app.library.tracks.filter { matches($0, term: trimmed) }
             guard !Task.isCancelled else { return }
+            if !local.isEmpty {
+                results = local
+                isSearching = false
+            }
             var combined = local
             if app.serverStreamEnabled {
                 let server = await app.searchServer(term: trimmed)

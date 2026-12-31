@@ -316,6 +316,9 @@ final class WPEPlaybackEngine: ObservableObject {
             asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
         }
         let playerItem = AVPlayerItem(asset: asset)
+        if !headers.isEmpty {
+            playerItem.preferredForwardBufferDuration = 4
+        }
         endObserver = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime,
             object: playerItem,
