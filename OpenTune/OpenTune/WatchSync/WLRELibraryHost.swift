@@ -56,7 +56,7 @@ extension WLRECoordinator: WLRELibraryHost {
         )
         let records: [WLRELibraryEntityRecord] = try await Task.detached(priority: .utility) {
             try Task.checkCancellation()
-            return Self.buildRecords(from: inputs)
+            return try Self.buildRecords(from: inputs)
         }.value
         let uniqueAssetCount = Set(records.filter { $0.entityType == .audioAsset }.compactMap(\.assetID)).count
         return WLREEnumerationResult(

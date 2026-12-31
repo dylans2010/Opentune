@@ -360,7 +360,7 @@ struct OpenTuneApp: App {
                         _ = try await social.ecosystem.authService.signInWithAuth0IDToken(idToken)
                     }
                     authManager.onSignOutCleanup = { @MainActor in
-                        await PKManager.shared.handleSignOut()
+                        PKManager.shared.handleSignOut()
                         await social.ecosystem.handleLogout()
                     }
                     await socialCenter.start(localSync: localSync)

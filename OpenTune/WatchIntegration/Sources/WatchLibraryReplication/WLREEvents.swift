@@ -300,7 +300,7 @@ public enum WLREDiagnosticsEngine {
             submittedAssets: ledger.filter { $0.transportState == .submitted || $0.transportState == .completed }.count,
             durablyReceivedAssets: ledger.filter { $0.transportState == .completed }.count,
             verifiedAssets: ledger.filter { $0.verificationState == .verified }.count,
-            installedAssets: ledger.filter { $0.installationState == .atLeastInstalled }.count,
+            installedAssets: ledger.filter { $0.installationState.atLeastInstalled }.count,
             pendingReceipts: receipts.count,
             storageReservations: reservations.count,
             reservedBytes: WLREStorageMath.summingClamped(reservations.map(\.reservedBytes)),

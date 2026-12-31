@@ -77,6 +77,7 @@ public struct WLRESessionStateMachine: Sendable, Equatable {
         case (_, .discoveryFinished): next = .buildingManifest
         case (_, .manifestBuilt): next = .sendingManifest
         case (_, .manifestQueued): next = .reconcilingInventory
+        case (.recovering, .inventoryReconciled): next = .reconcilingInventory
         case (_, .inventoryReconciled): next = .preparingAssets
         case (_, .workQueued): next = .transferring
         case (_, .transfersSubmitted): next = .awaitingWatchVerification
@@ -88,7 +89,6 @@ public struct WLRESessionStateMachine: Sendable, Equatable {
         case (_, .paused): next = .paused
         case (.paused, .resumed): next = .reconcilingInventory
         case (_, .recoveryNeeded): next = .recovering
-        case (.recovering, .inventoryReconciled), (.recovering, .discoveryFinished), (.recovering, .validated): next = .reconcilingInventory
         case (_, .completionConfirmed): next = .complete
         case (_, .failure): next = state == .complete ? .complete : .idle
         default: next = nil

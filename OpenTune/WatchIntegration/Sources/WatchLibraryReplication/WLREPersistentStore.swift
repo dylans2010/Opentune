@@ -1350,9 +1350,9 @@ public final class WLREPersistentStore: @unchecked Sendable {
         let rows = (try? query("SELECT manifest_id FROM manifest_roots WHERE account_id = ? AND device_id = ? ORDER BY library_revision DESC, created_at DESC;", [.text(accountID), .text(deviceID)])) ?? []
         for row in rows.dropFirst(max(1, keeping)) {
             let id = row.requiredText(0)
-            try? run("DELETE FROM manifest_roots WHERE manifest_id = ?;", [.text(id)])
-            try? run("DELETE FROM manifest_pages WHERE manifest_id = ?;", [.text(id)])
-            try? run("DELETE FROM manifest_page_receipts WHERE manifest_id = ?;", [.text(id)])
+            _ = try? run("DELETE FROM manifest_roots WHERE manifest_id = ?;", [.text(id)])
+            _ = try? run("DELETE FROM manifest_pages WHERE manifest_id = ?;", [.text(id)])
+            _ = try? run("DELETE FROM manifest_page_receipts WHERE manifest_id = ?;", [.text(id)])
         }
     }
 
@@ -1508,19 +1508,19 @@ public final class WLREPersistentStore: @unchecked Sendable {
     public func deleteTransportJob(operationID: UUID) {
         lock.lock()
         defer { lock.unlock() }
-        try? run("DELETE FROM transport_jobs WHERE operation_id = ?;", [.text(operationID.uuidString)])
+        _ = try? run("DELETE FROM transport_jobs WHERE operation_id = ?;", [.text(operationID.uuidString)])
     }
 
     public func pruneCompletedTransportJobs(olderThan date: Date) {
         lock.lock()
         defer { lock.unlock() }
-        try? run("DELETE FROM transport_jobs WHERE state IN ('completed', 'cancelled', 'failed') AND updated_at < ?;", [.real(Self.millis(date))])
+        _ = try? run("DELETE FROM transport_jobs WHERE state IN ('completed', 'cancelled', 'failed') AND updated_at < ?;", [.real(Self.millis(date))])
     }
 
     public func recordTransportAttempt(operationID: UUID, outcome: String, errorDomain: String? = nil, errorCode: String? = nil, message: String? = nil, at date: Date = Date()) {
         lock.lock()
         defer { lock.unlock() }
-        try? run("INSERT INTO transport_attempts (operation_id, attempted_at, outcome, error_domain, error_code, message) VALUES (?, ?, ?, ?, ?, ?);", [
+        _ = try? run("INSERT INTO transport_attempts (operation_id, attempted_at, outcome, error_domain, error_code, message) VALUES (?, ?, ?, ?, ?, ?);", [
             .text(operationID.uuidString), .real(Self.millis(date)), .text(outcome),
             errorDomain.map { .text($0) } ?? .null, errorCode.map { .text($0) } ?? .null, message.map { .text(String($0.prefix(200))) } ?? .null,
         ])
@@ -1604,8 +1604,8 @@ public final class WLREPersistentStore: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         let cutoff = Self.millis(date)
-        try? run("DELETE FROM transport_receipts WHERE received_at < ?;", [.real(cutoff)])
-        try? run("DELETE FROM verification_receipts WHERE created_at < ?;", [.real(cutoff)])
+        _ = try? run("DELETE FROM transport_receipts WHERE received_at < ?;", [.real(cutoff)])
+        _ = try? run("DELETE FROM verification_receipts WHERE created_at < ?;", [.real(cutoff)])
     }
 
     // MARK: Inventory
@@ -1670,7 +1670,7 @@ public final class WLREPersistentStore: @unchecked Sendable {
     public func deleteInventoryEntry(accountID: String, deviceID: String, assetID: String, assetVersion: String) {
         lock.lock()
         defer { lock.unlock() }
-        try? run("DELETE FROM device_inventories WHERE account_id = ? AND device_id = ? AND asset_id = ? AND asset_version = ?;", [.text(accountID), .text(deviceID), .text(assetID), .text(assetVersion)])
+        _ = try? run("DELETE FROM device_inventories WHERE account_id = ? AND device_id = ? AND asset_id = ? AND asset_version = ?;", [.text(accountID), .text(deviceID), .text(assetID), .text(assetVersion)])
     }
 
     // MARK: Asset storage records
@@ -1721,7 +1721,7 @@ public final class WLREPersistentStore: @unchecked Sendable {
     public func deleteAssetStorageRecord(accountID: String, deviceID: String, assetID: String, assetVersion: String) {
         lock.lock()
         defer { lock.unlock() }
-        try? run("DELETE FROM asset_storage_records WHERE account_id = ? AND device_id = ? AND asset_id = ? AND asset_version = ?;", [.text(accountID), .text(deviceID), .text(assetID), .text(assetVersion)])
+        _ = try? run("DELETE FROM asset_storage_records WHERE account_id = ? AND device_id = ? AND asset_id = ? AND asset_version = ?;", [.text(accountID), .text(deviceID), .text(assetID), .text(assetVersion)])
     }
 
     public func assetStorageRecordsReferencing(fileName: String, accountID: String, deviceID: String) -> [WLREAssetStorageRecord] {
@@ -1790,7 +1790,7 @@ public final class WLREPersistentStore: @unchecked Sendable {
     public func deleteVerificationJob(jobID: UUID) {
         lock.lock()
         defer { lock.unlock() }
-        try? run("DELETE FROM verification_jobs WHERE job_id = ?;", [.text(jobID.uuidString)])
+        _ = try? run("DELETE FROM verification_jobs WHERE job_id = ?;", [.text(jobID.uuidString)])
     }
 
     // MARK: Storage reservations
@@ -1811,10 +1811,10 @@ public final class WLREPersistentStore: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         if let operationID {
-            try? run("UPDATE storage_reservations SET state = 'released' WHERE operation_id = ? AND state = 'active';", [.text(operationID.uuidString)])
+            _ = try? run("UPDATE storage_reservations SET state = 'released' WHERE operation_id = ? AND state = 'active';", [.text(operationID.uuidString)])
         }
         if let accountID, let deviceID {
-            try? run("UPDATE storage_reservations SET state = 'released' WHERE account_id = ? AND device_id = ? AND state = 'active';", [.text(accountID), .text(deviceID)])
+            _ = try? run("UPDATE storage_reservations SET state = 'released' WHERE account_id = ? AND device_id = ? AND state = 'active';", [.text(accountID), .text(deviceID)])
         }
     }
 
@@ -1854,7 +1854,7 @@ public final class WLREPersistentStore: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         let id = UUID()
-        try? run("INSERT INTO reconciliation_jobs (job_id, account_id, device_id, trigger, state, requested_at, started_at) VALUES (?, ?, ?, ?, 'running', ?, ?);", [
+        _ = try? run("INSERT INTO reconciliation_jobs (job_id, account_id, device_id, trigger, state, requested_at, started_at) VALUES (?, ?, ?, ?, 'running', ?, ?);", [
             .text(id.uuidString), .text(accountID), .text(deviceID), .text(trigger), .real(Self.millis(now)), .real(Self.millis(now)),
         ])
         return id
@@ -1863,7 +1863,7 @@ public final class WLREPersistentStore: @unchecked Sendable {
     public func finishReconciliationJob(_ jobID: UUID, state: String, errorCategory: String? = nil, now: Date = Date()) {
         lock.lock()
         defer { lock.unlock() }
-        try? run("UPDATE reconciliation_jobs SET state = ?, error_category = ?, finished_at = ? WHERE job_id = ?;", [
+        _ = try? run("UPDATE reconciliation_jobs SET state = ?, error_category = ?, finished_at = ? WHERE job_id = ?;", [
             .text(state), errorCategory.map { .text($0) } ?? .null, .real(Self.millis(now)), .text(jobID.uuidString),
         ])
     }
@@ -1872,7 +1872,7 @@ public final class WLREPersistentStore: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         let id = UUID()
-        try? run("INSERT INTO recovery_operations (recovery_id, account_id, device_id, kind, detail, outcome, detected_at, resolved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?);", [
+        _ = try? run("INSERT INTO recovery_operations (recovery_id, account_id, device_id, kind, detail, outcome, detected_at, resolved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?);", [
             .text(id.uuidString), .text(accountID), .text(deviceID), .text(kind), .text(String(detail.prefix(300))), .text(outcome),
             .real(Self.millis(now)), resolved ? .real(Self.millis(now)) : .null,
         ])
@@ -1904,14 +1904,14 @@ public final class WLREPersistentStore: @unchecked Sendable {
     ) {
         lock.lock()
         defer { lock.unlock() }
-        try? run("INSERT INTO replication_events (timestamp, category, name, correlation_id, asset_id, operation_id, number, text) VALUES (?, ?, ?, ?, ?, ?, ?, ?);", [
+        _ = try? run("INSERT INTO replication_events (timestamp, category, name, correlation_id, asset_id, operation_id, number, text) VALUES (?, ?, ?, ?, ?, ?, ?, ?);", [
             .real(Self.millis(date)), .text(category), .text(name),
             correlationID.map { .text($0) } ?? .null, assetID.map { .text($0) } ?? .null, operationID.map { .text($0) } ?? .null,
             number.map { .real($0) } ?? .null, text.map { .text(String($0.prefix(200))) } ?? .null,
         ])
         let count = (try? query("SELECT COUNT(*) FROM replication_events;"))?.first?.int64(0) ?? 0
         if count > Int64(WLREConstants.eventJournalMaximumRows + 500) {
-            try? run("DELETE FROM replication_events WHERE event_id IN (SELECT event_id FROM replication_events ORDER BY event_id ASC LIMIT ?);", [.int(Int64(count) - Int64(WLREConstants.eventJournalMaximumRows))])
+            _ = try? run("DELETE FROM replication_events WHERE event_id IN (SELECT event_id FROM replication_events ORDER BY event_id ASC LIMIT ?);", [.int(Int64(count) - Int64(WLREConstants.eventJournalMaximumRows))])
         }
     }
 
@@ -1946,6 +1946,6 @@ public final class WLREPersistentStore: @unchecked Sendable {
     public func pruneEvents(now: Date = Date()) {
         lock.lock()
         defer { lock.unlock() }
-        try? run("DELETE FROM replication_events WHERE timestamp < ?;", [.real(Self.millis(now.addingTimeInterval(-WLREConstants.eventJournalMaximumAge)))])
+        _ = try? run("DELETE FROM replication_events WHERE timestamp < ?;", [.real(Self.millis(now.addingTimeInterval(-WLREConstants.eventJournalMaximumAge)))])
     }
 }

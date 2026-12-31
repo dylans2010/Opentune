@@ -479,7 +479,7 @@ final class WLRECoordinator {
         if followUp {
             await downloadingLibraryOnWatch(trigger: envelope.kind == .libraryInventoryDigest || envelope.kind == .libraryInventoryPage || envelope.kind == .libraryReconciliation ? .watchInventoryUpdate : .verificationReceipt)
         } else if automaticDownloadEnabled, !paused, envelope.kind == .libraryReceipt {
-            if let engine { scheduleRetry(after: nextRetryDelay(engine: engine)) }
+            scheduleRetry(after: nextRetryDelay(engine: engine))
         }
         WLREBackgroundScheduler.shared.scheduleNextIfNeeded()
     }

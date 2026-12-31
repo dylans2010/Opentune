@@ -328,7 +328,7 @@ struct WLREDownloadDetailsView: View {
                             }
                             Text(track.summary)
                                 .font(.caption)
-                                .foregroundStyle(track.isEligible ? .secondary : .orange)
+                                .foregroundStyle(track.isEligible ? Color.secondary : Color.orange)
                         }
                     }
                 }
