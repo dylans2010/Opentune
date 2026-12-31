@@ -278,19 +278,87 @@ enum PlaybackSpeed {
 
 struct QueuePane: View {
     @EnvironmentObject private var player: Player
-    @EnvironmentObject private var library: Library
     @ObservedObject private var djSession = DJSession.shared
     @ObservedObject private var smartShuffle = SmartShuffleController.shared
 
     var onShowHistory: (() -> Void)?
 
     @State private var editMode: EditMode = .inactive
-    @State private var showingSavePlaylist = false
-    @State private var playlistName = ""
+    @State private var showingAddToQueue = false
+
+    private enum SleepTimerOption: Hashable {
+        case off
+        case minutes(Int)
+        case endOfSong
+
+        var label: String {
+            switch self {
+            case .off: return String(localized: "Off")
+            case .minutes(let value): return "\(value)m"
+            case .endOfSong: return String(localized: "End")
+            }
+        }
+    }
+
+    private static let baseSleepOptions: [SleepTimerOption] = [
+        .off, .minutes(15), .minutes(30), .minutes(45), .minutes(60), .endOfSong,
+    ]
+
+    private var sleepOptions: [SleepTimerOption] {
+        var options = Self.baseSleepOptions
+        if let custom = customSleepMinutes, !options.contains(.minutes(custom)) {
+            options.append(.minutes(custom))
+        }
+        return options
+    }
+
+    /// Remaining minutes when the timer was started with a value outside the
+    /// standard options (for example the default sleep timer from Settings).
+    private var customSleepMinutes: Int? {
+        guard !player.sleepAtSongEnd, let at = player.sleepAt else { return nil }
+        let remaining = max(1, Int((at.timeIntervalSinceNow / 60).rounded()))
+        if [15, 30, 45, 60].contains(where: { abs($0 - remaining) <= 1 }) { return nil }
+        return remaining
+    }
+
+    private var sleepSelection: Binding<SleepTimerOption> {
+        Binding(
+            get: {
+                if player.sleepAtSongEnd { return .endOfSong }
+                guard let at = player.sleepAt else { return .off }
+                let remaining = max(1, Int((at.timeIntervalSinceNow / 60).rounded()))
+                if let standard = [15, 30, 45, 60].min(by: { abs($0 - remaining) < abs($1 - remaining) }),
+                   abs(standard - remaining) <= 1 {
+                    return .minutes(standard)
+                }
+                return .minutes(remaining)
+            },
+            set: { option in
+                Haptics.selection()
+                switch option {
+                case .off:
+                    player.sleep(inMinutes: nil)
+                case .minutes(let value):
+                    player.sleep(inMinutes: value)
+                case .endOfSong:
+                    player.sleepAtEndOfSong()
+                }
+            }
+        )
+    }
 
     private var indexedUpNext: [IndexedSong] { Array(player.upNext).indexed }
     private var manuallyQueued: [IndexedSong] { indexedUpNext.filter { player.isManuallyQueued($0.song) } }
-    private var autoplayUpcoming: [IndexedSong] { indexedUpNext.filter { !player.isManuallyQueued($0.song) } }
+    private var afterQueueVideoIds: Set<String> { Set(player.afterQueueSongs.map(\.videoId)) }
+    private var queueUpcoming: [IndexedSong] {
+        let after = afterQueueVideoIds
+        return indexedUpNext.filter { !player.isManuallyQueued($0.song) && !after.contains($0.song.videoId) }
+    }
+    private var afterQueueUpcoming: [IndexedSong] {
+        let after = afterQueueVideoIds
+        guard !after.isEmpty else { return [] }
+        return indexedUpNext.filter { !player.isManuallyQueued($0.song) && after.contains($0.song.videoId) }
+    }
     private var playNextDestination: Int { (manuallyQueued.map(\.index).max() ?? -1) + 1 }
 
     private func tag(for song: Song) -> String? {
@@ -302,7 +370,8 @@ struct QueuePane: View {
 
     var body: some View {
         let manuallyQueued = self.manuallyQueued
-        let autoplayUpcoming = self.autoplayUpcoming
+        let queueUpcoming = self.queueUpcoming
+        let afterQueueUpcoming = self.afterQueueUpcoming
         List {
             if let current = player.current {
                 Section("Now Playing") {
@@ -323,18 +392,58 @@ struct QueuePane: View {
                 }
             }
 
-            Section("Controls") {
-                HStack {
-                    shuffleButton
-                    Spacer(minLength: 0)
-                    repeatButton
-                    Spacer(minLength: 0)
-                    sleepMenu
-                    Spacer(minLength: 0)
-                    speedMenu
+            Section {
+                Button {
+                    Haptics.selection()
+                    showingAddToQueue = true
+                } label: {
+                    Label("Add to Queue", systemImage: "plus.circle")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(AppTheme.textAccent)
                 }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
+                .accessibilityIdentifier("queue-add")
+            }
+
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Sleep Timer")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Picker("Sleep Timer", selection: sleepSelection) {
+                        ForEach(sleepOptions, id: \.self) { option in
+                            Text(option.label).tag(option)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .accessibilityIdentifier("queue-sleep-timer")
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Playback Speed")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Picker("Speed", selection: Binding(get: { player.speed }, set: { player.speed = $0 })) {
+                        ForEach(PlaybackSpeed.options, id: \.self) { value in
+                            Text(PlaybackSpeed.label(value))
+                                .font(.caption2.monospacedDigit())
+                                .tag(value)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .accessibilityIdentifier("queue-speed")
+                }
+            } header: {
+                HStack {
+                    Text("Controls")
+                    Spacer()
+                    HStack(spacing: 14) {
+                        shuffleButton
+                        repeatButton
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                }
             }
 
             if !manuallyQueued.isEmpty {
@@ -354,65 +463,105 @@ struct QueuePane: View {
             }
 
             Section {
-                if autoplayUpcoming.isEmpty {
-                    Text(player.autoplay ? "Autoplay keeps the music going." : "Nothing up next.")
+                if queueUpcoming.isEmpty {
+                    Text(player.autoplay ? "No more songs in this queue. Autoplay continues below." : "Nothing up next.")
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(autoplayUpcoming) { item in
+                    ForEach(queueUpcoming) { item in
                         queueRow(item, moveToPlayNext: item.index == playNextDestination ? nil : { moveToPlayNext(item) })
                     }
-                    .onDelete { offsets in remove(offsets, in: autoplayUpcoming) }
-                    .onMove { source, destination in move(within: autoplayUpcoming, from: source, to: destination) }
+                    .onDelete { offsets in remove(offsets, in: queueUpcoming) }
+                    .onMove { source, destination in move(within: queueUpcoming, from: source, to: destination) }
                 }
             } header: {
                 HStack {
                     Text("Up Next")
                     Spacer()
-                    Toggle("Autoplay", isOn: Binding(get: { player.autoplay }, set: { player.autoplay = $0 }))
-                        .labelsHidden()
-                        .tint(AppTheme.accent)
+                    Toggle("Autoplay", isOn: Binding(get: { player.autoplay }, set: { newValue in
+                        player.autoplay = newValue
+                        if newValue { player.prepareAfterQueue() }
+                    }))
+                    .labelsHidden()
+                    .tint(AppTheme.accent)
                 }
             }
 
-            Section("Queue Options") {
-                if player.canUndoQueue {
-                    Button {
-                        Haptics.impact(.light)
-                        player.undoQueueChange()
-                    } label: {
-                        Label("Undo Queue Change", systemImage: "arrow.uturn.backward")
+            Section {
+                if afterQueueUpcoming.isEmpty {
+                    if !player.autoplay {
+                        Text("Autoplay is off. Turn it on to keep playing after this queue.")
+                            .foregroundStyle(.secondary)
+                    } else if player.isPreparingAfterQueue {
+                        HStack(spacing: AppSpacing.sm) {
+                            ProgressView().controlSize(.small)
+                            Text("Finding songs for after this queue…")
+                                .foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Button {
+                            Haptics.selection()
+                            player.prepareAfterQueue()
+                        } label: {
+                            Label("Find Songs for After This Queue", systemImage: "sparkles")
+                        }
+                        Text("Picks made for you will play when this queue ends.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
-                }
-                Button {
-                    playlistName = player.current.map { "\($0.title) Mix" } ?? "Saved Queue"
-                    showingSavePlaylist = true
-                } label: {
-                    Label("Save Queue as Playlist", systemImage: "text.badge.plus")
-                }
-                .disabled(player.current == nil && player.upNext.isEmpty)
-                Button {
-                    onShowHistory?()
-                } label: {
-                    Label("History", systemImage: "clock.arrow.circlepath")
-                }
-                if !player.upNext.isEmpty {
-                    Button(role: .destructive) {
-                        Haptics.impact(.medium)
-                        player.clearUpcoming()
-                    } label: {
-                        Label("Clear Queue", systemImage: "trash")
+                } else {
+                    ForEach(afterQueueUpcoming) { item in
+                        queueRow(item, moveToPlayNext: item.index == playNextDestination ? nil : { moveToPlayNext(item) })
                     }
+                    .onDelete { offsets in remove(offsets, in: afterQueueUpcoming) }
+                }
+            } header: {
+                HStack {
+                    Text("After This Queue")
+                    Spacer()
+                    if player.isPreparingAfterQueue { ProgressView().controlSize(.small) }
                 }
             }
         }
         .listStyle(.insetGrouped)
         .environment(\.editMode, $editMode)
-        .alert("Save Queue as Playlist", isPresented: $showingSavePlaylist) {
-            TextField("Playlist name", text: $playlistName)
-            Button("Save") { saveQueueAsPlaylist() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Saves the current song and all upcoming tracks to a new playlist.")
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Menu {
+                    if player.canUndoQueue {
+                        Button {
+                            Haptics.impact(.light)
+                            player.undoQueueChange()
+                        } label: {
+                            Label("Undo Queue Change", systemImage: "arrow.uturn.backward")
+                        }
+                    }
+                    Button {
+                        onShowHistory?()
+                    } label: {
+                        Label("History", systemImage: "clock.arrow.circlepath")
+                    }
+                    if !player.upNext.isEmpty {
+                        Divider()
+                        Button(role: .destructive) {
+                            Haptics.impact(.medium)
+                            player.clearUpcoming()
+                        } label: {
+                            Label("Clear Queue", systemImage: "trash")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityLabel("Queue options")
+                .accessibilityIdentifier("queue-options")
+            }
+        }
+        .sheet(isPresented: $showingAddToQueue) {
+            AddToQueueSheet()
+        }
+        .onAppear { player.prepareAfterQueue() }
+        .onChange(of: player.current?.videoId) { _, _ in
+            player.prepareAfterQueue()
         }
     }
 
@@ -526,61 +675,12 @@ struct QueuePane: View {
         .accessibilityIdentifier("queue-repeat")
     }
 
-    private var sleepMenu: some View {
-        Menu {
-            ForEach([15, 30, 45, 60], id: \.self) { minutes in
-                Button(String(localized: "\(minutes) minutes")) {
-                    Haptics.selection()
-                    player.sleep(inMinutes: minutes)
-                }
-            }
-            Button("End of Song") {
-                Haptics.selection()
-                player.sleepAtEndOfSong()
-            }
-            if sleepIsOn {
-                Divider()
-                Button("Turn Off", role: .destructive) {
-                    Haptics.selection()
-                    player.sleep(inMinutes: nil)
-                }
-            }
-        } label: {
-            Label("Sleep Timer", systemImage: sleepIsOn ? "moon.zzz.fill" : "moon.zzz")
-        }
-        .accessibilityValue(sleepTitle)
-        .accessibilityIdentifier("queue-sleep-timer")
-    }
-
-    private var speedMenu: some View {
-        Menu {
-            Picker("Speed", selection: Binding(get: { player.speed }, set: { player.speed = $0 })) {
-                ForEach(PlaybackSpeed.options, id: \.self) { value in
-                    Text(PlaybackSpeed.label(value)).tag(value)
-                }
-            }
-            Toggle("Keep the pitch", isOn: Binding(get: { player.keepPitch }, set: { player.keepPitch = $0 }))
-        } label: {
-            Label("Speed", systemImage: "gauge.with.needle")
-        }
-        .accessibilityValue(PlaybackSpeed.label(player.speed))
-        .accessibilityIdentifier("queue-speed")
-    }
-
-    private var sleepIsOn: Bool { player.sleepAt != nil || player.sleepAtSongEnd }
-
     private var repeatTitle: String {
         switch player.repeatMode {
         case .all: return String(localized: "All")
         case .one: return String(localized: "One")
         case .off: return String(localized: "Repeat")
         }
-    }
-
-    private var sleepTitle: String {
-        if player.sleepAtSongEnd { return String(localized: "End of Song") }
-        if let at = player.sleepAt { return at.formatted(date: .omitted, time: .shortened) }
-        return String(localized: "Timer")
     }
 
     private func remove(_ offsets: IndexSet, in section: [IndexedSong]) {
@@ -606,29 +706,28 @@ struct QueuePane: View {
     private func moveToPlayNext(_ item: IndexedSong) {
         player.move(from: IndexSet(integer: item.index), to: playNextDestination)
     }
-
-    private func saveQueueAsPlaylist() {
-        let trimmed = playlistName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let name = trimmed.isEmpty ? "Saved Queue" : trimmed
-        var tracks: [Song] = []
-        if let current = player.current { tracks.append(current) }
-        tracks.append(contentsOf: player.upNext)
-        guard !tracks.isEmpty else { return }
-        library.createPlaylist(name, songs: tracks)
-        Haptics.notification(.success)
-    }
 }
 
 struct QueueSheet: View {
+    @Environment(\.dismiss) private var dismiss
     @State private var showingHistory = false
 
     var body: some View {
-        QueuePane(onShowHistory: { showingHistory = true })
-            .sheet(isPresented: $showingHistory) {
-                QueueHistorySheet()
-            }
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
+        NavigationStack {
+            QueuePane(onShowHistory: { showingHistory = true })
+                .navigationTitle("Queue")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Done") { dismiss() }
+                    }
+                }
+                .sheet(isPresented: $showingHistory) {
+                    QueueHistorySheet()
+                }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 
@@ -934,7 +1033,7 @@ struct PlayerRouteCover: View {
         RoutedStack {
             Group {
                 switch route {
-                case let .collection(id, title): CollectionView(browseId: id, initialTitle: title)
+                case let .collection(id, title): SongAlbumView(browseId: id, initialTitle: title)
                 case let .artist(id): ArtistView(browseId: id, suppressesCustomBackButton: true)
                 case let .playlist(id): LocalPlaylistView(id: id)
                 case .radio: RadioBrowseView()
@@ -1122,7 +1221,7 @@ struct PlayerRouteSheet: View {
         RoutedStack {
             Group {
                 switch route {
-                case let .collection(id, title): CollectionView(browseId: id, initialTitle: title)
+                case let .collection(id, title): SongAlbumView(browseId: id, initialTitle: title)
                 case let .artist(id): ArtistView(browseId: id, suppressesCustomBackButton: true)
                 case let .playlist(id): LocalPlaylistView(id: id)
                 case .radio: RadioBrowseView()

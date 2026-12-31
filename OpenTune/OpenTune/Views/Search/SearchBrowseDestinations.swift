@@ -178,7 +178,7 @@ private struct SearchBrowseMixLabel: View {
 
     var body: some View {
         HStack(spacing: AppSpacing.sm) {
-            MixCover(songs: songs)
+            SearchITunesMixCover(songs: songs)
                 .frame(width: 56, height: 56)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)

@@ -1457,7 +1457,7 @@ struct RoutedStack<Content: View>: View {
                 }
                 .navigationDestination(for: Route.self) { route in
                     switch route {
-                    case let .collection(id, title): CollectionView(browseId: id, initialTitle: title)
+                    case let .collection(id, title): SongAlbumView(browseId: id, initialTitle: title)
                     case let .artist(id): ArtistView(browseId: id).siriOnscreenEntity(.artistPage(browseId: id))
                     case let .playlist(id): LocalPlaylistView(id: id).siriOnscreenEntity(.playlist(id: id))
                     case .radio: RadioBrowseView().whatsNew(.radio)

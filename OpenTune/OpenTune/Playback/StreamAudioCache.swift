@@ -20,6 +20,7 @@ final class StreamAudioCache: @unchecked Sendable {
     private var expectedLengths: [String: Int64] = [:]
     private var lastAccess: [String: Date] = [:]
     private var activePrefetch: Set<String> = []
+    private var pinned: Set<String> = []
 
     private init() {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
@@ -46,6 +47,14 @@ final class StreamAudioCache: @unchecked Sendable {
         directory.appendingPathComponent("\(safeId(videoId)).length")
     }
 
+    private func pinsURL() -> URL {
+        directory.appendingPathComponent("pins.txt")
+    }
+
+    private func savePinsLocked() {
+        try? pinned.sorted().joined(separator: "\n").write(to: pinsURL(), atomically: true, encoding: .utf8)
+    }
+
     private func loadIndex() {
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey])) ?? []
         let dateFormatter = ISO8601DateFormatter()
@@ -64,12 +73,31 @@ final class StreamAudioCache: @unchecked Sendable {
                 expectedLengths[id] = expected
             }
         }
+        if let raw = try? String(contentsOf: pinsURL(), encoding: .utf8) {
+            pinned = Set(raw.split(whereSeparator: \.isNewline).map(String.init).filter { !$0.isEmpty })
+        }
         _ = dateFormatter
+    }
+
+    /// Pins keep a song in the cache for offline playback (songs added through
+    /// "Add to Queue"). Pinned songs are not purged or evicted automatically.
+    func pin(_ videoId: String) {
+        guard !videoId.isEmpty else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        if pinned.insert(videoId).inserted { savePinsLocked() }
+    }
+
+    func unpin(_ videoId: String) {
+        guard !videoId.isEmpty else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        if pinned.remove(videoId) != nil { savePinsLocked() }
     }
 
     private func purgeOld(olderThan seconds: TimeInterval) {
         let cutoff = Date().addingTimeInterval(-seconds)
-        for (id, date) in lastAccess where date < cutoff {
+        for (id, date) in lastAccess where date < cutoff && !pinned.contains(id) {
             deleteLocked(id)
         }
     }
@@ -174,6 +202,7 @@ final class StreamAudioCache: @unchecked Sendable {
     func remove(_ videoId: String) -> Bool {
         lock.lock()
         defer { lock.unlock() }
+        guard !pinned.contains(videoId) else { return false }
         guard currentLengthLocked(videoId) > 0 || expectedLengths[videoId] != nil else { return false }
         deleteLocked(videoId)
         return true
@@ -298,7 +327,7 @@ final class StreamAudioCache: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         var entries: [(id: String, size: Int64, date: Date)] = lengths.compactMap { id, size in
-            guard size > 0, !activePrefetch.contains(id) else { return nil }
+            guard size > 0, !activePrefetch.contains(id), !pinned.contains(id) else { return nil }
             return (id, size, lastAccess[id] ?? .distantPast)
         }
         var total = entries.reduce(Int64(0)) { $0 + $1.size }
@@ -324,5 +353,7 @@ final class StreamAudioCache: @unchecked Sendable {
         lengths.removeAll()
         expectedLengths.removeAll()
         lastAccess.removeAll()
+        pinned.removeAll()
+        savePinsLocked()
     }
 }

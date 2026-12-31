@@ -11,7 +11,8 @@ struct MoodStationsSection: View {
                 NavigationLink(value: IntelligenceDestination.station(id: station.id)) {
                     MoodStationCard(
                         station: station, preview: manager.previews[station.id] ?? [],
-                        isActive: manager.activeStationID == station.id
+                        isActive: manager.activeStationID == station.id,
+                        isStarting: manager.startingStationID == station.id
                     )
                 }
                 .buttonStyle(.plain)
@@ -35,6 +36,7 @@ private struct MoodStationCard: View {
     let station: MoodStation
     let preview: [Song]
     let isActive: Bool
+    var isStarting = false
     @ScaledMetric(relativeTo: .subheadline) private var width: CGFloat = 150
 
     var body: some View {
@@ -50,13 +52,20 @@ private struct MoodStationCard: View {
                             .background(.black.opacity(0.65), in: Circle())
                             .padding(AppSpacing.xs)
                             .accessibilityHidden(true)
+                    } else if isStarting {
+                        ProgressView()
+                            .tint(.white)
+                            .padding(7)
+                            .background(.black.opacity(0.65), in: Circle())
+                            .padding(AppSpacing.xs)
+                            .accessibilityLabel("Building station")
                     }
                 }
             Text(station.name)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(AppTheme.primaryText)
                 .lineLimit(1)
-            Text(station.blurb)
+            Text(isStarting ? String(localized: "Finding songs…") : station.blurb)
                 .font(.caption)
                 .foregroundStyle(AppTheme.subtle)
                 .lineLimit(2)
@@ -142,15 +151,42 @@ struct MoodStationDetailView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
 
-                if let error = manager.errorMessage, !isActive {
-                    Label(error, systemImage: "exclamationmark.triangle")
-                        .font(.footnote)
-                        .foregroundStyle(AppTheme.subtle)
+                if let error = manager.errorMessage, !isActive, !isStarting {
+                    Section {
+                        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                            Label(error, systemImage: "exclamationmark.triangle")
+                                .font(.footnote)
+                                .foregroundStyle(AppTheme.primaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button {
+                                Haptics.impact(.light)
+                                manager.start(stationID)
+                            } label: {
+                                Label("Try Again", systemImage: "arrow.clockwise")
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                            .buttonStyle(.bordered)
+                            .buttonBorderShape(.capsule)
+                            .controlSize(.small)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
+                    }
                 }
 
-                if isActive {
+                if isStarting {
+                    Section {
+                        HStack(spacing: AppSpacing.sm) {
+                            ProgressView().controlSize(.small)
+                            Text("Finding songs for \(station.name)…")
+                                .font(.subheadline)
+                                .foregroundStyle(AppTheme.subtle)
+                        }
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                    }
+                } else if isActive {
                     playingSections
                 } else {
                     Section {
@@ -210,7 +246,10 @@ struct MoodStationDetailView: View {
                 dismiss()
             }
         }
-        .task { manager.activate() }
+        .task(id: stationID) {
+            manager.activate()
+            await manager.loadPreviewIfNeeded(stationID)
+        }
     }
 
     private func header(_ station: MoodStation) -> some View {
@@ -254,7 +293,7 @@ struct MoodStationDetailView: View {
                     } else {
                         Image(systemName: isActive ? "arrow.triangle.2.circlepath" : "play.fill")
                     }
-                    Text(isActive ? "Restart Station" : "Play Station")
+                    Text(isStarting ? "Building Station…" : (isActive ? "Restart Station" : "Play Station"))
                 }
                 .font(.body.weight(.semibold))
                 .frame(maxWidth: 320, minHeight: 28)
@@ -341,7 +380,8 @@ struct NewMoodStationSheet: View {
     @FocusState private var focused: Bool
     @State private var prompt = ""
     @State private var creating = false
-    @State private var showCreateError = false
+    @State private var errorText: String?
+    @State private var pendingStation: MoodStation?
     var onCreate: ((MoodStation) -> Void)?
 
     private static let examples = [
@@ -356,7 +396,7 @@ struct NewMoodStationSheet: View {
                 VStack(alignment: .leading, spacing: AppSpacing.lg) {
                     VStack(alignment: .leading, spacing: AppSpacing.xs) {
                         IntelligenceSymbol(size: 34)
-                        Text("Describe your station")
+                        Text(pendingStation == nil ? "Describe your station" : "Almost there")
                             .font(.title2.weight(.bold))
                             .foregroundStyle(AppTheme.primaryText)
                             .accessibilityAddTraits(.isHeader)
@@ -370,24 +410,56 @@ struct NewMoodStationSheet: View {
                         .lineLimit(2...5)
                         .textFieldStyle(.plain)
                         .focused($focused)
+                        .disabled(creating)
                         .padding(AppSpacing.md)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .intelligenceCard()
-                        .onChange(of: prompt) { showCreateError = false }
-                    if showCreateError {
-                        Label("Couldn't create that station. Try a different description.", systemImage: "exclamationmark.circle")
-                            .font(.footnote)
-                            .foregroundStyle(AppTheme.subtle)
+                        .onChange(of: prompt) {
+                            errorText = nil
+                            pendingStation = nil
+                        }
+
+                    if creating {
+                        HStack(spacing: AppSpacing.sm) {
+                            ProgressView().controlSize(.small)
+                            Text(pendingStation == nil
+                                ? "Building your station…"
+                                : "Finding songs and starting your station…")
+                                .font(.subheadline)
+                                .foregroundStyle(AppTheme.subtle)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("Creating station")
                     }
 
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: AppSpacing.xs) {
-                            ForEach(Self.examples, id: \.self) { example in
-                                FilterChip(title: example, isSelected: prompt == example) { prompt = example }
+                    if let errorText {
+                        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                            Label(errorText, systemImage: "exclamationmark.circle")
+                                .font(.footnote)
+                                .foregroundStyle(AppTheme.primaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if pendingStation != nil {
+                                Text("Your station is saved. Try again to start it.")
+                                    .font(.caption)
+                                    .foregroundStyle(AppTheme.subtle)
                             }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(AppSpacing.sm)
+                        .intelligenceCard()
                     }
-                    .scrollClipDisabled()
+
+                    if pendingStation == nil {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: AppSpacing.xs) {
+                                ForEach(Self.examples, id: \.self) { example in
+                                    FilterChip(title: example, isSelected: prompt == example) { prompt = example }
+                                }
+                            }
+                        }
+                        .scrollClipDisabled()
+                        .disabled(creating)
+                    }
 
                     Text(DJModelPlanner.isModelAvailable
                         ? "Apple Intelligence may help turn your description into catalogue searches. It never invents songs."
@@ -406,13 +478,14 @@ struct NewMoodStationSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .disabled(creating)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if creating {
                         ProgressView()
                             .accessibilityLabel("Creating station")
                     } else {
-                        Button("Create") { create() }
+                        Button(pendingStation == nil ? "Create" : "Try Again") { create() }
                             .disabled(trimmed.isEmpty)
                     }
                 }
@@ -424,14 +497,27 @@ struct NewMoodStationSheet: View {
     private func create() {
         guard !creating, !trimmed.isEmpty else { return }
         creating = true
-        showCreateError = false
+        errorText = nil
         focused = false
         let text = trimmed
-        Task {
-            let station = await manager.createStation(describing: text)
-            creating = false
+        let existing = pendingStation
+        Task { @MainActor in
+            let station: MoodStation?
+            if let existing {
+                station = existing
+            } else {
+                station = await manager.createStation(describing: text)
+            }
             guard let station else {
-                showCreateError = true
+                creating = false
+                errorText = manager.errorMessage ?? String(localized: "Couldn't create that station. Try a different description.")
+                return
+            }
+            pendingStation = station
+            let started = await manager.startAndWait(id: station.id)
+            creating = false
+            guard started else {
+                errorText = manager.errorMessage ?? String(localized: "Couldn't start \(station.name). Check your connection and try again.")
                 return
             }
             Haptics.notification(.success)

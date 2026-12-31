@@ -229,6 +229,7 @@ final class Player: ObservableObject {
     @Published private(set) var diagnostics = AudioDiagnostics()
     @Published private(set) var queueHistory: [Song] = []
     @Published private(set) var canUndoQueue = false
+    @Published private(set) var isPreparingAfterQueue = false
 
     @Published var repeatMode: RepeatMode = RepeatMode(rawValue: UserDefaults.standard.string(forKey: "player.repeat") ?? "") ?? .off {
         didSet {
@@ -266,7 +267,11 @@ final class Player: ObservableObject {
     @Published var autoplay: Bool = UserDefaults.standard.object(forKey: "player.autoplay") as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(autoplay, forKey: "player.autoplay")
-            if !autoplay { clearPendingRadioAdvance() }
+            if autoplay {
+                prepareAfterQueue()
+            } else {
+                clearPendingRadioAdvance()
+            }
         }
     }
     @Published var afterPlaylistMode: AfterPlaylistMode = AfterPlaylistMode.current {
@@ -2103,6 +2108,25 @@ final class Player: ObservableObject {
         )
     }
 
+    /// Songs that will play after the current queue (playlist) finishes. These
+    /// are the autoplay picks that are not part of the started queue.
+    var afterQueueSongs: [Song] {
+        guard let run = afterPlaylistRun, current != nil else { return [] }
+        let runIds = Set(run.songs.map(\.videoId))
+        return queueState.entries
+            .dropFirst(min(queueState.index + 1, queueState.entries.count))
+            .filter { !$0.isManual && !runIds.contains($0.song.videoId) }
+            .map(\.song)
+    }
+
+    /// Asks autoplay for the songs that will follow the current queue so the
+    /// Queue view can show them before the queue ends.
+    func prepareAfterQueue() {
+        guard current != nil, autoplay, afterPlaylistMode != .repeatPlaylist,
+              !isPreparingAfterQueue, radioTask == nil, afterQueueSongs.isEmpty else { return }
+        extendWithRadio()
+    }
+
     func playNext(_ song: Song) {
         guard current != nil else { return play([song]) }
         queueState.playNext(song)
@@ -3092,6 +3116,7 @@ final class Player: ObservableObject {
     private func canStartWithoutNetwork(_ song: Song) -> Bool {
         let offlineURL = library.offline(song.videoId)?.url
         if song.isLocalTrack || library.isDownloaded(song) || cleanPlaybackURL(for: song, offlineURL: offlineURL) != nil { return true }
+        if StreamAudioCache.shared.isComplete(song.videoId) { return true }
         return !ConnectionStatusMonitor.shared.isOffline
     }
 
@@ -4179,6 +4204,37 @@ final class Player: ObservableObject {
             )
         }
 
+        if StreamAudioCache.shared.isComplete(song.videoId) {
+            let cachedTotal = StreamAudioCache.shared.expectedLength(for: song.videoId)
+            let placeholder = URL(string: "https://cached.listenify.local/\(song.videoId).m4a") ?? URL(string: "https://cached.listenify.local/audio.m4a")!
+            let resource = StreamResourceLoader(
+                videoId: song.videoId,
+                url: placeholder,
+                headers: [:],
+                contentLength: cachedTotal
+            )
+            let asset = AVURLAsset(url: StreamResourceLoader.proxyURL(for: placeholder))
+            asset.resourceLoader.setDelegate(resource, queue: .global(qos: .userInitiated))
+            let item = AVPlayerItem(asset: asset)
+            item.preferredForwardBufferDuration = 10
+            let tapAttempted = streamProcessingWanted
+            let tap = tapAttempted ? await Self.makeTap(for: item) : nil
+            return PreparedItem(
+                item: item,
+                loader: resource,
+                loudnessDb: nil,
+                durationMs: song.durationMs,
+                codec: "m4a",
+                bitrateKbps: nil,
+                isHLS: false,
+                isOffline: true,
+                replayGain: nil,
+                albumGain: nil,
+                tap: tap,
+                tapAttempted: tapAttempted
+            )
+        }
+
         let stream = try await Innertube.shared.stream(song.videoId, forceRefresh: forceRefreshStream)
         let netStatus = await NetworkMonitor.shared.status
         let asset: AVURLAsset
@@ -4918,11 +4974,13 @@ final class Player: ObservableObject {
         guard radioTask == nil else { return }
         let taskId = UUID()
         radioTaskId = taskId
+        isPreparingAfterQueue = true
         radioTask = Task { [weak self] in
             defer {
                 if let self, self.radioTaskId == taskId {
                     self.radioTask = nil
                     self.radioTaskId = nil
+                    self.isPreparingAfterQueue = false
                 }
             }
             guard let self else { return }
@@ -5727,13 +5785,15 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @unch
                 var offset = dataReq?.requestedOffset ?? 0
                 var remaining = Int64(dataReq?.requestedLength ?? 2)
                 if infoReq != nil && dataReq == nil { remaining = 2 }
-                if infoReq != nil && dataReq == nil,
+                if let infoReq,
                    let cachedTotal = StreamAudioCache.shared.expectedLength(for: videoId), cachedTotal > 0 {
-                    infoReq!.isByteRangeAccessSupported = true
-                    infoReq!.contentType = UTType.mpeg4Audio.identifier
-                    infoReq!.contentLength = cachedTotal
-                    loadingRequest.finishLoading()
-                    return
+                    infoReq.isByteRangeAccessSupported = true
+                    infoReq.contentType = UTType.mpeg4Audio.identifier
+                    infoReq.contentLength = cachedTotal
+                    if dataReq == nil {
+                        loadingRequest.finishLoading()
+                        return
+                    }
                 }
                 let chunkSize: Int64 = 512 * 1024
                 var refreshes = 0

@@ -230,11 +230,15 @@ public struct MoodStation: Codable, Hashable, Identifiable, Sendable {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let intent = DJIntentParser.parse(trimmed)
         let fallbackName = trimmed.split(whereSeparator: \.isWhitespace).prefix(4).joined(separator: " ").capitalized
-        let plan = queries.isEmpty ? DJEngine.searchQueries(for: intent, memory: .empty, variation: 0) : queries
+        var plan = queries.isEmpty ? DJEngine.searchQueries(for: intent, memory: .empty, variation: 0) : queries
+        if plan.isEmpty {
+            let core = trimmed.isEmpty ? "music" : trimmed
+            plan = ["\(core) music", "\(core) songs", "best \(core)"]
+        }
         return MoodStation(
             id: "custom-" + UUID().uuidString.lowercased(), kind: nil,
             name: (name?.isEmpty == false ? name : nil) ?? (fallbackName.isEmpty ? "My Station" : fallbackName),
-            prompt: trimmed, queries: plan.isEmpty ? ["\(trimmed) music"] : plan, moodHint: intent.mood, createdAt: now, usedModel: usedModel
+            prompt: trimmed, queries: plan, moodHint: intent.mood, createdAt: now, usedModel: usedModel
         )
     }
 
@@ -306,6 +310,31 @@ public enum MoodStationEngine {
     public static let refillThreshold = 4
     public static let familiarThreshold = 0.58
     public static let maxPerArtist = 2
+
+    /// Wider query set used when the first search pass returns too few songs:
+    /// the station's own roster plus mood/genre built-ins that are likely to
+    /// resolve in the catalogue.
+    public static func expandedQueries(for station: MoodStation, memory: MusicMemorySnapshot, round: Int, limit: Int = 4) -> [String] {
+        var pool = queries(for: station, memory: memory, round: round + 1, limit: limit)
+        if let mood = station.moodHint ?? station.kind {
+            pool += mood.baseQueries
+        }
+        if station.isCustom {
+            let core = station.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !core.isEmpty {
+                pool += [core, "\(core) mix", "\(core) playlist", "relaxing \\(core)"]
+            }
+        } else if let kind = station.kind {
+            pool += kind.baseQueries
+        }
+        let genres = memory.topGenres(limit: 2)
+        for genre in genres { pool.append("\(genre) essentials") }
+        var seen = Set<String>()
+        let unique = pool.filter { seen.insert($0.lowercased()).inserted }
+        let count = min(max(1, limit), unique.count)
+        let start = (max(0, round) * count) % max(1, unique.count)
+        return (0..<count).map { unique[(start + $0) % unique.count] }
+    }
 
     public static func queries(for station: MoodStation, memory: MusicMemorySnapshot, round: Int, limit: Int = 3) -> [String] {
         var pool: [String]
@@ -416,7 +445,8 @@ public enum MoodStationEngine {
         }
         var fresh: [(song: Song, score: Double)] = []
         for candidate in discovered where eligible(candidate.song) && !familiarIds.contains(candidate.song.videoId) {
-            if station.kind == .discovery, memory.isEnabled, (memory.tracks[candidate.song.videoId]?.plays ?? 0) > 0 { continue }
+            if station.kind == .discovery, memory.isEnabled, candidate.source != .library,
+               (memory.tracks[candidate.song.videoId]?.plays ?? 0) > 0 { continue }
             guard seen.insert(candidate.song.videoId).inserted else { continue }
             fresh.append((candidate.song, score(candidate.song, bonus: 0.1 * candidate.rankScore)))
         }
@@ -428,12 +458,12 @@ public enum MoodStationEngine {
         var artistCounts: [String: Int] = [:]
         var picked: [(song: Song, score: Double)] = []
 
-        func take(_ pool: [(song: Song, score: Double)], _ count: Int) {
+        func take(_ pool: [(song: Song, score: Double)], _ count: Int, enforceArtistLimit: Bool = true) {
             var taken = 0
             for entry in pool where taken < count {
                 guard !picked.contains(where: { $0.song.videoId == entry.song.videoId }) else { continue }
                 let key = MusicMemorySnapshot.artistKey(for: entry.song)
-                guard artistCounts[key, default: 0] < maxPerArtist else { continue }
+                if enforceArtistLimit, artistCounts[key, default: 0] >= maxPerArtist { continue }
                 artistCounts[key, default: 0] += 1
                 picked.append(entry)
                 taken += 1
@@ -442,8 +472,10 @@ public enum MoodStationEngine {
 
         take(fresh, wantedFresh)
         take(known, wantedKnown)
-        if picked.count < size { take(fresh, size - picked.count) }
-        if picked.count < size { take(known, size - picked.count) }
+        // A small library or a narrow catalogue result must not leave the
+        // station short: top up without the per-artist cap before giving up.
+        if picked.count < size { take(fresh, size - picked.count, enforceArtistLimit: false) }
+        if picked.count < size { take(known, size - picked.count, enforceArtistLimit: false) }
         IntelligenceText.sortByScore(&picked)
         return IntelligentShuffle.spread(picked.map(\.song), after: current)
     }

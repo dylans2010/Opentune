@@ -91,6 +91,13 @@ final class LWPlaybackManager: ObservableObject {
 
     var isLiked: Bool { localLiked }
 
+    /// Effective output volume (0...1): the watch engine's own level for local
+    /// playback, or the companion snapshot's volume otherwise.
+    var effectiveVolume: Double {
+        if isIndependent || engine.isActive { return engine.volume }
+        return min(1, max(0, localVolume ?? 1))
+    }
+
     /// Song IDs in the engine's current play order, for queue row taps.
     var localQueueSongIDs: [String] {
         engine.order.map { engine.queue[$0].songID }
@@ -263,6 +270,7 @@ final class LWPlaybackManager: ObservableObject {
             }
             return
         }
+        if localVolume != engine.volume { localVolume = engine.volume }
         let signature = [
             item.songID,
             engine.isPlaying ? "1" : "0",
@@ -303,6 +311,7 @@ final class LWPlaybackManager: ObservableObject {
             sourceDeviceKind: "Apple Watch",
             playbackMode: .independent,
             isLiked: localLiked,
+            volume: engine.volume,
             djEnabled: false,
             smartShuffleEnabled: false
         )
@@ -411,13 +420,18 @@ final class LWPlaybackManager: ObservableObject {
     }
 
     func setVolume(_ value: Double) {
-        // Local playback volume is the system volume; the Digital Crown drives
-        // it natively, so there is nothing to dispatch.
-        guard playbackMode != .independent, !isIndependent else { return }
         let clamped = max(0, min(1, value))
         localVolume = clamped
+        if isIndependent || engine.isActive {
+            // Local watch playback: apply directly to the watch audio player.
+            engine.setVolume(clamped)
+            snapshot?.volume = clamped
+            return
+        }
         snapshot?.volume = clamped
-        dispatch(.setVolume(clamped))
+        if playbackMode != .independent || snapshot != nil {
+            dispatch(.setVolume(clamped))
+        }
     }
 
     func play(trackID: String) {

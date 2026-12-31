@@ -65,6 +65,9 @@ struct LWMainView: View {
             LWLibraryView().tag(2)
             LWMenuView().tag(3)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .lwNowPlayingBack)) { _ in
+            selectedTab = 0
+        }
         .onAppear {
             #if DEBUG
             let args = ProcessInfo.processInfo.arguments

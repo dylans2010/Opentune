@@ -96,8 +96,12 @@ private struct SearchSuggestedSection: View {
                                 runSearch(item.query)
                             } label: {
                                 VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                                    SearchITunesArtwork(request: item.artworkRequest, size: 96)
-                                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+                                    SearchITunesArtwork(
+                                        request: item.artworkRequest,
+                                        size: 96,
+                                        corner: AppRadius.md,
+                                        circle: item.artworkRequest.kind == .artist
+                                    )
                                     Text(item.title)
                                         .font(.caption.weight(.medium))
                                         .foregroundStyle(AppTheme.primaryText)

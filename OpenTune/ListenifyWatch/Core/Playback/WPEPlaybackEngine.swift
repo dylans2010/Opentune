@@ -55,6 +55,10 @@ final class WPEPlaybackEngine: ObservableObject {
     @Published private(set) var duration: Double = 0
     @Published private(set) var shuffleEnabled = false
     @Published private(set) var repeatMode: LCWRepeatMode = .off
+    /// Output volume for local watch playback (0...1). Applied to the AVPlayer
+    /// so the Digital Crown and the Now Playing volume control change how loud
+    /// downloaded music plays on this Apple Watch.
+    @Published private(set) var volume: Double
     /// True once a local queue has been started and not fully stopped. Views
     /// use this to decide between local and companion playback state.
     @Published private(set) var isActive = false
@@ -84,7 +88,13 @@ final class WPEPlaybackEngine: ObservableObject {
     /// Fired when a stream could not be resolved or played.
     var onStreamFailed: (@MainActor (String) -> Void)?
 
+    private static let volumeDefaultsKey = "lw.playbackVolume"
+
     init() {
+        let stored = UserDefaults.standard.object(forKey: Self.volumeDefaultsKey) as? Double
+        let initial = min(1, max(0, stored ?? 1))
+        volume = initial
+        player.volume = Float(initial)
         installObservers()
     }
 
@@ -213,6 +223,16 @@ final class WPEPlaybackEngine: ObservableObject {
         repeatMode = mode
     }
 
+    /// Sets local playback volume, clamped to 0...1 and persisted so the next
+    /// song and next launch keep the same level.
+    func setVolume(_ value: Double) {
+        let clamped = min(1, max(0, value))
+        guard abs(clamped - volume) > 0.0001 else { return }
+        volume = clamped
+        player.volume = Float(clamped)
+        UserDefaults.standard.set(clamped, forKey: Self.volumeDefaultsKey)
+    }
+
     // MARK: Internals
 
     private var currentQueueIndex: Int? {
@@ -300,6 +320,7 @@ final class WPEPlaybackEngine: ObservableObject {
             Task { @MainActor in self?.handleStreamFailure(item.songID) }
         }
         player.replaceCurrentItem(with: playerItem)
+        player.volume = Float(volume)
         do {
             try activateAudioSession()
             player.play()

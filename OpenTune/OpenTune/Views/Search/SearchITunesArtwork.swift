@@ -5,6 +5,7 @@ enum SearchITunesArtworkKind: String, Hashable, Sendable {
     case song
     case album
     case artist
+    case playlist
 }
 
 /// One artwork lookup against the public iTunes Search API. Every Search view
@@ -38,7 +39,9 @@ extension SearchEntity {
             return SearchITunesArtworkRequest(kind: .album, title: albumName ?? title, artist: artistName)
         case .artist:
             return SearchITunesArtworkRequest(kind: .artist, title: title, artist: title)
-        case .playlist, .radioStation, .musicMetadata:
+        case .playlist:
+            return SearchITunesArtworkRequest(kind: .playlist, title: title, artist: artistName)
+        case .radioStation, .musicMetadata:
             return nil
         }
     }
@@ -75,13 +78,23 @@ actor SearchITunesArtworkStore {
     private static func fetchURL(for request: SearchITunesArtworkRequest) async -> String? {
         guard !request.title.isEmpty else { return nil }
         if request.kind == .artist {
-            if let url = await lookup(request, entity: "musicArtist", titleKey: nil) {
-                return url
-            }
-            return await lookup(request, entity: "album", titleKey: "collectionName")
+            // Only an iTunes artist portrait is allowed here. Never fall back to
+            // an album cover, which would show the wrong kind of image.
+            return await lookup(request, entity: "musicArtist", titleKey: nil)
         }
-        let entity = request.kind == .song ? "song" : "album"
-        let titleKey = request.kind == .song ? "trackName" : "collectionName"
+        let entity: String
+        let titleKey: String
+        switch request.kind {
+        case .song, .playlist:
+            entity = "song"
+            titleKey = "trackName"
+        case .album:
+            entity = "album"
+            titleKey = "collectionName"
+        case .artist:
+            entity = "musicArtist"
+            titleKey = "artistName"
+        }
         return await lookup(request, entity: entity, titleKey: titleKey)
     }
 
@@ -147,6 +160,93 @@ actor SearchITunesArtworkStore {
         text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
             .components(separatedBy: CharacterSet.alphanumerics.inverted)
             .joined()
+    }
+}
+
+/// Square cover made only from iTunes-resolved song artwork. Used for mixes,
+/// playlists and saved collections in Search, where the source songs exist but
+/// their provider thumbnails must not be shown.
+struct SearchITunesMixCover: View {
+    let songs: [Song]
+    var corner: CGFloat = AppRadius.sm
+
+    private var tiles: [SearchITunesArtworkRequest?] {
+        let unique = songs.reduce(into: [Song]()) { result, song in
+            guard !result.contains(where: { $0.videoId == song.videoId }) else { return }
+            result.append(song)
+        }
+        return (0..<4).map { index in
+            guard index < unique.count else { return nil }
+            let song = unique[index]
+            let title = song.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let artist = song.artist.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty else { return nil }
+            return SearchITunesArtworkRequest(kind: .song, title: title, artist: artist)
+        }
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let side = min(geometry.size.width, geometry.size.height)
+            let cell = side / 2
+            let tiles = tiles
+            ZStack {
+                AppTheme.card
+                VStack(spacing: 0) {
+                    ForEach(0..<2, id: \.self) { row in
+                        HStack(spacing: 0) {
+                            ForEach(0..<2, id: \.self) { column in
+                                tile(tiles[row * 2 + column], side: cell)
+                            }
+                        }
+                    }
+                }
+                if tiles.allSatisfy({ $0 == nil }) {
+                    Image(systemName: "music.note.list")
+                        .font(.body)
+                        .foregroundStyle(AppTheme.tertiaryText)
+                }
+            }
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func tile(_ request: SearchITunesArtworkRequest?, side: CGFloat) -> some View {
+        if let request {
+            SearchITunesArtwork(request: request, size: Int(side), corner: 0)
+                .frame(width: side, height: side)
+        } else {
+            ZStack {
+                AppTheme.card
+                Image(systemName: "music.note")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.tertiaryText)
+            }
+            .frame(width: side, height: side)
+        }
+    }
+}
+
+/// Plain placeholder shown while an iTunes cover resolves or when iTunes has
+/// no match. Search never fills this with the catalogue's thumbnail.
+struct SearchArtworkPlaceholder: View {
+    var symbol: String = "music.note"
+    var corner: CGFloat = AppRadius.sm
+    var circle = false
+
+    var body: some View {
+        ZStack {
+            AppTheme.card
+            Image(systemName: symbol)
+                .font(.body)
+                .foregroundStyle(AppTheme.tertiaryText)
+        }
+        .clipShape(circle ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: corner, style: .continuous)))
+        .accessibilityHidden(true)
     }
 }
 

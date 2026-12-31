@@ -70,11 +70,15 @@ struct SearchEntityArtwork: View {
 
     var body: some View {
         if let reference = entity.localPlaylist {
-            SearchLocalPlaylistCover(reference: reference, fallbackURL: entity.artworkURL, size: size, corner: corner)
+            SearchLocalPlaylistCover(reference: reference, corner: corner)
         } else if let request = entity.itunesArtworkRequest {
             SearchITunesArtwork(request: request, size: size, corner: corner, circle: entity.kind == .artist)
         } else {
-            Artwork(url: entity.artworkURL, size: size, corner: corner, circle: entity.kind == .artist)
+            SearchArtworkPlaceholder(
+                symbol: entity.kind == .radioStation ? "dot.radiowaves.left.and.right" : "music.note",
+                corner: corner,
+                circle: entity.kind == .artist
+            )
         }
     }
 }
@@ -83,15 +87,13 @@ private struct SearchLocalPlaylistCover: View {
     @EnvironmentObject private var library: Library
 
     let reference: SearchLocalPlaylistReference
-    let fallbackURL: String?
-    let size: Int
     let corner: CGFloat
 
     var body: some View {
-        if let playlist = library.playlist(reference.id) {
-            PlaylistCover(playlist: playlist, corner: corner)
+        if let playlist = library.playlist(reference.id), !playlist.songs.isEmpty {
+            SearchITunesMixCover(songs: playlist.songs, corner: corner)
         } else {
-            Artwork(url: fallbackURL, size: size, corner: corner)
+            SearchArtworkPlaceholder(symbol: "music.note.list", corner: corner)
         }
     }
 }
@@ -112,7 +114,9 @@ struct SearchResultRow: View, Equatable {
     var body: some View {
         Group {
             if let song = entity.song {
-                SongRow(song: song, subtitle: lyricSnippet.map { "“\($0)”" }, artworkURLOverride: itunesArtworkURL) {
+                // An empty override keeps SongRow on its local placeholder until
+                // the iTunes cover resolves; the catalogue thumbnail is never used.
+                SongRow(song: song, subtitle: lyricSnippet.map { "“\($0)”" }, artworkURLOverride: itunesArtworkURL ?? "") {
                     SearchEntityOpener.open(entity, session: session, player: player, openRoute: openRoute)
                 }
             } else {
@@ -142,14 +146,17 @@ struct SearchResultRow: View, Equatable {
             }
         }
         .task(id: entity.id) {
-            guard entity.song != nil, let request = entity.itunesArtworkRequest else { return }
+            guard entity.song != nil, let request = entity.itunesArtworkRequest else {
+                itunesArtworkURL = nil
+                return
+            }
             if let cached = await SearchITunesArtworkStore.shared.cachedURL(for: request) {
                 itunesArtworkURL = cached
                 return
             }
             let url = await SearchITunesArtworkStore.shared.resolve(request)
             guard !Task.isCancelled else { return }
-            if let url { itunesArtworkURL = url }
+            itunesArtworkURL = url
         }
     }
 }
