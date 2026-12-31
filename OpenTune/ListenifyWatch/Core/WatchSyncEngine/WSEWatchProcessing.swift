@@ -28,6 +28,7 @@ enum WSEWatchProcessingError: Error, LocalizedError, Equatable {
     case insufficientStorage(needed: Int64, available: Int64)
     case storageLimitExceeded(limit: Int64)
     case fileOperationFailed
+    case invalidLibraryPage
 
     var errorDescription: String? {
         switch self {
@@ -42,6 +43,7 @@ enum WSEWatchProcessingError: Error, LocalizedError, Equatable {
         case .storageLimitExceeded(let limit):
             return "This download exceeds Listenify's \(ByteCountFormatter.string(fromByteCount: limit, countStyle: .file)) storage limit on this Apple Watch."
         case .fileOperationFailed: return "The file could not be saved."
+        case .invalidLibraryPage: return "The library page could not be read."
         }
     }
 }
@@ -135,6 +137,45 @@ enum WSEWatchProcessing {
         let staged = try transactions.stage(data: encoded, transactionID: delta.batchID)
         try transactions.commit(stagedURL: staged, to: libraryURL)
         return WSEWatchDeltaOutcome(snapshot: normalized, elapsed: Date().timeIntervalSince(started))
+    }
+
+    /// Applies one small library page and commits it atomically. Page 0
+    /// replaces the snapshot with fresh metadata and its first songs; later
+    /// pages merge songs into the existing snapshot. The full recent/favourite
+    /// metadata is kept on every page, so no `normalized()` filtering here.
+    static func applyLibraryPage(
+        _ page: WSELibraryPage,
+        to current: WSESongLibrarySnapshot?,
+        transactionDirectory: URL,
+        libraryURL: URL
+    ) throws -> WSEWatchDeltaOutcome {
+        let started = Date()
+        var snapshot: WSESongLibrarySnapshot
+        if page.pageIndex == 0 {
+            guard let metadata = page.metadata else {
+                throw WSEWatchProcessingError.invalidLibraryPage
+            }
+            snapshot = metadata
+            snapshot.songs = page.songs
+            snapshot.revision = page.revision
+            snapshot.generatedAt = Date()
+        } else {
+            guard let current else {
+                throw WSEWatchProcessingError.invalidLibraryPage
+            }
+            var byID = Dictionary(current.songs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            for song in page.songs {
+                byID[song.id] = song
+            }
+            snapshot = current
+            snapshot.songs = byID.values.sorted { $0.id < $1.id }
+            snapshot.revision = page.revision
+        }
+        let encoded = try WSECodec.encode(snapshot)
+        let transactions = WSETransactionManager(directory: transactionDirectory)
+        let staged = try transactions.stage(data: encoded, transactionID: "\(page.syncID)-\(page.pageIndex)")
+        try transactions.commit(stagedURL: staged, to: libraryURL)
+        return WSEWatchDeltaOutcome(snapshot: snapshot, elapsed: Date().timeIntervalSince(started))
     }
 
     /// Validates a received audio file (size, streaming SHA-256, storage) and

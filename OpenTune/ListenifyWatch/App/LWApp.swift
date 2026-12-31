@@ -58,6 +58,123 @@ struct LWApp: App {
                                   coordinator.playbackNotice ?? "nil")
                         }
                     }
+                    // Simulator validation hook: large library timing run.
+                    if ProcessInfo.processInfo.arguments.contains("-WSELargeTiming") {
+                        let args = ProcessInfo.processInfo.arguments
+                        var wanted = 20
+                        if let index = args.firstIndex(of: "-WSELargeTimingCount"), index + 1 < args.count, let value = Int(args[index + 1]) {
+                            wanted = max(1, value)
+                        }
+                        Task { @MainActor in
+                            let hookStarted = Date()
+                            var firstPageMs: Double?
+                            var firstPageCount = 0
+                            var firstPageIncomplete = false
+                            for _ in 0..<300 {
+                                if !coordinator.library.tracks.isEmpty { break }
+                                try? await Task.sleep(for: .seconds(0.05))
+                            }
+                            firstPageMs = Date().timeIntervalSince(hookStarted) * 1000
+                            firstPageCount = coordinator.library.tracks.count
+                            firstPageIncomplete = coordinator.engine.isPagedSyncIncomplete
+                            NSLog("WSE_LARGE firstPage ms=%.0f count=%d incomplete=%d", firstPageMs ?? -1, firstPageCount, firstPageIncomplete ? 1 : 0)
+                            var results: [[String: Any]] = []
+                            var used = Set<String>()
+                            for index in 0..<wanted {
+                                let tracks = coordinator.library.tracks
+                                guard !tracks.isEmpty else { break }
+                                var picked: LCWLibraryTrack?
+                                if let fresh = tracks.last(where: { !used.contains($0.track.id) }) {
+                                    picked = fresh
+                                } else {
+                                    picked = tracks[(index * 7) % tracks.count]
+                                }
+                                guard let song = picked else { break }
+                                let songID = song.track.id
+                                used.insert(songID)
+                                let incompleteAtStart = coordinator.engine.isPagedSyncIncomplete
+                                let libraryCountAtStart = tracks.count
+                                let ids = tracks.map { $0.track.id }
+                                let start = Date()
+                                coordinator.playSong(songID: songID, queueIDs: ids)
+                                var startMs: Double?
+                                var audioMs: Double?
+                                var local = false
+                                var notice = ""
+                                while Date().timeIntervalSince(start) < 4.0 {
+                                    if coordinator.playback.engine.currentItem?.songID == songID,
+                                       coordinator.playback.engine.isPlaying {
+                                        if startMs == nil {
+                                            startMs = Date().timeIntervalSince(start) * 1000
+                                            if let item = coordinator.playback.engine.currentItem {
+                                                if case .file = item.source { local = true }
+                                            }
+                                        }
+                                        if coordinator.playback.engine.position > 0.1 {
+                                            audioMs = Date().timeIntervalSince(start) * 1000
+                                            break
+                                        }
+                                    }
+                                    if let message = coordinator.playbackNotice { notice = message }
+                                    try? await Task.sleep(for: .milliseconds(10))
+                                }
+                                if audioMs == nil, coordinator.playback.engine.position > 0.1 {
+                                    audioMs = Date().timeIntervalSince(start) * 1000
+                                }
+                                if notice.isEmpty { notice = coordinator.playbackNotice ?? "" }
+                                let result: [String: Any] = [
+                                    "index": index,
+                                    "songID": songID,
+                                    "title": song.track.title,
+                                    "startMs": startMs ?? -1,
+                                    "audioMs": audioMs ?? -1,
+                                    "local": local,
+                                    "ok": startMs != nil,
+                                    "incompleteAtStart": incompleteAtStart,
+                                    "libraryCountAtStart": libraryCountAtStart,
+                                    "notice": notice,
+                                ]
+                                results.append(result)
+                                NSLog("WSE_LARGE song=%@ startMs=%.0f audioMs=%.0f local=%d ok=%d incomplete=%d count=%d notice=%@",
+                                      song.track.title,
+                                      startMs ?? -1,
+                                      audioMs ?? -1,
+                                      local ? 1 : 0,
+                                      startMs == nil ? 0 : 1,
+                                      incompleteAtStart ? 1 : 0,
+                                      libraryCountAtStart,
+                                      notice)
+                                try? await Task.sleep(for: .milliseconds(700))
+                            }
+                            var syncCompleteMs: Double?
+                            let syncWaitStart = Date()
+                            while Date().timeIntervalSince(syncWaitStart) < 120 {
+                                if !coordinator.engine.isPagedSyncIncomplete, coordinator.engine.isPaired {
+                                    syncCompleteMs = Date().timeIntervalSince(hookStarted) * 1000
+                                    break
+                                }
+                                try? await Task.sleep(for: .milliseconds(100))
+                            }
+                            let finalIncomplete = coordinator.engine.isPagedSyncIncomplete
+                            let finalCount = coordinator.library.tracks.count
+                            let payload: [String: Any] = [
+                                "firstPageMs": firstPageMs ?? -1,
+                                "firstPageCount": firstPageCount,
+                                "firstPageIncomplete": firstPageIncomplete,
+                                "results": results,
+                                "finalSongCount": finalCount,
+                                "syncCompleteMs": syncCompleteMs ?? -1,
+                                "finalIncomplete": finalIncomplete,
+                                "importedSongCount": coordinator.engine.importedSongCount,
+                            ]
+                            if let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
+                               let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) {
+                                try? data.write(to: documents.appendingPathComponent("wsLargeTiming.json"), options: .atomic)
+                            }
+                            NSLog("WSE_LARGE done firstPageMs=%.0f firstCount=%d finalCount=%d syncCompleteMs=%.0f finalIncomplete=%d",
+                                  firstPageMs ?? -1, firstPageCount, finalCount, syncCompleteMs ?? -1, finalIncomplete ? 1 : 0)
+                        }
+                    }
                     // Simulator validation hook: wait for the synced library,
                     // then start real on-watch playback of the first song.
                     if ProcessInfo.processInfo.arguments.contains("-WSEPlayFirstSong") {

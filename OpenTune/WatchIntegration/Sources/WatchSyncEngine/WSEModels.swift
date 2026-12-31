@@ -1121,3 +1121,114 @@ public struct WSEDeviceState: Codable, Sendable, Equatable {
         self.reportedAt = reportedAt
     }
 }
+
+/// One small slice of a large library snapshot. Page 0 carries the full
+/// metadata (playlists, folders, favourites, preferences) plus the first
+/// songs; later pages append songs only. The watch acknowledges every page so
+/// the phone sends pages one at a time and yields to stream requests.
+public struct WSELibraryPage: Codable, Sendable, Equatable {
+    public var syncID: String
+    public var revision: Int64
+    public var pageIndex: Int
+    public var pageCount: Int
+    public var pageSize: Int
+    public var totalSongCount: Int
+    public var songs: [WSESongRecord]
+    public var metadata: WSESongLibrarySnapshot?
+
+    public init(
+        syncID: String,
+        revision: Int64,
+        pageIndex: Int,
+        pageCount: Int,
+        pageSize: Int,
+        totalSongCount: Int,
+        songs: [WSESongRecord],
+        metadata: WSESongLibrarySnapshot? = nil
+    ) {
+        self.syncID = syncID
+        self.revision = revision
+        self.pageIndex = pageIndex
+        self.pageCount = pageCount
+        self.pageSize = pageSize
+        self.totalSongCount = totalSongCount
+        self.songs = songs
+        self.metadata = metadata
+    }
+}
+
+public struct WSELibraryPageAck: Codable, Sendable, Equatable {
+    public var syncID: String
+    public var revision: Int64
+    public var pageIndex: Int
+    public var receivedSongCount: Int
+    public var complete: Bool
+    public var error: String?
+
+    public init(
+        syncID: String,
+        revision: Int64,
+        pageIndex: Int,
+        receivedSongCount: Int,
+        complete: Bool,
+        error: String? = nil
+    ) {
+        self.syncID = syncID
+        self.revision = revision
+        self.pageIndex = pageIndex
+        self.receivedSongCount = receivedSongCount
+        self.complete = complete
+        self.error = error
+    }
+}
+
+/// Shared paging rules for the phone and the watch.
+public enum WSEPagedSync {
+    /// Small enough for one durable WatchConnectivity message, large enough
+    /// that a normal library syncs in a few pages.
+    public static let pageSize = 40
+
+    /// Splits songs into deterministic pages. Preferred IDs (recent, favourite
+    /// and local/offline songs) go into page 0 so they are playable at once.
+    public static func pages(
+        for snapshot: WSESongLibrarySnapshot,
+        pageSize: Int = WSEPagedSync.pageSize,
+        preferredSongIDs: [String] = []
+    ) -> [[WSESongRecord]] {
+        let size = max(1, pageSize)
+        var byID: [String: WSESongRecord] = [:]
+        byID.reserveCapacity(snapshot.songs.count)
+        for song in snapshot.songs where byID[song.id] == nil {
+            byID[song.id] = song
+        }
+        var ordered: [WSESongRecord] = []
+        ordered.reserveCapacity(byID.count)
+        var seen = Set<String>()
+        seen.reserveCapacity(byID.count)
+        for id in preferredSongIDs {
+            if seen.insert(id).inserted, let song = byID[id] {
+                ordered.append(song)
+            }
+        }
+        for song in snapshot.songs where seen.insert(song.id).inserted {
+            ordered.append(song)
+        }
+        guard !ordered.isEmpty else { return [] }
+        var chunks: [[WSESongRecord]] = []
+        chunks.reserveCapacity((ordered.count + size - 1) / size)
+        var start = 0
+        while start < ordered.count {
+            let end = min(start + size, ordered.count)
+            chunks.append(Array(ordered[start..<end]))
+            start = end
+        }
+        return chunks
+    }
+
+    /// Snapshot metadata without songs, used for page 0.
+    public static func metadataSnapshot(from snapshot: WSESongLibrarySnapshot) -> WSESongLibrarySnapshot {
+        var metadata = snapshot
+        metadata.songs = []
+        return metadata
+    }
+}

@@ -446,7 +446,9 @@ final class LWAppCoordinator: ObservableObject {
         // Stream from the paired iPhone to this Watch. The iPhone serves
         // downloaded files over the local network without internet.
         if playback.playbackMode == .companion, isPaired {
-            if isReachable, playback.playStream(songID: songID, queueIDs: ids) {
+            // Play first: stream from the paired iPhone as soon as the song is
+            // in the watch library, even while the rest synced in the background.
+            if playback.playStream(songID: songID, queueIDs: ids) {
                 playbackNotice = nil
                 objectWillChange.send()
                 return
@@ -509,7 +511,7 @@ final class LWAppCoordinator: ObservableObject {
             return
         }
         if playback.playbackMode == .companion, isPaired {
-            if let first = songIDs.first, isReachable,
+            if let first = songIDs.first,
                playback.playStream(songID: first, queueIDs: songIDs) {
                 playbackNotice = nil
                 objectWillChange.send()
@@ -544,7 +546,7 @@ final class LWAppCoordinator: ObservableObject {
         }
         if playback.playbackMode == .companion, isPaired {
             if let first = songIDs.first {
-                if isReachable, playback.playStream(songID: first, queueIDs: songIDs) {
+                if playback.playStream(songID: first, queueIDs: songIDs) {
                     playbackNotice = nil
                     objectWillChange.send()
                     return
@@ -795,7 +797,7 @@ final class LWAppCoordinator: ObservableObject {
     /// Resolves a playable stream URL for `songID`. The paired iPhone is the
     /// first choice: it serves downloaded files over the local network.
     func requestStreamResource(songID: String) async -> WPEStreamResource? {
-        if isPaired, isReachable {
+        if isPaired {
             let requestID = UUID().uuidString
             let body = LCWStreamRequest(requestID: requestID, songID: songID)
             if let envelope = try? LCWEnvelope(
@@ -807,15 +809,18 @@ final class LWAppCoordinator: ObservableObject {
                 revision: nextRevision(),
                 body: body
             ) {
+                NSLog("WSE_DEBUG streamRequestSend song=%@ reachable=%d", songID, isReachable ? 1 : 0)
                 let resource = await withCheckedContinuation { (continuation: CheckedContinuation<WPEStreamResource?, Never>) in
                     streamRequests[requestID] = continuation
                     sendLCW(envelope, mode: .interactive)
                     Task { [weak self] in
                         try? await Task.sleep(for: .seconds(4))
                         guard let self, let pending = self.streamRequests.removeValue(forKey: requestID) else { return }
+                        NSLog("WSE_DEBUG streamRequestTimeout song=%@", songID)
                         pending.resume(returning: nil)
                     }
                 }
+                NSLog("WSE_DEBUG streamRequestResult song=%@ ok=%d", songID, resource == nil ? 0 : 1)
                 if let resource { return resource }
             }
         }
@@ -1069,6 +1074,14 @@ final class LWAppCoordinator: ObservableObject {
             playlistOrder[playlist.id] = playlist.songIDs
         }
         library.apply(librarySnapshot, playlistSongOrder: playlistOrder)
+        if engine.isPagedSyncIncomplete {
+            // Play first, sync later: keep per-page UI work small while the
+            // rest of a large library arrives in the background, but refresh
+            // the playback lookup so the songs already here play at once.
+            refreshLocalPlaybackIndex()
+            objectWillChange.send()
+            return
+        }
         library.cleanupDuplicatePlaylistArtwork()
         refreshLocalPlaybackIndex()
         prefetchArtwork(for: snapshot)

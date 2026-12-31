@@ -29,6 +29,10 @@ enum WSEKeychain {
 
     @discardableResult
     static func setData(_ data: Data, account: String, service: String = WSEConstants.keychainService) -> Bool {
+        #if targetEnvironment(simulator)
+        UserDefaults.standard.set(data, forKey: "wse.sim.keychain.\(service).\(account)")
+        return true
+        #else
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -40,9 +44,13 @@ enum WSEKeychain {
         attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         attributes[kSecAttrSynchronizable as String] = false
         return SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess
+        #endif
     }
 
     static func data(account: String, service: String = WSEConstants.keychainService) -> Data? {
+        #if targetEnvironment(simulator)
+        return UserDefaults.standard.data(forKey: "wse.sim.keychain.\(service).\(account)")
+        #else
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -53,10 +61,15 @@ enum WSEKeychain {
         var item: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess else { return nil }
         return item as? Data
+        #endif
     }
 
     @discardableResult
     static func remove(account: String, service: String = WSEConstants.keychainService) -> Bool {
+        #if targetEnvironment(simulator)
+        UserDefaults.standard.removeObject(forKey: "wse.sim.keychain.\(service).\(account)")
+        return true
+        #else
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -64,6 +77,7 @@ enum WSEKeychain {
         ]
         let status = SecItemDelete(query as CFDictionary)
         return status == errSecSuccess || status == errSecItemNotFound
+        #endif
     }
 
     static var hasPairingSecret: Bool {

@@ -41,6 +41,11 @@ final class WSEWatchEngine {
     private var autoRetryTask: Task<Void, Never>?
     private var autoRetryAttempt = 0
     private var lastAutomaticPairingRequestAt: Date?
+    // Paged library sync (play first, sync later).
+    private var pageApplyInFlight = false
+    private var lastLibraryPageAt: Date?
+    private var lastLibraryPublishAt = Date.distantPast
+    private var deferredLibraryPublishTask: Task<Void, Never>?
 
     init(store: WSEWatchStore = WSEWatchStore(), session: WSEWatchSessionManager = .shared, artwork: LWArtworkCache = .shared) {
         self.store = store
@@ -77,12 +82,17 @@ final class WSEWatchEngine {
     }
 
     var needsInitialLibrary: Bool { librarySnapshot == nil }
+    /// True while the library is still arriving in small background pages.
+    var isPagedSyncIncomplete: Bool { state.pagedSyncIncomplete }
 
     /// The user-visible setup/sync phase. Derived from persisted state only;
     /// nothing here is fabricated.
     var phaseTitle: String {
         if !isPaired { return state.pairingError == nil ? "Waiting for iPhone" : "Needs Attention" }
         if state.syncStatus.state == .failed { return "Needs Attention" }
+        if state.pagedSyncIncomplete {
+            return "Syncing library in background"
+        }
         if let progress = state.snapshotProgress {
             if progress.isComplete { return "Importing playlists and songs" }
             if progress.receivedCount == 0 {
@@ -255,7 +265,7 @@ final class WSEWatchEngine {
             if let progress = state.snapshotProgress, progress.isComplete, assemblyInFlight != progress.snapshotID {
                 runAssembly(progress)
             }
-            if librarySnapshot == nil || state.syncStatus.state == .failed {
+            if librarySnapshot == nil || state.syncStatus.state == .failed || pagedSyncStalled() {
                 scheduleAutoRetry(delay: 2)
             }
         } else if reachable {
@@ -269,7 +279,7 @@ final class WSEWatchEngine {
         resumePendingWork()
         if isPaired {
             sendStateReport()
-            if librarySnapshot == nil || state.syncStatus.state == .failed || state.snapshotProgress != nil {
+            if librarySnapshot == nil || state.syncStatus.state == .failed || state.snapshotProgress != nil || pagedSyncStalled() {
                 scheduleAutoRetry(delay: 2)
             }
         } else {
@@ -287,7 +297,7 @@ final class WSEWatchEngine {
         resumePendingWork()
         sendHello()
         sendStateReport()
-        if librarySnapshot == nil || state.syncStatus.state == .failed || state.snapshotProgress != nil {
+        if librarySnapshot == nil || state.syncStatus.state == .failed || state.snapshotProgress != nil || pagedSyncStalled() {
             sendSnapshotRequest(reason: "background-refresh", full: true)
             scheduleAutoRetry()
         }
@@ -366,6 +376,7 @@ final class WSEWatchEngine {
         let needsSnapshot = librarySnapshot == nil
             || state.syncStatus.state == .failed
             || state.snapshotProgress != nil
+            || pagedSyncStalled()
         if needsSnapshot {
             sendSnapshotRequest(reason: "auto-retry", full: true)
         }
@@ -728,6 +739,14 @@ final class WSEWatchEngine {
     /// Manual "Sync Now": ask for reconciliation rather than a full resend.
     func requestSync() {
         guard isPaired else { return }
+        if state.pagedSyncIncomplete {
+            sendHello()
+            sendStateReport()
+            if pagedSyncStalled() {
+                sendSnapshotRequest(reason: "manual-sync", full: true)
+            }
+            return
+        }
         if let progress = state.snapshotProgress, progress.isComplete, assemblyInFlight != progress.snapshotID {
             runAssembly(progress)
         }
@@ -798,6 +817,12 @@ final class WSEWatchEngine {
             }
         case .snapshotManifest:
             handleSnapshotManifest(envelope)
+        case .libraryPage:
+            if let page = try? envelope.decodePayload(WSELibraryPage.self) {
+                handleLibraryPage(page)
+            }
+        case .libraryPageAck:
+            break
         case .deltaBatch:
             if let delta = try? envelope.decodePayload(WSELibraryDelta.self) {
                 handleDelta(delta)
@@ -1376,10 +1401,208 @@ final class WSEWatchEngine {
         WSETransactionManager(directory: store.transactionDirectory).cleanupOlderThan(Date().addingTimeInterval(-60))
     }
 
+    // MARK: - Paged library bootstrap
+
+    /// True when a paged sync has not delivered a page recently and needs a
+    /// fresh request (for example after the app restarted mid-sync).
+    private func pagedSyncStalled() -> Bool {
+        guard state.pagedSyncIncomplete else { return false }
+        if pageApplyInFlight { return false }
+        guard let last = lastLibraryPageAt else { return true }
+        return Date().timeIntervalSince(last) > 5.0
+    }
+
+    private func handleLibraryPage(_ page: WSELibraryPage) {
+        guard isPaired else { return }
+        guard page.pageCount > 0, page.pageIndex >= 0, page.pageIndex < page.pageCount else { return }
+        if page.pageIndex == 0 && page.metadata == nil { return }
+        // Duplicate retry of a page we already applied for this sync.
+        if state.pagedSyncID == page.syncID, let last = state.pagedLastPageIndex, page.pageIndex <= last {
+            sendLibraryPageAck(page: page, complete: last == page.pageCount - 1, error: nil, snapshot: librarySnapshot)
+            return
+        }
+        if page.pageIndex > 0 {
+            guard librarySnapshot != nil,
+                  state.pagedSyncID == page.syncID,
+                  state.pagedLastPageIndex == page.pageIndex - 1 else {
+                sendStateReport()
+                return
+            }
+        }
+        guard !pageApplyInFlight else { return }
+        pageApplyInFlight = true
+        lastLibraryPageAt = Date()
+        if page.pageIndex == 0 {
+            cancelAutoRetry()
+            state.snapshotProgress = nil
+            state.pagedSyncID = page.syncID
+            state.pagedLastPageIndex = nil
+            state.pagedPageCount = page.pageCount
+            state.pagedSyncIncomplete = true
+            state.hasDismissedSyncScreen = true
+            state.lastError = nil
+            state.syncStatus.lastError = nil
+            setSyncState(.transferringSnapshot)
+            state.syncStatus.libraryRevision = page.revision
+            state.syncStatus.watchRevision = page.revision
+            log("bootstrap", "pagedStart", number: Double(page.pageCount), text: "\(page.totalSongCount) songs")
+            publish()
+        }
+        let started = Date()
+        let current = page.pageIndex == 0 ? nil : librarySnapshot
+        let transactionDirectory = store.transactionDirectory
+        let libraryURL = store.libraryURL
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let result: Result<WSEWatchDeltaOutcome, Error>
+            do {
+                result = .success(try WSEWatchProcessing.applyLibraryPage(
+                    page,
+                    to: current,
+                    transactionDirectory: transactionDirectory,
+                    libraryURL: libraryURL
+                ))
+            } catch {
+                result = .failure(error)
+            }
+            let elapsed = Date().timeIntervalSince(started)
+            await MainActor.run {
+                self?.finishLibraryPage(result, page: page, elapsed: elapsed)
+            }
+        }
+    }
+
+    private func finishLibraryPage(_ result: Result<WSEWatchDeltaOutcome, Error>, page: WSELibraryPage, elapsed: TimeInterval) {
+        pageApplyInFlight = false
+        lastLibraryPageAt = Date()
+        recordTiming("libraryPage", start: Date().addingTimeInterval(-elapsed))
+        switch result {
+        case .success(let outcome):
+            let snapshot = outcome.snapshot
+            let complete = page.pageIndex >= page.pageCount - 1
+            librarySnapshot = snapshot
+            state.pagedSyncID = page.syncID
+            state.pagedLastPageIndex = page.pageIndex
+            state.pagedPageCount = page.pageCount
+            state.localRevision = page.revision
+            state.syncStatus.libraryRevision = page.revision
+            state.syncStatus.watchRevision = page.revision
+            state.hasDismissedSyncScreen = true
+            state.lastError = nil
+            state.syncStatus.lastError = nil
+            state.retryCount = 0
+            if complete {
+                state.pagedSyncIncomplete = false
+                state.importedSnapshotID = page.syncID
+                state.syncStatus.state = .synchronized
+                state.syncStatus.updatedAt = Date()
+                state.syncStatus.lastSyncAt = Date()
+                state.lastSyncAt = Date()
+                state.syncStatus.lastSnapshotID = page.syncID
+                cancelAutoRetry()
+            } else {
+                state.pagedSyncIncomplete = true
+                state.syncStatus.state = .transferringSnapshot
+                state.syncStatus.updatedAt = Date()
+            }
+            log("bootstrap", complete ? "pagedComplete" : "pagedPage", number: Double(page.pageIndex), text: "\(snapshot.songs.count)/\(page.totalSongCount)")
+            persistAndCommitLibrary(snapshot)
+            publishLibraryUpdate(snapshot, force: page.pageIndex == 0 || complete)
+            sendLibraryPageAck(page: page, complete: complete, error: nil, snapshot: snapshot)
+            if complete {
+                sendStateReport()
+                flushPendingMutationsIfNeeded()
+            } else {
+                schedulePagedWatchdog()
+            }
+            publish()
+        case .failure(let error):
+            log("bootstrap", "pagedFailed", text: String(error.localizedDescription.prefix(40)))
+            state.lastError = error.localizedDescription
+            setSyncState(.failed)
+            persistOnly()
+            onChange?()
+            sendLibraryPageAck(page: page, complete: false, error: error.localizedDescription, snapshot: librarySnapshot)
+            sendStateReport()
+            scheduleAutoRetry()
+            publish()
+        }
+    }
+
+    private func sendLibraryPageAck(page: WSELibraryPage, complete: Bool, error: String?, snapshot: WSESongLibrarySnapshot?) {
+        guard isPaired else { return }
+        let ack = WSELibraryPageAck(
+            syncID: page.syncID,
+            revision: page.revision,
+            pageIndex: page.pageIndex,
+            receivedSongCount: snapshot?.songs.count ?? 0,
+            complete: complete,
+            error: error
+        )
+        guard let envelope = try? WSEEnvelope(
+            type: .libraryPageAck,
+            originDeviceID: watchID,
+            destinationDeviceID: peerDeviceID,
+            accountScope: accountScope,
+            correlationID: page.syncID,
+            body: ack
+        ) else { return }
+        _ = session.sendDurable(envelope)
+    }
+
+    /// A library page is already playable. Throttle the heavier UI/library
+    /// refresh during fast paging, but always publish page 0 and the last page.
+    private func publishLibraryUpdate(_ snapshot: WSESongLibrarySnapshot, force: Bool) {
+        let interval: TimeInterval = 0.35
+        if force || Date().timeIntervalSince(lastLibraryPublishAt) >= interval {
+            deferredLibraryPublishTask?.cancel()
+            deferredLibraryPublishTask = nil
+            lastLibraryPublishAt = Date()
+            onLibraryChanged?(snapshot)
+            return
+        }
+        guard deferredLibraryPublishTask == nil else { return }
+        deferredLibraryPublishTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(interval))
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard let self else { return }
+                self.deferredLibraryPublishTask = nil
+                guard let snapshot = self.librarySnapshot else { return }
+                self.lastLibraryPublishAt = Date()
+                self.onLibraryChanged?(snapshot)
+            }
+        }
+    }
+
+    /// If the phone stops sending pages, ask for a fresh paged sync.
+    private func schedulePagedWatchdog() {
+        guard isPaired, state.pagedSyncIncomplete, autoRetryTask == nil else { return }
+        autoRetryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2.5))
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard let self else { return }
+                self.autoRetryTask = nil
+                guard self.isPaired, self.state.pagedSyncIncomplete else { return }
+                if self.pagedSyncStalled() {
+                    self.performAutomaticRecovery()
+                }
+                if self.state.pagedSyncIncomplete {
+                    self.schedulePagedWatchdog()
+                }
+            }
+        }
+    }
+
     // MARK: - Incremental deltas
 
     private func handleDelta(_ delta: WSELibraryDelta) {
         guard isPaired else { return }
+        // Deltas are applied after the paged bootstrap completes.
+        if state.pagedSyncIncomplete {
+            sendStateReport()
+            return
+        }
         if delta.requiresSnapshot {
             sendStateReport()
             return

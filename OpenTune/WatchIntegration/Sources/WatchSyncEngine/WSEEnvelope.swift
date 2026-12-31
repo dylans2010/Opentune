@@ -23,6 +23,9 @@ public enum WSEMessageType: String, Codable, Sendable, CaseIterable {
     case snapshotManifest
     case snapshotRequest
     case snapshotAck
+    // Paged library bootstrap (play first, sync later)
+    case libraryPage
+    case libraryPageAck
     // Incremental sync
     case deltaBatch
     case deltaAck

@@ -54,6 +54,10 @@ enum WSEWatchIdentity {
 /// Watch Keychain helpers. Secrets never touch UserDefaults.
 enum WSEWatchKeychain {
     static func set(_ data: Data, account: String, service: String = WSEConstants.keychainService) -> Bool {
+        #if targetEnvironment(simulator)
+        UserDefaults.standard.set(data, forKey: "wse.sim.keychain.\(service).\(account)")
+        return true
+        #else
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -65,9 +69,13 @@ enum WSEWatchKeychain {
         attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         attributes[kSecAttrSynchronizable as String] = false
         return SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess
+        #endif
     }
 
     static func data(account: String, service: String = WSEConstants.keychainService) -> Data? {
+        #if targetEnvironment(simulator)
+        return UserDefaults.standard.data(forKey: "wse.sim.keychain.\(service).\(account)")
+        #else
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -78,10 +86,15 @@ enum WSEWatchKeychain {
         var item: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess else { return nil }
         return item as? Data
+        #endif
     }
 
     @discardableResult
     static func remove(account: String, service: String = WSEConstants.keychainService) -> Bool {
+        #if targetEnvironment(simulator)
+        UserDefaults.standard.removeObject(forKey: "wse.sim.keychain.\(service).\(account)")
+        return true
+        #else
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -89,6 +102,7 @@ enum WSEWatchKeychain {
         ]
         let status = SecItemDelete(query as CFDictionary)
         return status == errSecSuccess || status == errSecItemNotFound
+        #endif
     }
 
     static var pairingSecret: Data? {
@@ -105,6 +119,9 @@ enum WSEWatchKeychain {
 
 /// Keychain helper kept under the old name for `LWAuthorizationManager`.
 enum LWKeychain {
+    #if targetEnvironment(simulator)
+    private static func simKey(_ service: String, _ account: String) -> String { "wse.sim.keychain.\(service).\(account)" }
+    #endif
     enum Access {
         case whenUnlocked
         case afterFirstUnlock
@@ -119,6 +136,10 @@ enum LWKeychain {
 
     @discardableResult
     static func set(_ data: Data, service: String = LCWIdentity.keychainService, account: String, access: Access = .whenUnlocked) -> Bool {
+        #if targetEnvironment(simulator)
+        UserDefaults.standard.set(data, forKey: simKey(service, account))
+        return true
+        #else
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -130,9 +151,13 @@ enum LWKeychain {
         attributes[kSecAttrAccessible as String] = access.attribute
         attributes[kSecAttrSynchronizable as String] = false
         return SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess
+        #endif
     }
 
     static func data(service: String = LCWIdentity.keychainService, account: String) -> Data? {
+        #if targetEnvironment(simulator)
+        return UserDefaults.standard.data(forKey: simKey(service, account))
+        #else
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -143,10 +168,15 @@ enum LWKeychain {
         var item: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess else { return nil }
         return item as? Data
+        #endif
     }
 
     @discardableResult
     static func remove(service: String = LCWIdentity.keychainService, account: String) -> Bool {
+        #if targetEnvironment(simulator)
+        UserDefaults.standard.removeObject(forKey: simKey(service, account))
+        return true
+        #else
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -154,6 +184,7 @@ enum LWKeychain {
         ]
         let status = SecItemDelete(query as CFDictionary)
         return status == errSecSuccess || status == errSecItemNotFound
+        #endif
     }
 }
 
@@ -273,6 +304,11 @@ struct WSEWatchState: Codable, Sendable, Equatable {
     var faultInjectCorruptNextSnapshot: Bool = false
     var faultInjectDuplicateMutation: Bool = false
     var faultInjectOutdatedRevision: Bool = false
+    // Paged bootstrap state (additive).
+    var pagedSyncID: String?
+    var pagedLastPageIndex: Int?
+    var pagedPageCount: Int?
+    var pagedSyncIncomplete: Bool = false
 
     init() {}
 
@@ -308,6 +344,10 @@ struct WSEWatchState: Codable, Sendable, Equatable {
         faultInjectCorruptNextSnapshot = try c.decodeIfPresent(Bool.self, forKey: .faultInjectCorruptNextSnapshot) ?? false
         faultInjectDuplicateMutation = try c.decodeIfPresent(Bool.self, forKey: .faultInjectDuplicateMutation) ?? false
         faultInjectOutdatedRevision = try c.decodeIfPresent(Bool.self, forKey: .faultInjectOutdatedRevision) ?? false
+        pagedSyncID = try c.decodeIfPresent(String.self, forKey: .pagedSyncID)
+        pagedLastPageIndex = try c.decodeIfPresent(Int.self, forKey: .pagedLastPageIndex)
+        pagedPageCount = try c.decodeIfPresent(Int.self, forKey: .pagedPageCount)
+        pagedSyncIncomplete = try c.decodeIfPresent(Bool.self, forKey: .pagedSyncIncomplete) ?? false
     }
 }
 

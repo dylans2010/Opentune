@@ -5,6 +5,19 @@ import OpenTuneCore
 import OSLog
 import UIKit
 
+/// In-flight paged bootstrap. One page is sent at a time and the next page
+/// waits for the watch's acknowledgement, so stream requests always have a
+/// clear, small path through the transport.
+private struct WSEActivePagedSync {
+    let syncID: String
+    let snapshot: WSESongLibrarySnapshot
+    let pages: [[WSESongRecord]]
+    var nextPageIndex: Int
+    var awaitingPageIndex: Int?
+    var lastSentAt: Date
+    let createdAt: Date
+}
+
 /// The iPhone-side WatchSyncEngine coordinator. One authoritative snapshot
 /// with revisions, a persistent change journal, a persistent transfer queue,
 /// six-digit pairing, compressed snapshot bootstrap, incremental deltas,
@@ -47,6 +60,10 @@ final class WSEEngineCoordinator {
     @ObservationIgnored private var reconcileRetryTask: Task<Void, Never>?
     @ObservationIgnored private var inFlightChecksums: Set<String> = []
     @ObservationIgnored private var suppressingLibraryChanges = false
+    /// A short window after applying watch mutations where the library's
+    /// change notifications must not schedule a full authoritative rebuild.
+    @ObservationIgnored private var suppressLibraryChangeSchedulingUntil = Date.distantPast
+    @ObservationIgnored private var pagedDeferredLibraryChange = false
     @ObservationIgnored private var performance = WSEPerformanceMonitor()
     @ObservationIgnored private var fileObserver: NSObjectProtocol?
     @ObservationIgnored private var sessionObserver: NSObjectProtocol?
@@ -63,6 +80,12 @@ final class WSEEngineCoordinator {
     @ObservationIgnored private var lastPlaybackSignature = ""
     @ObservationIgnored private var lastQueueSignature = ""
     @ObservationIgnored private var fullLibraryRequested: Set<String> = []
+    /// Paged bootstrap for large libraries (play first, sync later).
+    @ObservationIgnored private var activePagedSync: WSEActivePagedSync?
+    @ObservationIgnored private var pagedPageRetryTask: Task<Void, Never>?
+    /// While this date is in the future, library pages wait so a live stream
+    /// request is answered first.
+    @ObservationIgnored private var streamPriorityUntil = Date.distantPast
 
     /// True while Independent Playback is set to Download to Watch: every
     /// library song is downloaded to the iPhone when needed and copied to the
@@ -153,9 +176,11 @@ final class WSEEngineCoordinator {
         reconcileOutstandingOnLaunch()
         if pairing.isPaired {
             sendHello()
-            // Keep a compressed snapshot warm so a bootstrap never waits on
-            // encode + compress. Revision-keyed: rebuilds only on change.
-            precomputed.prepare(snapshot: authoritativeSnapshot, accountScope: accountScope)
+            // Keep a compressed snapshot warm so a major snapshot never waits
+            // on encode + compress. Large libraries use paging instead.
+            if let snapshot = authoritativeSnapshot, !pagedSyncRequired(snapshot) {
+                precomputed.prepare(snapshot: snapshot, accountScope: accountScope)
+            }
             if state.queue.pendingCount > 0 || authoritativeSnapshot != nil {
                 pumpQueue()
             }
@@ -260,13 +285,20 @@ final class WSEEngineCoordinator {
         cancellables.removeAll()
         library.objectWillChange
             .sink { [weak self] _ in
-                Task { @MainActor in self?.scheduleLibraryChangeCheck() }
+                Task { @MainActor in
+                    guard let self,
+                          Date() >= self.suppressLibraryChangeSchedulingUntil,
+                          !self.suppressingLibraryChanges else { return }
+                    self.scheduleLibraryChangeCheck()
+                }
             }
             .store(in: &cancellables)
     }
 
     private func scheduleLibraryChangeCheck() {
-        guard pairing.isPaired else { return }
+        guard pairing.isPaired,
+              Date() >= suppressLibraryChangeSchedulingUntil,
+              !suppressingLibraryChanges else { return }
         debounceTask?.cancel()
         debounceTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1.2))
@@ -384,7 +416,9 @@ final class WSEEngineCoordinator {
         if authoritativeSnapshot == nil {
             _ = syncAuthoritativeFromLibrary(send: false)
         }
-        precomputed.prepare(snapshot: authoritativeSnapshot, accountScope: accountScope)
+        if let snapshot = authoritativeSnapshot, !pagedSyncRequired(snapshot) {
+            precomputed.prepare(snapshot: snapshot, accountScope: accountScope)
+        }
         let code = pairing.generateCode()
         refreshHealthReport()
         return code
@@ -423,7 +457,9 @@ final class WSEEngineCoordinator {
         state.syncStatus.lastError = nil
         persist()
         syncAuthoritativeFromLibrary(send: false)
-        precomputed.prepare(snapshot: authoritativeSnapshot, accountScope: accountScope)
+        if let snapshot = authoritativeSnapshot, !pagedSyncRequired(snapshot) {
+            precomputed.prepare(snapshot: snapshot, accountScope: accountScope)
+        }
         startBootstrap(reason: "pairing")
         WSESyncScheduler.shared.scheduleNextIfNeeded()
         // Automatic Download Library (WLRE) starts as soon as pairing is authorized.
@@ -515,6 +551,9 @@ final class WSEEngineCoordinator {
         reconcileRetryTask = nil
         activeSnapshotID = nil
         bootstrapInFlight = false
+        pagedPageRetryTask?.cancel()
+        pagedPageRetryTask = nil
+        activePagedSync = nil
         execution.releaseAllForegroundSync()
         clearError()
         persist()
@@ -592,19 +631,28 @@ final class WSEEngineCoordinator {
 
     private func handleLibraryChanged() {
         guard pairing.isPaired, !suppressingLibraryChanges, authoritativeSnapshot != nil else { return }
+        if activePagedSync != nil {
+            // Play first, sync later: a full authoritative rebuild is expensive
+            // on a large library, so do it after the pages finish.
+            pagedDeferredLibraryChange = true
+            return
+        }
         let previousRevision = state.syncStatus.libraryRevision
         guard let snapshot = syncAuthoritativeFromLibrary(send: true) else { return }
         if state.preferences.automatic.downloadNewEligibleMusic || downloadsFullLibrary {
             enqueueOfflineAudioIfNeeded()
         }
         if snapshot.revision > previousRevision {
-            // A delta is now in flight; the watch confirms via deltaAck/stateReport.
-            if state.syncStatus.state == .synchronized || state.syncStatus.state == .paired {
+            // A delta is now in flight (or queued behind paged bootstrap);
+            // the watch confirms via deltaAck/stateReport.
+            if activePagedSync == nil, state.syncStatus.state == .synchronized || state.syncStatus.state == .paired {
                 updateState(.changesApplied, fallback: .synchronized)
             }
             // Revision changed: rebuild the precomputed payload in the
             // background so the next bootstrap is already prepared.
-            precomputed.prepare(snapshot: snapshot, accountScope: accountScope)
+            if !pagedSyncRequired(snapshot) {
+                precomputed.prepare(snapshot: snapshot, accountScope: accountScope)
+            }
         }
         refreshHealthReport()
     }
@@ -614,12 +662,18 @@ final class WSEEngineCoordinator {
     func rebuildWatchLibrary() {
         guard pairing.isPaired, library != nil else { return }
         _ = syncAuthoritativeFromLibrary(send: false)
-        precomputed.prepare(snapshot: authoritativeSnapshot, accountScope: accountScope)
+        if let snapshot = authoritativeSnapshot, !pagedSyncRequired(snapshot) {
+            precomputed.prepare(snapshot: snapshot, accountScope: accountScope)
+        }
         startBootstrap(reason: "rebuild")
     }
 
     private func startBootstrap(reason: String) {
         guard let credential = pairing.credential, let snapshot = authoritativeSnapshot ?? syncAuthoritativeFromLibrary(send: false) else { return }
+        if pagedSyncRequired(snapshot) {
+            startPagedBootstrap(snapshot: snapshot, credential: credential, reason: reason)
+            return
+        }
         let snapshotID = UUID().uuidString
         activeSnapshotID = snapshotID
         bootstrapInFlight = true
@@ -876,6 +930,219 @@ final class WSEEngineCoordinator {
 
     // MARK: Incremental sync
 
+    // MARK: Paged bootstrap (play first, sync later)
+
+    /// Libraries larger than one page use small acknowledged pages instead of
+    /// one large snapshot, so the watch can play after page 0 arrives.
+    private func pagedSyncRequired(_ snapshot: WSESongLibrarySnapshot) -> Bool {
+        snapshot.songs.count > WSEPagedSync.pageSize
+    }
+
+    private func prioritizedSongIDs(for snapshot: WSESongLibrarySnapshot) -> [String] {
+        var ids: [String] = []
+        ids.append(contentsOf: snapshot.recentlyPlayed.map(\.songID))
+        ids.append(contentsOf: snapshot.favoriteSongIDs)
+        ids.append(contentsOf: snapshot.songs.filter { $0.isLocal || $0.isAvailableOffline }.map(\.id))
+        return ids
+    }
+
+    private func cancelActiveSnapshotWorkForPaging() {
+        if let old = activeSnapshotID {
+            execution.releaseForegroundSync(id: "bootstrap-\(old)")
+        }
+        for task in state.queue.tasks where task.kind == .snapshot || task.kind == .snapshotSegment {
+            if task.state != .complete && task.state != .cancelled {
+                state.queue.cancel(transferID: task.transferID)
+            }
+            if let oldID = task.snapshotID { store.removeSnapshotFiles(snapshotID: oldID) }
+        }
+        activeSnapshotID = nil
+        bootstrapInFlight = false
+    }
+
+    private func startPagedBootstrap(snapshot: WSESongLibrarySnapshot, credential: WSEPairingCredential, reason: String) {
+        cancelActiveSnapshotWorkForPaging()
+        if let existing = activePagedSync {
+            execution.releaseForegroundSync(id: "paged-\(existing.syncID)")
+        }
+        pagedPageRetryTask?.cancel()
+        pagedPageRetryTask = nil
+        let pages = WSEPagedSync.pages(
+            for: snapshot,
+            preferredSongIDs: prioritizedSongIDs(for: snapshot)
+        )
+        guard !pages.isEmpty else { return }
+        let syncID = UUID().uuidString
+        let paging = WSEActivePagedSync(
+            syncID: syncID,
+            snapshot: snapshot,
+            pages: pages,
+            nextPageIndex: 0,
+            awaitingPageIndex: nil,
+            lastSentAt: .distantPast,
+            createdAt: Date()
+        )
+        activePagedSync = paging
+        state.syncStatus.lastSnapshotID = syncID
+        updateState(.bootstrapStarted, fallback: .preparingSnapshot)
+        updateState(.snapshotPrepared, fallback: .preparingSnapshot)
+        execution.retainForegroundSync(id: "paged-\(syncID)")
+        log("bootstrap", "pagedStart", number: Double(pages.count), text: "\(snapshot.songs.count) songs \(reason)")
+        persist()
+        sendNextLibraryPage()
+        refreshHealthReport()
+    }
+
+    private func sendNextLibraryPage() {
+        guard let credential = pairing.credential, var paging = activePagedSync else { return }
+        guard paging.awaitingPageIndex == nil else { return }
+        let index = paging.nextPageIndex
+        guard index < paging.pages.count else {
+            finishPagedBootstrap(paging)
+            return
+        }
+        // Stream requests have priority: hold the next page briefly.
+        if Date() < streamPriorityUntil {
+            schedulePagedPageRetry(after: 0.08)
+            return
+        }
+        let isFirst = index == 0
+        let page = WSELibraryPage(
+            syncID: paging.syncID,
+            revision: paging.snapshot.revision,
+            pageIndex: index,
+            pageCount: paging.pages.count,
+            pageSize: WSEPagedSync.pageSize,
+            totalSongCount: paging.snapshot.songs.count,
+            songs: paging.pages[index],
+            metadata: isFirst ? WSEPagedSync.metadataSnapshot(from: paging.snapshot) : nil
+        )
+        guard let envelope = try? WSEEnvelope(
+            type: .libraryPage,
+            originDeviceID: WSEKeychain.installationID,
+            destinationDeviceID: credential.peerDeviceID,
+            accountScope: credential.accountScope,
+            requiresAcknowledgement: true,
+            correlationID: paging.syncID,
+            body: page
+        ) else {
+            fail(WSEError.transferFailed("The library page could not be encoded."), stage: "library page")
+            return
+        }
+        paging.awaitingPageIndex = index
+        paging.lastSentAt = Date()
+        activePagedSync = paging
+        sendDurable(envelope)
+        if isFirst {
+            updateState(.transferStarted, fallback: .transferringSnapshot)
+        }
+        log("bootstrap", "pagedPageSent", number: Double(index), text: "\(page.pageCount) pages songs=\(page.songs.count)")
+        schedulePagedPageRetry(after: 1.2)
+    }
+
+    private func resendCurrentLibraryPage() {
+        guard var paging = activePagedSync, let awaiting = paging.awaitingPageIndex else { return }
+        paging.awaitingPageIndex = nil
+        paging.nextPageIndex = awaiting
+        activePagedSync = paging
+        sendNextLibraryPage()
+    }
+
+    private func schedulePagedPageRetry(after delay: Double) {
+        guard pagedPageRetryTask == nil, activePagedSync != nil else { return }
+        pagedPageRetryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard let self else { return }
+                self.pagedPageRetryTask = nil
+                guard let paging = self.activePagedSync else { return }
+                if paging.awaitingPageIndex != nil {
+                    if Date().timeIntervalSince(paging.lastSentAt) >= 1.2 {
+                        self.resendCurrentLibraryPage()
+                    } else {
+                        self.schedulePagedPageRetry(after: 0.2)
+                    }
+                } else {
+                    self.sendNextLibraryPage()
+                }
+            }
+        }
+    }
+
+    private func handleLibraryPageAck(_ ack: WSELibraryPageAck) {
+        guard let credential = pairing.credential, var paging = activePagedSync, paging.syncID == ack.syncID else {
+            log("bootstrap", "pagedAckIgnored", text: ack.syncID)
+            return
+        }
+        if let error = ack.error, !error.isEmpty {
+            log("bootstrap", "pagedAckError", text: String(error.prefix(60)))
+            activePagedSync = nil
+            pagedPageRetryTask?.cancel()
+            pagedPageRetryTask = nil
+            execution.releaseForegroundSync(id: "paged-\(paging.syncID)")
+            startPagedBootstrap(snapshot: paging.snapshot, credential: credential, reason: "ack-error")
+            return
+        }
+        guard paging.awaitingPageIndex == ack.pageIndex else {
+            return
+        }
+        paging.awaitingPageIndex = nil
+        if ack.complete {
+            finishPagedBootstrap(paging)
+        } else {
+            paging.nextPageIndex = ack.pageIndex + 1
+            activePagedSync = paging
+            sendNextLibraryPage()
+        }
+    }
+
+    private func finishPagedBootstrap(_ paging: WSEActivePagedSync) {
+        activePagedSync = nil
+        pagedPageRetryTask?.cancel()
+        pagedPageRetryTask = nil
+        let snapshot = paging.snapshot
+        let importedRevision = snapshot.revision
+        let watchID = pairing.credential?.peerDeviceID ?? state.watchState?.installationID ?? ""
+        state.syncStatus.lastSnapshotID = paging.syncID
+        state.syncStatus.lastSyncAt = Date()
+        state.syncStatus.lastError = nil
+        state.watchState = WSEDeviceState(
+            installationID: watchID,
+            libraryRevision: authoritativeSnapshot?.revision ?? importedRevision,
+            watchRevision: importedRevision,
+            syncState: .synchronized,
+            pendingMutationCount: state.watchState?.pendingMutationCount ?? 0,
+            importedSongCount: snapshot.songs.count,
+            importedPlaylistCount: snapshot.playlists.count,
+            availableStorageBytes: state.watchState?.availableStorageBytes ?? 0,
+            lastSyncAt: Date()
+        )
+        state.syncStatus.watchRevision = importedRevision
+        state.syncStatus.libraryRevision = authoritativeSnapshot?.revision ?? importedRevision
+        state.snapshotFailureStreak = 0
+        trimJournal(keepingAfter: importedRevision)
+        clearError()
+        updateState(.acknowledged, fallback: .applyingPendingChanges)
+        log("bootstrap", "pagedComplete", number: Double(snapshot.songs.count), text: paging.syncID)
+        execution.releaseForegroundSync(id: "paged-\(paging.syncID)")
+        enqueueOfflineAudioIfNeeded()
+        let delta = pendingDelta(since: importedRevision)
+        if let delta {
+            sendDelta(delta)
+            updateState(.changesApplied, fallback: .applyingPendingChanges)
+        } else {
+            updateState(.changesApplied, fallback: .synchronized)
+        }
+        persist()
+        pumpQueue()
+        refreshHealthReport()
+        if pagedDeferredLibraryChange {
+            pagedDeferredLibraryChange = false
+            scheduleLibraryChangeCheck()
+        }
+    }
+
     private func pendingDelta(since revision: Int64) -> WSELibraryDelta? {
         guard let snapshot = authoritativeSnapshot else { return nil }
         guard let changes = state.journal.changes(since: revision), !changes.isEmpty else { return nil }
@@ -885,6 +1152,12 @@ final class WSEEngineCoordinator {
 
     private func sendDelta(_ delta: WSELibraryDelta) {
         guard let credential = pairing.credential else { return }
+        // Deltas wait until the paged bootstrap finishes; the journal keeps
+        // them and finishPagedBootstrap sends them right after the last page.
+        if activePagedSync != nil {
+            persist()
+            return
+        }
         var outgoing = delta
         if faults.outdatedNextRevision {
             faults.outdatedNextRevision = false
@@ -907,7 +1180,7 @@ final class WSEEngineCoordinator {
     /// watch's import acknowledgement. A second bootstrap started now would
     /// cancel the in-flight one and restart the watch's assembly from zero.
     private func snapshotTransferInFlight() -> Bool {
-        if bootstrapInFlight { return true }
+        if bootstrapInFlight || activePagedSync != nil { return true }
         let kinds: Set<WSETransferKind> = [.snapshot, .snapshotSegment]
         return state.queue.tasks.contains { task in
             kinds.contains(task.kind)
@@ -964,6 +1237,16 @@ final class WSEEngineCoordinator {
     /// Reconciles the watch's reported revision with the authoritative state.
     private func reconcileFromWatch() {
         guard pairing.isPaired, let snapshot = authoritativeSnapshot else { return }
+        if let paging = activePagedSync {
+            if paging.awaitingPageIndex != nil {
+                if Date().timeIntervalSince(paging.lastSentAt) >= 1.2 {
+                    resendCurrentLibraryPage()
+                }
+            } else {
+                sendNextLibraryPage()
+            }
+            return
+        }
         guard let watch = state.watchState else {
             sendHello()
             return
@@ -1053,6 +1336,17 @@ final class WSEEngineCoordinator {
         }
         persist()
         sendHello()
+        if let paging = activePagedSync {
+            if paging.awaitingPageIndex != nil, Date().timeIntervalSince(paging.lastSentAt) >= 1.2 {
+                resendCurrentLibraryPage()
+            } else {
+                sendNextLibraryPage()
+            }
+            pumpQueue()
+            refreshHealthReport()
+            WSESyncScheduler.shared.scheduleNextIfNeeded()
+            return
+        }
         if authoritativeSnapshot == nil {
             _ = syncAuthoritativeFromLibrary(send: false)
         }
@@ -1647,6 +1941,11 @@ final class WSEEngineCoordinator {
         case .snapshotAck:
             guard let receipt = try? envelope.decodePayload(WSETransferReceipt.self) else { return }
             handleSnapshotReceipt(receipt, snapshotID: envelope.correlationID)
+        case .libraryPageAck:
+            guard let ack = try? envelope.decodePayload(WSELibraryPageAck.self) else { return }
+            handleLibraryPageAck(ack)
+        case .libraryPage:
+            break
         case .snapshotRequest:
             let request = (try? envelope.decodePayload(WSESnapshotRequestBody.self)) ?? WSESnapshotRequestBody(reason: "watch", full: false)
             if request.full {
@@ -1900,6 +2199,7 @@ final class WSEEngineCoordinator {
     private func applyAcceptedMutations(_ mutations: [WSEChangeRecord], to library: Library) {
         guard !mutations.isEmpty else { return }
         suppressingLibraryChanges = true
+        suppressLibraryChangeSchedulingUntil = Date().addingTimeInterval(1.0)
         defer { suppressingLibraryChanges = false }
         for mutation in mutations {
             let payload = mutation.payload
@@ -2068,8 +2368,12 @@ final class WSEEngineCoordinator {
     private func handleStreamRequest(_ envelope: LCWEnvelope) {
         guard let request = try? envelope.decodePayload(LCWStreamRequest.self),
               !request.songID.isEmpty else { return }
+        NSLog("WSE_DEBUG phoneStreamRequest got song=%@ paging=%d", request.songID, activePagedSync == nil ? 0 : 1)
         Task { @MainActor [weak self] in
             guard let self else { return }
+            // Stream requests jump ahead of paged library sync work for a
+            // short grace window, then paging resumes in the gap.
+            self.streamPriorityUntil = Date().addingTimeInterval(0.2)
             // The Watch is taking over playback; do not play on this iPhone too.
             if let player = self.player, player.isPlaying { player.pause() }
             let body: LCWStreamResponse
@@ -2079,6 +2383,7 @@ final class WSEEngineCoordinator {
                 localStreamURL = WatchAudioServer.shared.streamURL(forSong: request.songID)
             }
             if let localStreamURL {
+                NSLog("WSE_DEBUG phoneStreamLocal song=%@ url=%@", request.songID, localStreamURL.absoluteString)
                 body = LCWStreamResponse(
                     requestID: request.requestID,
                     songID: request.songID,

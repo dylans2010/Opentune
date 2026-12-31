@@ -81,6 +81,10 @@ final class WPEPlaybackEngine: ObservableObject {
     private var remoteCommandsInstalled = false
     private var failureObserver: NSObjectProtocol?
     private var loadToken = UUID()
+    // Prefetched stream URLs for the next songs in the queue, so advancing
+    // starts immediately instead of waiting for another round trip.
+    private var prefetchedStreams: [String: WPEStreamResource] = [:]
+    private var prefetchTasks: [String: Task<Void, Never>] = [:]
 
     /// Resolves a stream URL for a library song (the paired iPhone supplies
     /// it). Called only when a queue item has no local audio file.
@@ -111,6 +115,7 @@ final class WPEPlaybackEngine: ObservableObject {
     @discardableResult
     func play(items: [WPEQueueItem], startIndex: Int) -> Bool {
         guard !items.isEmpty else { return false }
+        cancelPrefetch()
         tearDownItem()
         queue = items
         let clampedStart = min(max(startIndex, 0), items.count - 1)
@@ -135,9 +140,11 @@ final class WPEPlaybackEngine: ObservableObject {
         for index in base..<(base + fresh.count) where !order.contains(index) {
             order.append(index)
         }
+        prefetchUpcomingStreams()
     }
 
     func stop() {
+        cancelPrefetch()
         tearDownItem()
         player.pause()
         isPlaying = false
@@ -275,6 +282,10 @@ final class WPEPlaybackEngine: ObservableObject {
         case .stream(let url?):
             return startItem(url: url, headers: [:], item: item)
         case .stream(nil):
+            // A prefetched URL starts at once without another round trip.
+            if let resource = prefetchedStreams.removeValue(forKey: item.songID) {
+                return startItem(url: resource.url, headers: resource.headers, item: item)
+            }
             // Resolve the stream URL in the background; playback starts as
             // soon as the paired iPhone answers.
             isPlaying = false
@@ -332,7 +343,35 @@ final class WPEPlaybackEngine: ObservableObject {
         }
         publishNowPlaying()
         onTrackBecameCurrent?(item)
+        prefetchUpcomingStreams()
         return true
+    }
+
+    /// Resolves stream URLs for the next two queue items in the background.
+    /// The current song never waits for this work.
+    private func prefetchUpcomingStreams() {
+        guard isActive, streamResolver != nil else { return }
+        let upcoming = order.dropFirst(cursor + 1).prefix(2)
+        for index in upcoming {
+            guard queue.indices.contains(index), case .stream(nil) = queue[index].source else { continue }
+            let songID = queue[index].songID
+            guard prefetchedStreams[songID] == nil, prefetchTasks[songID] == nil else { continue }
+            prefetchTasks[songID] = Task { @MainActor [weak self] in
+                guard let self else { return }
+                let resource = await self.streamResolver?(songID)
+                guard !Task.isCancelled, self.isActive else { return }
+                self.prefetchTasks[songID] = nil
+                if let resource {
+                    self.prefetchedStreams[songID] = resource
+                }
+            }
+        }
+    }
+
+    private func cancelPrefetch() {
+        for (_, task) in prefetchTasks { task.cancel() }
+        prefetchTasks.removeAll()
+        prefetchedStreams.removeAll()
     }
 
     /// A stream could not be resolved or failed while playing: report it and
@@ -418,6 +457,7 @@ final class WPEPlaybackEngine: ObservableObject {
     }
 
     private func finishQueue() {
+        cancelPrefetch()
         isActive = false
         isPlaying = false
         publishNowPlaying()

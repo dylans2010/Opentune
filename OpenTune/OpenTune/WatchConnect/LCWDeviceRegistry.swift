@@ -188,6 +188,10 @@ enum LCWAccountSalt {
 enum KeychainValue {
     static func set(_ value: String, for account: String) {
         guard let data = value.data(using: .utf8) else { return }
+        #if targetEnvironment(simulator)
+        UserDefaults.standard.set(data, forKey: "wse.sim.keychain.\(LCWIdentity.keychainService).\(account)")
+        return
+        #else
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: LCWIdentity.keychainService,
@@ -198,9 +202,14 @@ enum KeychainValue {
         attributes[kSecValueData as String] = data
         attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         SecItemAdd(attributes as CFDictionary, nil)
+        #endif
     }
 
     static func string(for account: String) -> String? {
+        #if targetEnvironment(simulator)
+        guard let data = UserDefaults.standard.data(forKey: "wse.sim.keychain.\(LCWIdentity.keychainService).\(account)") else { return nil }
+        return String(data: data, encoding: .utf8)
+        #else
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: LCWIdentity.keychainService,
@@ -212,14 +221,20 @@ enum KeychainValue {
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
               let data = result as? Data else { return nil }
         return String(data: data, encoding: .utf8)
+        #endif
     }
 
     static func remove(_ account: String) {
+        #if targetEnvironment(simulator)
+        UserDefaults.standard.removeObject(forKey: "wse.sim.keychain.\(LCWIdentity.keychainService).\(account)")
+        return
+        #else
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: LCWIdentity.keychainService,
             kSecAttrAccount as String: account,
         ]
         SecItemDelete(query as CFDictionary)
+        #endif
     }
 }
