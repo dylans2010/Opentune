@@ -452,6 +452,20 @@ struct LCWAppleWatchSection: View {
             } else {
                 setupCard
             }
+            if FeatureFlags.isEnabled(FeatureFlags.createWatchFace) {
+                NavigationLink(value: SettingsDestination.watchFace) {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Create Watch Face")
+                            Text("Make your Apple Watch yours with music-inspired watch faces.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "applewatch")
+                    }
+                }
+            }
         } header: {
             Text("Apple Watch")
         } footer: {

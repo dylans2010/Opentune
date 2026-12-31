@@ -171,6 +171,7 @@ enum FeatureFlags {
     static let authService = "com.Listenify.AuthService.isEnabled"
     static let accountSync = "com.Listenify.AccountSync.isEnabled"
     static let deviceSync = "com.Listenify.DeviceSync.isEnabled"
+    static let createWatchFace = "com.Listenify.CreateWatchFace.isEnabled"
     static let deviceManagement = "com.Listenify.DeviceManagement.isEnabled"
     static let cloudListeningSync = "com.Listenify.CloudListeningSync.isEnabled"
     static let cloudPlaybackSync = "com.Listenify.CloudPlaybackSync.isEnabled"
@@ -412,6 +413,7 @@ private final class FeatureFlagsRuntime: @unchecked Sendable {
         FeatureFlags.stylesConfig,
         FeatureFlags.artistMetadata,
         FeatureFlags.spotifyArtistStats,
+        FeatureFlags.createWatchFace,
         FeatureFlags.adaptiveSearchSessions,
         FeatureFlags.featureFlagInspector,
         FeatureFlags.playerSongNavigation,

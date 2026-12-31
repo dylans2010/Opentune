@@ -296,6 +296,10 @@ struct ListenifyWatchWidget: Widget {
 struct ListenifyWatchWidgets: WidgetBundle {
     var body: some Widget {
         ListenifyWatchWidget()
+        WFKWatchFaceComplicationWidget()
+        if #available(watchOS 10.0, *) {
+            WFKConfigurableComplicationWidget()
+        }
         if #available(watchOS 26.0, *) {
             LWPlayPauseControl()
             LWNextTrackControl()

@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import os
+import WatchFaceKitCore
 
 enum LWTransportMode {
     case interactive
@@ -173,6 +174,8 @@ final class LWAppCoordinator: ObservableObject {
         session.configure(incomingDirectory: engine.store.incomingURL)
         session.activate()
         engine.start()
+        // Create Watch Face side channel on the same single WCSession.
+        WFKWatchIntegration.shared.start(app: self)
         applyLibrary(engine.librarySnapshot)
         library.cleanupDuplicatePlaylistArtwork()
         scheduleSongworkFetch()
@@ -374,6 +377,29 @@ final class LWAppCoordinator: ObservableObject {
         let host = (url.host ?? "").lowercased()
         let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
         let key = host == "watch" ? path : (path.isEmpty ? host : "\(host)/\(path)")
+        // Create Watch Face deep links. When the feature flag is off the
+        // watch-face routes are blocked; existing destinations keep working.
+        if let faceDestination = WFKWatchDestination(deepLinkURL: url) {
+            switch faceDestination {
+            case .nowPlaying:
+                LWWidgetSharedStore.enqueue(destination: .nowPlaying)
+            case .library:
+                LWWidgetSharedStore.enqueue(destination: .library)
+            case .search:
+                LWWidgetSharedStore.enqueue(destination: .search)
+            case .downloads:
+                LWWidgetSharedStore.enqueue(destination: .downloads)
+            case .queue:
+                LWWidgetSharedStore.enqueue(destination: .queue)
+            case .dj:
+                LWWidgetSharedStore.enqueue(destination: .dj)
+            default:
+                WFKWatchIntegration.shared.handleDeepLink(destination: faceDestination)
+                return
+            }
+            consumeWidgetRequests()
+            return
+        }
         if let command = LWWidgetCommand(rawValue: key) {
             LWWidgetSharedStore.enqueue(command: command)
         } else if let destination = LWWidgetDestination(rawValue: key) {
@@ -689,6 +715,12 @@ final class LWAppCoordinator: ObservableObject {
         WLREWatchReceiver.shared.connectionChanged()
         if reachable, isPaired {
             requestPlaybackSnapshot()
+        }
+        if reachable {
+            WFKWatchConnectivityAdapter.shared.drainIfPossible()
+            Task { @MainActor in
+                await WFKWatchIntegration.shared.publishSnapshotFromLocalStateIfNeeded()
+            }
         }
         objectWillChange.send()
     }
@@ -1323,6 +1355,12 @@ final class LWAppCoordinator: ObservableObject {
         guard signature != lastWidgetSignature else { return }
         lastWidgetSignature = signature
         LWWidgetBridge.update(app: self)
+        // Keep the Create Watch Face snapshot and complications in step with
+        // playback and library changes. Coalesced and signature-guarded inside
+        // WatchFaceKit; does nothing while the feature flag is off.
+        Task { @MainActor in
+            await WFKWatchIntegration.shared.publishSnapshotFromLocalStateIfNeeded()
+        }
     }
 
     // MARK: Watch faces

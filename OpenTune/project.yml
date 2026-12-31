@@ -30,6 +30,8 @@ packages:
   WhatsNewKit:
     url: https://github.com/SvenTiigi/WhatsNewKit
     exactVersion: 2.2.1
+  WatchFaceKit:
+    path: WatchFaceKit
 settings:
   base:
     MARKETING_VERSION: "3.0"
@@ -98,10 +100,14 @@ targets:
       - path: WatchIntegration/Sources/WatchIntegration
       - path: WatchIntegration/Sources/WatchSyncEngine
       - path: WatchIntegration/Sources/WatchLibraryReplication
+      - path: WatchFaceKit/Platform/Shared
+      - path: WatchFaceKit/Platform/iOS
     dependencies:
       - target: ListenifyWatch
         embed: true
         platformFilter: watchOS
+      - package: WatchFaceKit
+        product: WatchFaceKitCore
       - package: OpenTuneCore
       - package: AdKit
       - package: RecommendationKit
@@ -221,6 +227,16 @@ targets:
             LSHandlerRank: Owner
             LSItemContentTypes:
               - com.listenify.style
+          - CFBundleTypeName: Listenify Watch Face Design
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            LSItemContentTypes:
+              - com.listenify.watchface.design
+          - CFBundleTypeName: Apple Watch Face
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - com.apple.watchface
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: org.openshare.playlist
             UTTypeDescription: Open Share Playlist
@@ -234,6 +250,12 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension: [listenifystyle]
               public.mime-type: [application/vnd.listenify.style+json]
+          - UTTypeIdentifier: com.listenify.watchface.design
+            UTTypeDescription: Listenify Watch Face Design
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification:
+              public.filename-extension: [listenifyface]
+              public.mime-type: [application/vnd.listenify.watchface+json]
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: com.opentune.pls-playlist
             UTTypeDescription: PLS Playlist
@@ -247,6 +269,11 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension: [xspf]
               public.mime-type: [application/xspf+xml]
+          - UTTypeIdentifier: com.apple.watchface
+            UTTypeDescription: Apple Watch Face
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [watchface]
         UISupportsDocumentBrowser: false
         LSSupportsOpeningDocumentsInPlace: false
         CADisableMinimumFrameDurationOnPhone: true
@@ -328,7 +355,11 @@ targets:
       - path: WatchIntegration/Sources/WatchLibraryReplication
       - path: Shared/Songwork/LSSongworkElement.swift
       - path: Shared/WatchListenify
+      - path: WatchFaceKit/Platform/Shared
+      - path: WatchFaceKit/Platform/Watch
     dependencies:
+      - package: WatchFaceKit
+        product: WatchFaceKitCore
       - target: ListenifyWatchWidgets
         embed: true
         platformFilter: watchOS
@@ -375,6 +406,12 @@ targets:
           - Info.plist
           - ListenifyWatchWidgets.entitlements
       - path: Shared/WatchListenify
+      - path: WatchFaceKit/Platform/Shared/Core/WFKLog.swift
+      - path: WatchFaceKit/Platform/Shared/Storage/WFKSharedSnapshotStore.swift
+      - path: WatchFaceKit/Platform/WatchWidgets
+    dependencies:
+      - package: WatchFaceKit
+        product: WatchFaceKitCore
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.opentune.ios.watch.widgets

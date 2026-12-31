@@ -48,6 +48,7 @@ enum SettingsDestination: Hashable {
     case openShareHub
     case backupRestore
     case deviceSync
+    case watchFace
     case cloudSync
     case manageDevices
     case checkForUpdates
@@ -338,6 +339,16 @@ struct SettingsDestinationView: View {
         case .openShareHub: OpenShareHubView(configuration: openShare.configuration).whatsNew(.transfer)
         case .backupRestore: BackupRestoreView()
         case .deviceSync: DeviceSyncView()
+        case .watchFace:
+            if FeatureFlags.isEnabled(FeatureFlags.createWatchFace) {
+                WFKMainView()
+            } else {
+                ContentUnavailableView(
+                    "Create Watch Face Unavailable",
+                    systemImage: "applewatch.slash",
+                    description: Text("This feature is turned off. Saved watch faces stay on this device and on Apple Watch, and nothing installed is removed.")
+                )
+            }
         case .cloudSync: CloudAccountSettingsView(services: cloud)
         case .manageDevices: ManageDevicesDestinationView(services: cloud)
         case .checkForUpdates: CheckForUpdatesView()

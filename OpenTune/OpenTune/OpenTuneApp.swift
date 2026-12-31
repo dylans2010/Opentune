@@ -77,6 +77,8 @@ struct OpenTuneApp: App {
         // Activate WatchConnectivity at launch, even when iOS wakes the app in
         // the background to serve a stream request from the paired Watch.
         LCWIntegrationCenter.shared.start(library: library)
+        // Create Watch Face rides on the existing WatchConnectivity session.
+        WFKAppIntegration.bootstrap(library: library, player: player)
         AdKitListenifyBridge.shared.start(player: player, library: library)
         LyricsLiveActivityController.shared.attach(player: player)
         let siriManager = SiriManager(player: player, library: library)
@@ -430,6 +432,12 @@ struct OpenTuneApp: App {
                 .modifier(AppAccentTint())
                 .styleKitEnvironment()
                 .onOpenURL { url in
+                    // Create Watch Face deep links. When the feature flag is off
+                    // this still returns true after blocking entry, so a
+                    // watch-face link never opens another Listenify screen.
+                    if WFKAppIntegration.handleDeepLink(url) {
+                        return
+                    }
                     if url.scheme?.lowercased() == "listenify", url.host?.lowercased() == "patreon" {
                         Task { @MainActor in
                             await PKManager.shared.handlePatreonCallback(url: url)
@@ -458,6 +466,9 @@ struct OpenTuneApp: App {
                                 }
                                 removeIfInInbox(url)
                             }
+                        } else if ["listenifyface", "watchface"].contains(url.pathExtension.lowercased()) {
+                            WFKAppIntegration.shared.handleIncomingFile(url)
+                            removeIfInInbox(url)
                         } else if openShare.open(file: url) {
                             removeIfInInbox(url)
                         }
