@@ -2178,7 +2178,9 @@ final class WSEEngineCoordinator {
             } else if player.shuffleMode == .intelligent {
                 player.selectShuffleMode(.standard, enable: false)
             }
-        case .setVolume, .enableRadioStation:
+        case .setVolume(let volume):
+            player.setOutputVolume(Float(volume))
+        case .enableRadioStation:
             break
         }
         sendPlaybackState(to: envelope.originInstallationID)
@@ -2234,7 +2236,7 @@ final class WSEEngineCoordinator {
             sourceDeviceKind: "iPhone",
             playbackMode: .companion,
             isLiked: liked,
-            volume: nil,
+            volume: Double(player.outputVolume),
             djEnabled: DJSession.shared.isActive,
             smartShuffleEnabled: player.shuffleMode == .intelligent
         )

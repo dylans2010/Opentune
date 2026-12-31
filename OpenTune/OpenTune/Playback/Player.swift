@@ -249,6 +249,10 @@ final class Player: ObservableObject {
         }
     }
 
+    /// App-level output volume (0...1), adjustable from the paired Apple Watch
+    /// in Companion mode. Applied on top of normalization and fades.
+    @Published private(set) var outputVolume: Float = 1
+
     @Published var speed: Float = Player.savedSpeed {
         didSet {
             UserDefaults.standard.set(speed, forKey: "player.speed")
@@ -3783,10 +3787,18 @@ final class Player: ObservableObject {
         return (ReplayGain.info(fromTags: tags), ReplayGain.albumInfo(fromTags: tags))
     }
 
+    /// Sets the playback output volume from a paired device command.
+    func setOutputVolume(_ value: Float) {
+        let clamped = min(1, max(0, value))
+        guard abs(outputVolume - clamped) > 0.001 else { return }
+        outputVolume = clamped
+        applyVolume()
+    }
+
     private func applyVolume() {
         guard !isCrossfading else { return }
-        player.volume = baseVolume * fade * handoverFade * djVoiceDuckFactor
-        audioEnginePlayer.setVolume(fade * djVoiceDuckFactor)
+        player.volume = baseVolume * fade * handoverFade * djVoiceDuckFactor * outputVolume
+        audioEnginePlayer.setVolume(fade * djVoiceDuckFactor * outputVolume)
     }
 
     func setDJVoiceDuckFactor(_ factor: Float, animated: Bool, duration: TimeInterval) {
@@ -4051,9 +4063,9 @@ final class Player: ObservableObject {
                     }
                     let outgoingGain = Float(plan.outgoingGain(at: time))
                     if self.isUsingAudioEngine {
-                        self.audioEnginePlayer.setVolume(self.fade * outgoingGain)
+                        self.audioEnginePlayer.setVolume(self.fade * outgoingGain * self.outputVolume)
                     } else {
-                        self.player.volume = self.baseVolume * self.fade * outgoingGain
+                        self.player.volume = self.baseVolume * self.fade * outgoingGain * self.outputVolume
                     }
                     if time >= plan.incomingEntryDelay {
                         if self.activeCrossfade?.started == false {
@@ -4064,7 +4076,7 @@ final class Player: ObservableObject {
                         let elapsed = incomingPlayer.currentTime().seconds
                         let progressed = elapsed.isFinite ? max(0, elapsed - plan.incomingStart) : 0
                         let incomingTime = min(time, progressed + plan.incomingEntryDelay)
-                        incomingPlayer.volume = incomingBase * self.fade * Float(plan.incomingGain(at: incomingTime))
+                        incomingPlayer.volume = incomingBase * self.fade * Float(plan.incomingGain(at: incomingTime)) * self.outputVolume
                     }
                     if time >= plan.fadeDuration - 0.12, !self.completeCrossfadeHandover() {
                         self.rejectCrossfade(incomingEntryId)
