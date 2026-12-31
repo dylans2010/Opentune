@@ -1,0 +1,407 @@
+import Foundation
+
+/// Where the artwork for a face comes from. Every case maps onto Listenify's
+/// existing library, playback, downloads or statistics data; there is no
+/// separate music catalogue.
+public enum WFKArtworkSourceKind: String, Codable, CaseIterable, Sendable {
+    case none
+    case nowPlaying
+    case selectedSong
+    case album
+    case artist
+    case playlist
+    case favoriteSongs
+    case recentlyPlayed
+    case mostPlayed
+    case downloaded
+    case rewind
+    case customImage
+    case generatedPalette
+
+    public var title: String {
+        switch self {
+        case .none: return "No Artwork"
+        case .nowPlaying: return "Now Playing"
+        case .selectedSong: return "Selected Song"
+        case .album: return "Album"
+        case .artist: return "Artist"
+        case .playlist: return "Playlist"
+        case .favoriteSongs: return "Favorite Songs"
+        case .recentlyPlayed: return "Recently Played"
+        case .mostPlayed: return "Most Played"
+        case .downloaded: return "Downloaded Music"
+        case .rewind: return "Rewind Statistics"
+        case .customImage: return "Custom Image"
+        case .generatedPalette: return "Listenify Color Palette"
+        }
+    }
+
+    public var symbol: String {
+        switch self {
+        case .none: return "nosign"
+        case .nowPlaying: return "waveform"
+        case .selectedSong: return "music.note"
+        case .album: return "square.stack"
+        case .artist: return "music.mic"
+        case .playlist: return "music.note.list"
+        case .favoriteSongs: return "heart"
+        case .recentlyPlayed: return "clock.arrow.circlepath"
+        case .mostPlayed: return "chart.bar.fill"
+        case .downloaded: return "arrow.down.circle"
+        case .rewind: return "gobackward"
+        case .customImage: return "photo"
+        case .generatedPalette: return "paintpalette"
+        }
+    }
+
+    /// Sources that need a concrete library item chosen first.
+    public var needsSelection: Bool {
+        switch self {
+        case .selectedSong, .album, .artist, .playlist, .customImage: return true
+        case .nowPlaying, .favoriteSongs, .recentlyPlayed, .mostPlayed, .downloaded, .rewind, .generatedPalette, .none: return false
+        }
+    }
+
+    /// Sources that never provide a real image; they generate colours only.
+    public var isPaletteOnly: Bool {
+        self == .generatedPalette || self == .none
+    }
+}
+
+/// A concrete artwork request. Associated values hold only ids, names and
+/// local references; no credentials ever enter this type.
+public enum WFKArtworkSource: Codable, Hashable, Sendable {
+    case none
+    case nowPlaying
+    case song(id: String)
+    case album(id: String, name: String?, artist: String?)
+    case artist(id: String, name: String?)
+    case playlist(id: String)
+    case favoriteSongs
+    case recentlyPlayed
+    case mostPlayed
+    case downloadedMusic
+    case rewind
+    case customImage(assetID: String)
+    case generatedPalette(seed: String)
+
+    public var kind: WFKArtworkSourceKind {
+        switch self {
+        case .none: return .none
+        case .nowPlaying: return .nowPlaying
+        case .song: return .selectedSong
+        case .album: return .album
+        case .artist: return .artist
+        case .playlist: return .playlist
+        case .favoriteSongs: return .favoriteSongs
+        case .recentlyPlayed: return .recentlyPlayed
+        case .mostPlayed: return .mostPlayed
+        case .downloadedMusic: return .downloaded
+        case .rewind: return .rewind
+        case .customImage: return .customImage
+        case .generatedPalette: return .generatedPalette
+        }
+    }
+
+    public var title: String { kind.title }
+
+    public var selectionID: String? {
+        switch self {
+        case .song(let id), .customImage(let id), .playlist(let id): return id
+        case .album(let id, _, _), .artist(let id, _): return id
+        default: return nil
+        }
+    }
+
+    /// Drops ids and seeds so shared designs never carry private library keys.
+    public var redactedForSharing: WFKArtworkSource {
+        switch self {
+        case .song: return .favoriteSongs
+        case .album: return .album(id: "", name: nil, artist: nil)
+        case .artist: return .artist(id: "", name: nil)
+        case .playlist: return .playlist(id: "")
+        case .customImage(let assetID): return .customImage(assetID: assetID)
+        case .generatedPalette(let seed): return .generatedPalette(seed: seed)
+        default: return self
+        }
+    }
+}
+
+/// Who owns the artwork, which decides whether a shared design may embed it.
+public enum WFKArtworkRights: String, Codable, Hashable, Sendable {
+    /// Extracted from a catalogue or library item; the image itself is not redistributed.
+    case thirdPartyArtwork
+    /// Provided by the user from Photos or Files.
+    case userProvided
+    /// Generated by Listenify (palette, gradient); no image is embedded.
+    case listenifyGenerated
+
+    public var isRedistributable: Bool {
+        switch self {
+        case .userProvided, .listenifyGenerated: return true
+        case .thirdPartyArtwork: return false
+        }
+    }
+}
+
+/// A resolved artwork identity. It never stores account data, and remote URLs
+/// are stripped whenever a design is exported.
+public struct WFKArtworkReference: Codable, Hashable, Sendable, Identifiable {
+    public var id: String
+    public var title: String
+    public var subtitle: String
+    public var remoteURLString: String?
+    /// Safe relative filename inside the watch-face artwork store. Never an
+    /// absolute path and never a path containing `..`.
+    public var localFileName: String?
+    public var rights: WFKArtworkRights
+    public var sourceDescription: String?
+
+    public init(
+        id: String,
+        title: String,
+        subtitle: String = "",
+        remoteURLString: String? = nil,
+        localFileName: String? = nil,
+        rights: WFKArtworkRights,
+        sourceDescription: String? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.subtitle = subtitle
+        self.remoteURLString = remoteURLString
+        self.localFileName = localFileName
+        self.rights = rights
+        self.sourceDescription = sourceDescription
+    }
+
+    public var isRedistributable: Bool { rights.isRedistributable }
+
+    /// Stripped copy safe for sharing and for the App Group snapshot.
+    public func strippedForSharing() -> WFKArtworkReference {
+        var copy = self
+        copy.remoteURLString = nil
+        if !rights.isRedistributable {
+            copy.localFileName = nil
+        }
+        copy.sourceDescription = nil
+        return copy
+    }
+}
+
+/// Normalised crop rectangle inside the artwork (0...1, origin top-left).
+public struct WFKArtworkCrop: Codable, Hashable, Sendable {
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+
+    public init(x: Double = 0, y: Double = 0, width: Double = 1, height: Double = 1) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+
+    public static let full = WFKArtworkCrop()
+    public static let squareCenter = WFKArtworkCrop(x: 0, y: 0, width: 1, height: 1)
+
+    public var isFull: Bool {
+        abs(x) < 0.0001 && abs(y) < 0.0001 && abs(width - 1) < 0.0001 && abs(height - 1) < 0.0001
+    }
+
+    public var isValid: Bool {
+        x >= 0 && y >= 0 && width > 0.05 && height > 0.05 && x + width <= 1.0001 && y + height <= 1.0001
+    }
+
+    public func clamped() -> WFKArtworkCrop {
+        let w = min(max(width, 0.1), 1)
+        let h = min(max(height, 0.1), 1)
+        let cx = min(max(x, 0), 1 - w)
+        let cy = min(max(y, 0), 1 - h)
+        return WFKArtworkCrop(x: cx, y: cy, width: w, height: h)
+    }
+}
+
+/// Normalised position for artwork or the clock (0...1 inside the face).
+public struct WFKNormalizedPoint: Codable, Hashable, Sendable {
+    public var x: Double
+    public var y: Double
+
+    public init(x: Double = 0.5, y: Double = 0.5) {
+        self.x = x
+        self.y = y
+    }
+
+    public static let center = WFKNormalizedPoint(x: 0.5, y: 0.5)
+    public static let top = WFKNormalizedPoint(x: 0.5, y: 0.22)
+    public static let bottom = WFKNormalizedPoint(x: 0.5, y: 0.8)
+
+    public var isCenter: Bool {
+        abs(x - 0.5) < 0.001 && abs(y - 0.5) < 0.001
+    }
+
+    public var isValid: Bool {
+        x.isFinite && y.isFinite && (0...1).contains(x) && (0...1).contains(y)
+    }
+
+    public func clamped() -> WFKNormalizedPoint {
+        WFKNormalizedPoint(x: min(max(x.isFinite ? x : 0.5, 0), 1), y: min(max(y.isFinite ? y : 0.5, 0), 1))
+    }
+}
+
+public enum WFKArtworkGradientStyle: String, Codable, CaseIterable, Sendable {
+    case none
+    case linearVertical
+    case linearDiagonal
+    case radial
+
+    public var title: String {
+        switch self {
+        case .none: return "None"
+        case .linearVertical: return "Vertical Gradient"
+        case .linearDiagonal: return "Diagonal Gradient"
+        case .radial: return "Radial Glow"
+        }
+    }
+}
+
+public enum WFKBackgroundOverlay: String, Codable, CaseIterable, Sendable {
+    case none
+    case softDark
+    case softLight
+    case vignette
+    case bottomScrim
+    case artworkTint
+
+    public var title: String {
+        switch self {
+        case .none: return "None"
+        case .softDark: return "Darken"
+        case .softLight: return "Lighten"
+        case .vignette: return "Vignette"
+        case .bottomScrim: return "Bottom Shade"
+        case .artworkTint: return "Artwork Color Washes"
+        }
+    }
+}
+
+/// Artwork appearance options for one face.
+public struct WFKArtworkConfiguration: Codable, Hashable, Sendable {
+    public var source: WFKArtworkSource
+    public var reference: WFKArtworkReference?
+    /// Normalised crop of the artwork before it is fitted to the face.
+    public var crop: WFKArtworkCrop
+    /// Normalised position of the artwork inside the face.
+    public var position: WFKNormalizedPoint
+    /// -0.5...0.5, 0 leaves the image unchanged.
+    public var brightness: Double
+    /// 0.5...1.5, 1 leaves the image unchanged.
+    public var contrast: Double
+    /// 0...1. Baked into the prepared watch-size image, never a live blur view.
+    public var blur: Double
+    public var gradient: WFKArtworkGradientStyle
+    public var overlay: WFKBackgroundOverlay
+    /// Music-reactive artwork for Listenify's in-app Watch Face Mode and
+    /// preview. Native faces never claim to follow the current song.
+    public var dynamicArtwork: Bool
+
+    public init(
+        source: WFKArtworkSource = .none,
+        reference: WFKArtworkReference? = nil,
+        crop: WFKArtworkCrop = .full,
+        position: WFKNormalizedPoint = .center,
+        brightness: Double = 0,
+        contrast: Double = 1,
+        blur: Double = 0,
+        gradient: WFKArtworkGradientStyle = .none,
+        overlay: WFKBackgroundOverlay = .none,
+        dynamicArtwork: Bool = false
+    ) {
+        self.source = source
+        self.reference = reference
+        self.crop = crop
+        self.position = position
+        self.brightness = brightness
+        self.contrast = contrast
+        self.blur = blur
+        self.gradient = gradient
+        self.overlay = overlay
+        self.dynamicArtwork = dynamicArtwork
+    }
+
+    public static let none = WFKArtworkConfiguration()
+
+    public var hasArtwork: Bool {
+        reference != nil && source.kind != .none && source.kind != .generatedPalette
+    }
+
+    public var isDefaultGeometry: Bool {
+        crop.isFull && position.isCenter
+    }
+
+    public var isDefaultAdjustments: Bool {
+        abs(brightness) < 0.001 && abs(contrast - 1) < 0.001 && blur < 0.001
+    }
+
+    public var isDefaultEffects: Bool {
+        gradient == .none && overlay == .none
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case source, reference, crop, position, brightness, contrast, blur, gradient, overlay, dynamicArtwork
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        source = try c.decodeIfPresent(WFKArtworkSource.self, forKey: .source) ?? .none
+        reference = try c.decodeIfPresent(WFKArtworkReference.self, forKey: .reference)
+        crop = try c.decodeIfPresent(WFKArtworkCrop.self, forKey: .crop) ?? .full
+        position = try c.decodeIfPresent(WFKNormalizedPoint.self, forKey: .position) ?? .center
+        brightness = try c.decodeIfPresent(Double.self, forKey: .brightness) ?? 0
+        contrast = try c.decodeIfPresent(Double.self, forKey: .contrast) ?? 1
+        blur = try c.decodeIfPresent(Double.self, forKey: .blur) ?? 0
+        gradient = try c.decodeIfPresent(WFKArtworkGradientStyle.self, forKey: .gradient) ?? .none
+        overlay = try c.decodeIfPresent(WFKBackgroundOverlay.self, forKey: .overlay) ?? .none
+        dynamicArtwork = try c.decodeIfPresent(Bool.self, forKey: .dynamicArtwork) ?? false
+    }
+}
+
+/// Capabilities a template declares for artwork.
+public struct WFKArtworkCapabilities: Codable, Hashable, Sendable {
+    public var supportsArtwork: Bool
+    public var supportsCustomImage: Bool
+    public var supportsDynamicArtwork: Bool
+    public var supportsGeneratedPalette: Bool
+    public var requiresArtwork: Bool
+
+    public init(
+        supportsArtwork: Bool = true,
+        supportsCustomImage: Bool = true,
+        supportsDynamicArtwork: Bool = true,
+        supportsGeneratedPalette: Bool = true,
+        requiresArtwork: Bool = false
+    ) {
+        self.supportsArtwork = supportsArtwork
+        self.supportsCustomImage = supportsCustomImage
+        self.supportsDynamicArtwork = supportsDynamicArtwork
+        self.supportsGeneratedPalette = supportsGeneratedPalette
+        self.requiresArtwork = requiresArtwork
+    }
+
+    /// The source kinds this template can use.
+    public var supportedSourceKinds: [WFKArtworkSourceKind] {
+        var kinds: [WFKArtworkSourceKind] = []
+        if !supportsArtwork && !supportsGeneratedPalette { return [.none] }
+        if supportsGeneratedPalette { kinds.append(.generatedPalette) }
+        if supportsArtwork {
+            kinds.append(contentsOf: [
+                .nowPlaying, .selectedSong, .album, .artist, .playlist,
+                .favoriteSongs, .recentlyPlayed, .mostPlayed, .downloaded, .rewind,
+            ])
+            if supportsCustomImage { kinds.append(.customImage) }
+        }
+        kinds.append(.none)
+        return kinds
+    }
+}

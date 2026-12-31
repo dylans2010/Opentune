@@ -9,6 +9,7 @@ enum LWPage: String, Hashable, CaseIterable, Identifiable {
     case radio
     case downloads
     case devices
+    case watchFace
 
     var id: String { rawValue }
 
@@ -21,6 +22,7 @@ enum LWPage: String, Hashable, CaseIterable, Identifiable {
         case .radio: return "Radio"
         case .downloads: return "Downloads"
         case .devices: return "Devices"
+        case .watchFace: return "Watch Face"
         }
     }
 
@@ -33,6 +35,7 @@ enum LWPage: String, Hashable, CaseIterable, Identifiable {
         case .radio: return "dot.radiowaves.left.and.right"
         case .downloads: return "arrow.down.circle"
         case .devices: return "iphone"
+        case .watchFace: return "applewatch"
         }
     }
 }
@@ -71,8 +74,12 @@ struct LWMainView: View {
         .onReceive(NotificationCenter.default.publisher(for: .lwOpenWatchDestination)) { _ in
             openPendingWidgetDestination()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .wfkOpenWatchFaceDestination)) { _ in
+            openWatchFaceRoute()
+        }
         .onAppear {
             openPendingWidgetDestination()
+            openWatchFaceRoute()
             #if DEBUG
             let args = ProcessInfo.processInfo.arguments
             // Simulator validation hook: open the Now Playing page so the
@@ -166,6 +173,20 @@ struct LWMainView: View {
             path.append(LWPage.lyrics)
         }
     }
+
+    /// Opens a Create Watch Face destination requested by a complication or
+    /// deep link. Blocked while the feature is off.
+    private func openWatchFaceRoute() {
+        guard WFKWatchIntegration.shared.isFeatureEnabled else { return }
+        guard let route = WFKWatchIntegration.shared.takePendingRoute() else { return }
+        path = NavigationPath()
+        switch route {
+        case .radio:
+            path.append(LWPage.radio)
+        default:
+            path.append(LWPage.watchFace)
+        }
+    }
 }
 
 /// Library destinations registered at the root so paths work from any tab.
@@ -210,6 +231,7 @@ struct LWPageView: View {
         case .radio: LWRadioView()
         case .downloads: LWDownloadsView()
         case .devices: LWDevicesView()
+        case .watchFace: WFKWatchFaceModeView()
         }
     }
 }
@@ -218,6 +240,7 @@ struct LWPageView: View {
 struct LWMenuView: View {
     @EnvironmentObject private var app: LWAppCoordinator
     @EnvironmentObject private var connection: LWConnectionStateStore
+    @ObservedObject private var watchFace = WFKWatchIntegration.shared
 
     private let columns = [
         GridItem(.flexible(), spacing: 6),
@@ -228,7 +251,7 @@ struct LWMenuView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 LazyVGrid(columns: columns, spacing: 6) {
-                    ForEach(LWPage.allCases) { page in
+                    ForEach(LWPage.allCases.filter { $0 != .watchFace || watchFace.isFeatureEnabled }) { page in
                         NavigationLink(value: page) {
                             LWMenuTile(page: page)
                         }

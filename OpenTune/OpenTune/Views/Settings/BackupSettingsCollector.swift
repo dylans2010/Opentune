@@ -1,6 +1,7 @@
 import Foundation
 import OpenShare
 import OpenTuneCore
+import WatchFaceKitCore
 
 public struct BackupSettingsSnapshot: Codable, Sendable, Equatable {
     public static let currentSchemaVersion = 1
@@ -25,6 +26,9 @@ public struct BackupSettingsSnapshot: Codable, Sendable, Equatable {
     public var sectionRepeat: [String: SavedRepeatSections]?
     /// Serialized SKSyncPayload — StyleKit styles ride the settings snapshot.
     public var styleKit: String?
+    /// Base64 WFKDesignStoreDocument of saved Listenify watch face designs
+    /// (no native .watchface binaries and nothing installed on Apple Watch).
+    public var watchFaces: String?
 
     public init(
         schemaVersion: Int = Self.currentSchemaVersion,
@@ -44,7 +48,8 @@ public struct BackupSettingsSnapshot: Codable, Sendable, Equatable {
         audioProfiles: [AudioEffectsProfile]? = nil,
         transitions: TransitionLibrary? = nil,
         sectionRepeat: [String: SavedRepeatSections]? = nil,
-        styleKit: String? = nil
+        styleKit: String? = nil,
+        watchFaces: String? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.general = general
@@ -64,6 +69,7 @@ public struct BackupSettingsSnapshot: Codable, Sendable, Equatable {
         self.transitions = transitions
         self.sectionRepeat = sectionRepeat
         self.styleKit = styleKit
+        self.watchFaces = watchFaces
     }
 
     public struct General: Codable, Sendable, Equatable {
@@ -251,7 +257,7 @@ public struct BackupSettingsSnapshot: Codable, Sendable, Equatable {
         case schemaVersion, general, appearance, playback, lyrics, library, downloads
         case haptics, privacy, dj, sing, intelligentDownloads, musicMemoryEnabled
         case openShareBackgroundSyncEnabled, audioProfiles, transitions, sectionRepeat
-        case styleKit
+        case styleKit, watchFaces
     }
 
     public init(from decoder: Decoder) throws {
@@ -274,6 +280,7 @@ public struct BackupSettingsSnapshot: Codable, Sendable, Equatable {
         transitions = try c.decodeIfPresent(TransitionLibrary.self, forKey: .transitions)
         sectionRepeat = try c.decodeIfPresent([String: SavedRepeatSections].self, forKey: .sectionRepeat)
         styleKit = try c.decodeIfPresent(String.self, forKey: .styleKit)
+        watchFaces = try c.decodeIfPresent(String.self, forKey: .watchFaces)
     }
 }
 
@@ -409,6 +416,21 @@ public enum BackupSettingsCollector {
         // enabled. With the flag off, reading the manager would initialize it.
         if StyleKitRuntimeGate.isEnabled, SKStyleManager.shared.settings.synchronizeStyles {
             snapshot.styleKit = SKSynchronizationEngine.shared.capture()
+        }
+
+        // Create Watch Face designs ride the settings backup while the feature
+        // is on and the user allows syncing saved designs. Only the Listenify
+        // design document is included: native .watchface binaries and anything
+        // installed on Apple Watch are never part of a backup.
+        if FeatureFlags.isEnabled(FeatureFlags.createWatchFace) {
+            snapshot.watchFaces = await MainActor.run { () -> String? in
+                let manager = WFKManager.shared
+                guard manager.configuration.preferences.syncSavedDesigns else { return nil }
+                let document = WFKDesignStoreDocument(designs: manager.designs, nativeTemplates: [])
+                guard let data = try? WFKDesignStoreCodec.encode(document),
+                      data.count <= 512 * 1024 else { return nil }
+                return data.base64EncodedString()
+            }
         }
 
         return (snapshot, BackupSettingsCollectReport(skipped: skipped))
@@ -654,6 +676,25 @@ public enum BackupSettingsCollector {
         if let styleKit = snapshot.styleKit, StyleKitRuntimeGate.isEnabled {
             SKSynchronizationEngine.shared.apply(payloadString: styleKit)
             applied += 1
+        }
+        if let encodedFaces = snapshot.watchFaces, FeatureFlags.isEnabled(FeatureFlags.createWatchFace) {
+            let designs = await MainActor.run { () -> [WFKWatchFace]? in
+                guard let data = Data(base64Encoded: encodedFaces),
+                      let document = try? WFKDesignStoreCodec.decode(from: data) else { return nil }
+                return Array(document.designs.prefix(WFKConstants.maxSavedDesigns))
+            }
+            if let designs, !designs.isEmpty {
+                await MainActor.run {
+                    let manager = WFKManager.shared
+                    Task { @MainActor in
+                        await manager.start(availability: WFKAppIntegration.availability)
+                        manager.refreshFeatureState()
+                        await manager.applyRemoteDesigns(designs, replaceAll: true)
+                    }
+                }
+                applied += 1
+                restartNotes.append("Saved Listenify watch faces apply in Create Watch Face; nothing is added to Apple Watch.")
+            }
         }
 
         return BackupSettingsApplyReport(appliedCount: applied, skipped: skipped, restartNotes: restartNotes)

@@ -270,6 +270,9 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
     var onWSEEnvelope: (@Sendable (WSEEnvelope) -> Void)?
     var onLCWEnvelope: (@Sendable (LCWEnvelope) -> Void)?
     var onFile: (@Sendable (WSEIncomingFileRecord) -> Void)?
+    /// WatchFaceKit side channel on the same session (additive `wfk.*` keys).
+    var onWFKMessage: (@Sendable ([String: Any]) -> Void)?
+    var onWFKFile: (@Sendable (URL, [String: Any]) -> Void)?
     var onConnectionChange: (@Sendable (WSEWatchConnectionFacts) -> Void)?
     /// Inline snapshot fast path: manifest + compressed payload in one blob.
     var onInlineSnapshot: (@Sendable (WSESnapshotManifest, Data) -> Void)?
@@ -379,6 +382,17 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
                         self.wlrePendingFinished()
                     }
                 }
+                return
+            }
+            if metadata["wfk.file.kind"] != nil {
+                let wfkTransferID = metadata[WSEConstants.transferIDKey] as? String ?? UUID().uuidString
+                let name = metadata["wfk.file.name"] as? String ?? "incoming-\(wfkTransferID).bin"
+                guard let staged = WFKIncomingFileStager.stage(data: data, transferID: wfkTransferID, fileName: name) else {
+                    LWDiagnostics.shared.increment("receiveFileFailures")
+                    return
+                }
+                let handler = self.onWFKFile
+                DispatchQueue.main.async { handler?(staged, metadata) }
                 return
             }
             guard let record = WSEWatchIncomingBox.shared.acceptSimulated(data: data, metadata: metadata) else {
@@ -626,6 +640,11 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
     // MARK: Receiving
 
     private func deliver(_ dictionary: [String: Any]) {
+        if dictionary["wfk.envelope"] != nil {
+            let handler = onWFKMessage
+            DispatchQueue.main.async { handler?(dictionary) }
+            return
+        }
         if WLREEnvelopeCodec.isWLREEnvelope(dictionary) {
             guard let envelope = try? WLREEnvelopeCodec.envelope(fromDictionary: dictionary) else {
                 Self.logger.error("unreadable WLRE envelope")
@@ -799,6 +818,19 @@ final class WSEWatchSessionManager: NSObject, WCSessionDelegate, @unchecked Send
                     self.wlrePendingFinished()
                 }
             }
+            notifyBackgroundCoordinator()
+            return
+        }
+        if metadata["wfk.file.kind"] != nil {
+            let wfkTransferID = metadata[WSEConstants.transferIDKey] as? String ?? UUID().uuidString
+            let name = metadata["wfk.file.name"] as? String ?? "incoming-\(wfkTransferID).bin"
+            guard let staged = WFKIncomingFileStager.stage(sourceURL: file.fileURL, transferID: wfkTransferID, fileName: name) else {
+                LWDiagnostics.shared.increment("receiveFileFailures")
+                notifyBackgroundCoordinator()
+                return
+            }
+            let handler = onWFKFile
+            DispatchQueue.main.async { handler?(staged, metadata) }
             notifyBackgroundCoordinator()
             return
         }

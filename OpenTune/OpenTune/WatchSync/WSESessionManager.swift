@@ -137,6 +137,9 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
     @ObservationIgnored private var wlreEnvelopeHandler: (@MainActor (WLRETransportEnvelope) -> Void)?
     @ObservationIgnored private var wlreFileHandler: (@MainActor (URL, WLREIncomingJournalEntry?) -> Void)?
     @ObservationIgnored private var wlreTransferFinishedHandler: (@MainActor (UUID, String?) -> Void)?
+    // WatchFaceKit side channel: raw WFK payloads carried on the same session.
+    @ObservationIgnored private var wfkMessageHandler: (@MainActor ([String: Any]) -> Void)?
+    @ObservationIgnored private var wfkFileHandler: (@MainActor (URL, [String: Any]) -> Void)?
     @ObservationIgnored private var outgoingTransferIDs: [URL: String] = [:]
     @ObservationIgnored private let logger = Logger(subsystem: "com.opentune.ios", category: "watch.session")
 
@@ -175,6 +178,17 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
         self.wseHandler = wse
         self.lcwHandler = lcw
         self.incomingFileHandler = incomingFile
+    }
+
+    /// Registers the WatchFaceKit side-channel handlers. WFK messages use
+    /// separate dictionary keys (`wfk.*`) on this existing session; they never
+    /// reuse or alter WSE/LCW/WLRE routing.
+    func setWFKHandlers(
+        message: @escaping @MainActor ([String: Any]) -> Void,
+        file: @escaping @MainActor (URL, [String: Any]) -> Void
+    ) {
+        self.wfkMessageHandler = message
+        self.wfkFileHandler = file
     }
 
     func configureIncomingDirectory(_ url: URL) {
@@ -246,6 +260,17 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
                     self?.fileTransferCount += 1
                     self?.lastReceivedAt = Date()
                     self?.wlreFileHandler?(staged.fileURL, staged.journal)
+                }
+                return
+            }
+            if metadata["wfk.file.kind"] != nil {
+                let wfkTransferID = metadata[WSEConstants.transferIDKey] as? String ?? UUID().uuidString
+                let name = metadata["wfk.file.name"] as? String ?? "incoming-\(wfkTransferID).bin"
+                guard let staged = WFKIncomingFileStager.stage(data: data, transferID: wfkTransferID, fileName: name) else { return }
+                Task { @MainActor in
+                    self?.fileTransferCount += 1
+                    self?.lastReceivedAt = Date()
+                    self?.wfkFileHandler?(staged, metadata)
                 }
                 return
             }
@@ -691,6 +716,13 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
     }
 
     private nonisolated func receive(_ dictionary: [String: Any]) {
+        if dictionary["wfk.envelope"] != nil {
+            Task { @MainActor in
+                self.lastReceivedAt = Date()
+                self.wfkMessageHandler?(dictionary)
+            }
+            return
+        }
         if WLREEnvelopeCodec.isWLREEnvelope(dictionary) {
             guard let envelope = try? WLREEnvelopeCodec.envelope(fromDictionary: dictionary) else {
                 Task { @MainActor in self.logger.error("unreadable WLRE envelope") }
@@ -732,6 +764,21 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
                 self.fileTransferCount += 1
                 self.lastReceivedAt = Date()
                 self.wlreFileHandler?(staged.fileURL, staged.journal)
+            }
+            return
+        }
+        if metadata["wfk.file.kind"] != nil {
+            let wfkTransferID = metadata[WSEConstants.transferIDKey] as? String ?? UUID().uuidString
+            let name = metadata["wfk.file.name"] as? String ?? "incoming-\(wfkTransferID).bin"
+            let staged = WFKIncomingFileStager.stage(sourceURL: file.fileURL, transferID: wfkTransferID, fileName: name)
+            Task { @MainActor in
+                self.fileTransferCount += 1
+                self.lastReceivedAt = Date()
+                if let staged {
+                    self.wfkFileHandler?(staged, metadata)
+                } else {
+                    self.lastError = "Received file could not be saved."
+                }
             }
             return
         }
