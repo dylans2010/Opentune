@@ -231,7 +231,7 @@ final class StreamAudioCache: @unchecked Sendable {
     /// Downloads the full stream to the temporary cache. Playback can read the
     /// growing prefix at any time, so the song starts after the first chunks
     /// arrive while the rest keeps downloading.
-    func prefetch(videoId: String, url: URL, headers: [String: String], contentLength: Int64?) async {
+    func prefetch(videoId: String, url: URL, headers: [String: String], contentLength: Int64?, maxBytes: Int64? = nil) async {
         guard !videoId.isEmpty else { return }
         guard beginPrefetch(videoId) else { return }
         defer { endPrefetch(videoId) }
@@ -241,12 +241,16 @@ final class StreamAudioCache: @unchecked Sendable {
         var offset = cachedLength(for: videoId)
         var consecutiveFailures = 0
         while !Task.isCancelled {
+            if let maxBytes, offset >= maxBytes { break }
             let total = expectedLength(for: videoId)
             if let total, offset >= total { break }
-            let step: Int64 = if let total {
+            var step: Int64 = if let total {
                 min(chunkSize, max(1, total - offset))
             } else {
                 chunkSize
+            }
+            if let maxBytes {
+                step = min(step, max(1, maxBytes - offset))
             }
             var req = URLRequest(url: url, timeoutInterval: 30)
             for (key, value) in headers { req.setValue(value, forHTTPHeaderField: key) }

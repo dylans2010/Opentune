@@ -49,9 +49,9 @@ struct SearchConfiguration: Sendable {
 
     static let standard = SearchConfiguration(
         enabledCategories: SearchCategory.allCases,
-        baseDebounce: .milliseconds(220),
-        minimumDebounce: .milliseconds(90),
-        remoteTimeout: .seconds(8),
+        baseDebounce: .milliseconds(140),
+        minimumDebounce: .milliseconds(60),
+        remoteTimeout: .seconds(5),
         radioTimeout: .seconds(6),
         suggestionTimeout: .seconds(3),
         maxSuggestions: 6,

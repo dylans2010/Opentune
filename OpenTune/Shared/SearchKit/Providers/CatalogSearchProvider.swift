@@ -30,13 +30,10 @@ struct CatalogSearchProvider: SearchProvider {
                 return try await filteredSearch(text, kind: kind, params: params, limit: request.limit)
             }
             if let kind = request.intent.listKind, let params = Self.params(for: kind) {
-                return try await combinedSearch(text, kind: kind, params: params)
+                return try await combinedSearch(text, kind: kind, params: params, limit: request.limit)
             }
-            if !request.query.isNaturalLanguage, request.query.contentTokens.count >= 3 {
-                var page = try await combinedSearch(text, kind: .album, params: Self.albumsParams, listedFirst: false)
-                page.continuation = nil
-                return page
-            }
+            // One broad catalog request is enough for the All list. It is cached
+            // and deduplicated, and it lets song rows appear as fast as possible.
             let results = try await MusicRepository.search(text, retry: .none, forceRefresh: false)
             return SearchProviderPage(candidates: Self.candidates(from: results, kind: nil, rankOffset: 0), continuation: nil)
         } catch {
@@ -69,47 +66,65 @@ struct CatalogSearchProvider: SearchProvider {
     }
 
     private func filteredSearch(_ text: String, kind: SearchEntityKind, params: String, limit: Int) async throws -> SearchProviderPage {
-        let page = try await MusicRepository.searchPage(text, params: params, retry: .none)
-        let filtered = Self.candidates(from: page.results, kind: kind, rankOffset: 0)
-        if !filtered.isEmpty {
-            return SearchProviderPage(candidates: filtered, continuation: page.continuation)
-        }
-        try Task.checkCancellation()
-        let general = try await MusicRepository.search(text, retry: .none, forceRefresh: false)
-        let fallback = Self.candidates(from: general, kind: kind, rankOffset: 0)
-        return SearchProviderPage(candidates: Array(fallback.prefix(max(limit, 1))), continuation: nil)
+        try await firstPage(text: text, kind: kind, params: params, limit: limit, broadKind: kind)
     }
 
     private func combinedSearch(
-        _ text: String, kind: SearchEntityKind, params: String, listedFirst: Bool = true
+        _ text: String, kind: SearchEntityKind, params: String, limit: Int
     ) async throws -> SearchProviderPage {
-        async let generalOutcome = Self.capture { try await MusicRepository.search(text, retry: .none, forceRefresh: false) }
-        async let filteredOutcome = Self.capture { try await MusicRepository.searchPage(text, params: params, retry: .none) }
-        let (general, filtered) = await (generalOutcome, filteredOutcome)
-        try Task.checkCancellation()
-        switch (general, filtered) {
-        case let (.success(results), .success(page)):
-            let listed = Self.candidates(from: page.results, kind: kind, rankOffset: 0)
-            let broad = Self.candidates(from: results, kind: nil, rankOffset: 0)
-            let merged = listedFirst ? Self.merge(primary: listed, secondary: broad) : Self.merge(primary: broad, secondary: listed)
-            return SearchProviderPage(candidates: merged, continuation: page.continuation)
-        case let (.success(results), .failure):
-            return SearchProviderPage(candidates: Self.candidates(from: results, kind: nil, rankOffset: 0), continuation: nil)
-        case let (.failure, .success(page)):
-            return SearchProviderPage(
-                candidates: Self.candidates(from: page.results, kind: kind, rankOffset: 0),
-                continuation: page.continuation
-            )
-        case let (.failure(error), .failure):
-            throw error
-        }
+        try await firstPage(text: text, kind: kind, params: params, limit: max(limit, 60), broadKind: nil)
     }
 
-    private static func capture<Value: Sendable>(_ operation: @Sendable () async throws -> Value) async -> Result<Value, any Error> {
-        do {
-            return .success(try await operation())
-        } catch {
-            return .failure(error)
+    private enum RaceOutcome: Sendable {
+        case page(SearchProviderPage)
+        case failure(StructuredNetworkError)
+    }
+
+    /// Runs the broad cached search and the filtered search together. The first
+    /// one with usable rows wins, so one slow request never delays the results.
+    private func firstPage(
+        text: String, kind: SearchEntityKind, params: String, limit: Int, broadKind: SearchEntityKind?
+    ) async throws -> SearchProviderPage {
+        let outcome = await withTaskGroup(of: RaceOutcome.self) { group -> RaceOutcome in
+            group.addTask {
+                do {
+                    let results = try await MusicRepository.search(text, retry: .none, forceRefresh: false)
+                    let candidates = Self.candidates(from: results, kind: broadKind, rankOffset: 0)
+                    guard !candidates.isEmpty else {
+                        return .failure(.notFound)
+                    }
+                    return .page(SearchProviderPage(candidates: Array(candidates.prefix(max(limit, 1))), continuation: nil))
+                } catch {
+                    return .failure(StructuredNetworkError.from(error))
+                }
+            }
+            group.addTask {
+                do {
+                    let page = try await MusicRepository.searchPage(text, params: params, retry: .none)
+                    let candidates = Self.candidates(from: page.results, kind: kind, rankOffset: 0)
+                    guard !candidates.isEmpty else {
+                        return .failure(.notFound)
+                    }
+                    return .page(SearchProviderPage(candidates: candidates, continuation: page.continuation))
+                } catch {
+                    return .failure(StructuredNetworkError.from(error))
+                }
+            }
+            var firstFailure: StructuredNetworkError?
+            for await next in group {
+                switch next {
+                case let .page(page):
+                    group.cancelAll()
+                    return .page(page)
+                case let .failure(error):
+                    if firstFailure == nil { firstFailure = error }
+                }
+            }
+            return .failure(firstFailure ?? .notFound)
+        }
+        switch outcome {
+        case let .page(page): return page
+        case let .failure(error): throw error
         }
     }
 

@@ -38,6 +38,7 @@ actor SearchCoordinator {
     private let deduplicator = SearchDeduplicationEngine()
     private let autocomplete: SearchAutocompleteEngine
     private let catalog: any SearchProvider
+    private let metadataProvider: (any SearchProvider)?
     private let governor: SearchWorkloadGovernor
     private let diagnostics = SearchDiagnostics.shared
     private let clock = ContinuousClock()
@@ -67,7 +68,9 @@ actor SearchCoordinator {
             catalog
         ]
         #if os(iOS)
-        registered.append(MusicBrainzSearchProvider())
+        let metadata: (any SearchProvider)? = MusicBrainzSearchProvider()
+        #else
+        let metadata: (any SearchProvider)? = nil
         #endif
         if configuration.enabledCategories.contains(.lyrics) {
             registered.append(LyricsSearchProvider(engine: lyrics))
@@ -79,6 +82,7 @@ actor SearchCoordinator {
         self.index = index
         self.lyrics = lyrics
         self.catalog = catalog
+        self.metadataProvider = metadata
         self.providers = providers
         self.autocomplete = SearchAutocompleteEngine(index: index, providers: providers, cache: cache, configuration: configuration)
     }
@@ -349,6 +353,31 @@ actor SearchCoordinator {
             }
         } else if final.isEmpty, state.failed.isEmpty {
             await cache.storeNegative(for: cacheKey)
+        }
+
+        // Optional metadata runs after the main results are complete, so it
+        // never keeps the searching indicator or the first rows waiting.
+        if isInteractive, latestGeneration == generation, let metadataProvider {
+            let metadata = await deferredMetadata(using: metadataProvider, request: request)
+            guard !Task.isCancelled, latestGeneration == generation, !metadata.isEmpty else { return }
+            state.pool.append(contentsOf: metadata)
+            let enriched = makeSnapshot(&state, phase: .complete)
+            guard !Task.isCancelled, latestGeneration == generation else { return }
+            active = state
+            continuation.yield(enriched)
+        }
+    }
+
+    private func deferredMetadata(
+        using provider: any SearchProvider, request: SearchProviderRequest
+    ) async -> [SearchCandidate] {
+        do {
+            let page = try await withSearchTimeout(.seconds(1.5)) {
+                try await provider.search(request)
+            }
+            return page.candidates
+        } catch {
+            return []
         }
     }
 

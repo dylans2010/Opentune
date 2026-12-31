@@ -408,10 +408,11 @@ Every single time a task finishes, in this order, no exceptions:
 
 ## Playback & streams
 
-- `Innertube` resolves streams through `allPlayerClients` in order, VISIONOS first. YouTube serves only about the
-  first minute of a direct URL from clients that need a PO token, so every direct stream is probed
-  (`servesWholeFile`) before it is used; a client that fails is parked in `restrictedClients` and the next one is
-  tried. A 403 during playback or a download goes through `Innertube.reportStreamBlocked(_:)`, never a plain
+- `Innertube` resolves streams through `allPlayerClients` in order, with VISIONOS as the trusted primary.
+  Simulator benchmarks on several songs showed VISIONOS always returned whole-file direct streams, so its range
+  probe is skipped; the other clients stay as fallbacks when it fails and their direct streams are still probed
+  (`servesWholeFile`) before use. A client that fails is parked in `restrictedClients` and the next one is tried.
+  A 403 during playback or a download goes through `Innertube.reportStreamBlocked(_:)`, never a plain
   `invalidateStream`. When streams break again, check which client yt-dlp currently uses without a PO token.
 - A stream that stops for good sets `Player.streamNeedsReload` and reports not playing; `toggle()` reloads at the
   current position. Never leave `isPlaying` true for a dead item.

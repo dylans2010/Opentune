@@ -140,13 +140,14 @@ public actor Innertube {
     static let musicBase = "https://music.youtube.com/youtubei/v1"
     static let youtubeBase = "https://www.youtube.com/youtubei/v1"
 
+    private static let primaryPlayerClient: PlayerClient = .visionOS
     private static let allPlayerClients: [PlayerClient] = [.visionOS, .iosRecent, .ios, .iosLegacy, .androidVR, .android]
     private static let restrictedClientCooldown: TimeInterval = 1_800
     private static let streamRequests = AsyncRequestDeduplicator<String, Stream>()
+    private static let visitorDataKey = "innertube.visitorData"
 
     private let session: URLSession
     private var visitorData: String?
-    private var preferredClientIndex = 0
     private var restrictedClients: [String: Date] = [:]
     private var streamCache: [String: Stream] = [:]
     private var streamOrder: [String] = []
@@ -159,6 +160,13 @@ public actor Innertube {
 
     public init(session: URLSession = OpenTuneNetwork.apiSession) {
         self.session = session
+        self.visitorData = UserDefaults.standard.string(forKey: Self.visitorDataKey)
+    }
+
+    private func storeVisitorData(_ value: String) {
+        guard !value.isEmpty else { return }
+        visitorData = value
+        UserDefaults.standard.set(value, forKey: Self.visitorDataKey)
     }
 
     public var localeKey: String { "\(language)-\(region)" }
@@ -174,8 +182,9 @@ public actor Innertube {
     }
 
     public func reportStreamBlocked(_ videoId: String) {
-        if let stream = streamCache[videoId], !stream.isHLS, !stream.servesWholeFile, stream.isUsable(),
-           let client = stream.clientName {
+        if let stream = streamCache[videoId], !stream.isHLS, stream.isUsable(),
+           let client = stream.clientName,
+           !stream.servesWholeFile || client == Self.primaryPlayerClient.tag {
             restrictedClients[client] = Date().addingTimeInterval(Self.restrictedClientCooldown)
         }
         invalidateStream(videoId)
@@ -280,29 +289,118 @@ public actor Innertube {
         }
     }
 
-    private func resolveStream(_ videoId: String, preferDirectFile: Bool) async throws -> Stream {
+    #if DEBUG
+    public struct ClientBenchmarkRow: Codable, Sendable {
+        public let client: String
+        public let song: String
+        public let postMs: Double?
+        public let postStatus: String?
+        public let probeMs: Double?
+        public let probeResult: Bool?
+        public let firstChunkMs: Double?
+        public let totalMs: Double
+        public let error: String?
+    }
+
+    /// Debug-only timing harness. Tests every player client on the same songs
+    /// so we can keep the fastest client as the primary stream resolver.
+    public func benchmarkPlayerClients(videoIds: [String]) async -> [ClientBenchmarkRow] {
         await ensureVisitorData()
-        let clients = Self.allPlayerClients
-        let startIdx = min(max(0, preferredClientIndex), max(0, clients.count - 1))
-        var orderedIndices = [startIdx]
-        for idx in clients.indices where idx != startIdx {
-            orderedIndices.append(idx)
+        var rows: [ClientBenchmarkRow] = []
+        let clock = ContinuousClock()
+        func elapsedMs(_ duration: Duration) -> Double {
+            let parts = duration.components
+            return Double(parts.seconds) * 1000 + Double(parts.attoseconds) / 1e15
         }
-        let open = orderedIndices.filter { !isRestricted(clients[$0]) }
-        orderedIndices = open + orderedIndices.filter { !open.contains($0) }
+        for videoId in videoIds {
+            for client in Self.allPlayerClients {
+                let totalStart = clock.now
+                var postMs: Double?
+                var status: String?
+                var probeMs: Double?
+                var probeResult: Bool?
+                var firstChunkMs: Double?
+                var failure: String?
+                do {
+                    let postStart = clock.now
+                    let response = try await postPlayer(videoId, client)
+                    postMs = elapsedMs(clock.now - postStart)
+                    let playability = response.o("playabilityStatus").s("status") ?? "missing"
+                    status = playability
+                    guard playability == "OK" else {
+                        failure = response.o("playabilityStatus").s("reason") ?? playability
+                        rows.append(ClientBenchmarkRow(client: client.tag, song: videoId, postMs: postMs, postStatus: status, probeMs: nil, probeResult: nil, firstChunkMs: nil, totalMs: elapsedMs(clock.now - totalStart), error: failure))
+                        continue
+                    }
+                    if let picked = Self.pickStream(response, client: client) {
+                        if picked.isHLS {
+                            status = "OK/HLS"
+                        } else {
+                            let chunkStart = clock.now
+                            var request = URLRequest(url: picked.url, timeoutInterval: 5)
+                            for (key, value) in picked.headers { request.setValue(value, forHTTPHeaderField: key) }
+                            request.setValue("bytes=0-65535", forHTTPHeaderField: "Range")
+                            if let (data, response) = try? await OpenTuneNetwork.mediaSession.data(for: request),
+                               let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode), !data.isEmpty {
+                                firstChunkMs = elapsedMs(clock.now - chunkStart)
+                            } else {
+                                firstChunkMs = nil
+                            }
+                            let probeStart = clock.now
+                            probeResult = await servesWholeFile(picked)
+                            probeMs = elapsedMs(clock.now - probeStart)
+                        }
+                    } else {
+                        status = "OK/noStream"
+                    }
+                } catch {
+                    failure = "\(error)"
+                }
+                let row = ClientBenchmarkRow(
+                    client: client.tag,
+                    song: videoId,
+                    postMs: postMs,
+                    postStatus: status,
+                    probeMs: probeMs,
+                    probeResult: probeResult,
+                    firstChunkMs: firstChunkMs,
+                    totalMs: elapsedMs(clock.now - totalStart),
+                    error: failure
+                )
+                rows.append(row)
+            }
+        }
+        return rows
+    }
+    #endif
+
+    private func resolveStream(_ videoId: String, preferDirectFile: Bool) async throws -> Stream {
+        if visitorData == nil {
+            Task { await self.ensureVisitorData() }
+        }
+        let clients = Self.allPlayerClients
+        var orderedClients: [PlayerClient] = []
+        if !isRestricted(Self.primaryPlayerClient) { orderedClients.append(Self.primaryPlayerClient) }
+        for client in clients where client.tag != Self.primaryPlayerClient.tag && !isRestricted(client) {
+            orderedClients.append(client)
+        }
+        for client in clients where !orderedClients.contains(where: { $0.tag == client.tag }) {
+            orderedClients.append(client)
+        }
 
         var fallbackHLS: Stream?
         var fallbackPartial: Stream?
         var fallbackUnprobed: Stream?
         var lastError: Error = Failure.noStream
-        for (attemptOffset, clientIdx) in orderedIndices.enumerated() {
-            if attemptOffset > 0 {
-                try await Task.sleep(nanoseconds: 120_000_000)
-                try Task.checkCancellation()
-            }
-            let client = clients[clientIdx]
+        for client in orderedClients {
+            try Task.checkCancellation()
+            let isPrimary = client.tag == Self.primaryPlayerClient.tag
+            let clientStart = Date()
             do {
                 let response = try await postPlayer(videoId, client)
+                #if DEBUG
+                let postMs = Int(Date().timeIntervalSince(clientStart) * 1000)
+                #endif
                 let status = response.o("playabilityStatus").s("status")
                 if let status, status != "OK" {
                     throw Failure.unplayable(response.o("playabilityStatus").s("reason") ?? status)
@@ -313,6 +411,11 @@ public actor Innertube {
                             if fallbackHLS == nil { fallbackHLS = picked }
                             continue
                         }
+                    } else if isPrimary {
+                        // Measured reliable on every tested song: VISIONOS returns
+                        // a whole-file direct stream, so skip the extra range probe.
+                        picked.servesWholeFile = true
+                        restrictedClients[client.tag] = nil
                     } else {
                         let whole = await servesWholeFile(picked)
                         if whole == false {
@@ -326,17 +429,18 @@ public actor Innertube {
                             picked.servesWholeFile = true
                             restrictedClients[client.tag] = nil
                         } else {
-                            // Range probe inconclusive (timeout, missing
-                            // contentLength): the stream may still be the
-                            // ~first-minute partial variant. Keep it as a
-                            // fallback and try the remaining clients first.
+                            // Range probe inconclusive: the stream may be the
+                            // ~first-minute partial variant. Keep it as a fallback.
                             if fallbackUnprobed == nil { fallbackUnprobed = picked }
                             if fallbackHLS == nil, let hls = Self.pickHLS(response, client: client) { fallbackHLS = hls }
                             continue
                         }
                     }
-                    preferredClientIndex = clientIdx
                     rememberStream(picked, for: videoId)
+                    #if DEBUG
+                    let totalMs = Int(Date().timeIntervalSince(clientStart) * 1000)
+                    NSLog("INNERTUBE_STREAM song=%@ client=%@ postMs=%d totalMs=%d isHLS=%d", videoId, client.tag, postMs, totalMs, picked.isHLS ? 1 : 0)
+                    #endif
                     return picked
                 }
                 lastError = Failure.noStream
@@ -366,7 +470,7 @@ public actor Innertube {
 
     private func servesWholeFile(_ stream: Stream) async -> Bool? {
         guard !stream.isHLS, let length = stream.contentLength, length > 4 else { return nil }
-        var request = URLRequest(url: stream.url, timeoutInterval: 6)
+        var request = URLRequest(url: stream.url, timeoutInterval: 2)
         for (key, value) in stream.headers { request.setValue(value, forHTTPHeaderField: key) }
         request.setValue("bytes=\(length - 2)-\(length - 1)", forHTTPHeaderField: "Range")
         guard let (_, response) = try? await OpenTuneNetwork.mediaSession.data(for: request),
@@ -385,8 +489,8 @@ public actor Innertube {
             "X-YouTube-Client-Name": "67",
             "X-YouTube-Client-Version": Self.webRemixVersion,
         ]
-        guard let json = try? await post("\(Self.musicBase)/visitor_id", body: body, headers: headers, query: [:], timeout: 6, interactive: true, retry: .quick) else { return }
-        if visitorData == nil { visitorData = json.o("responseContext").s("visitorData") }
+        guard let json = try? await post("\(Self.musicBase)/visitor_id", body: body, headers: headers, query: [:], timeout: 3, interactive: true, retry: .none) else { return }
+        if visitorData == nil, let value = json.o("responseContext").s("visitorData") { storeVisitorData(value) }
     }
 
     static func pickStream(_ response: JSON, client: PlayerClient) -> Stream? {
@@ -439,7 +543,7 @@ public actor Innertube {
         ]
         if let visitorData { headers["X-Goog-Visitor-Id"] = visitorData }
         let json = try await post("\(Self.musicBase)/\(endpoint)", body: body, headers: headers, query: query, interactive: false, retry: retry)
-        if visitorData == nil { visitorData = json.o("responseContext").s("visitorData") }
+        if visitorData == nil, let value = json.o("responseContext").s("visitorData") { storeVisitorData(value) }
         return json
     }
 
@@ -454,7 +558,7 @@ public actor Innertube {
         let body: [String: Any] = ["context": ["client": client], "videoId": videoId, "contentCheckOk": true, "racyCheckOk": true]
         var headers = ["User-Agent": c.userAgent, "X-YouTube-Client-Name": c.id, "X-YouTube-Client-Version": c.version]
         if let visitorData { headers["X-Goog-Visitor-Id"] = visitorData }
-        return try await post("\(Self.youtubeBase)/player", body: body, headers: headers, query: [:], timeout: 8, interactive: true, retry: .quick)
+        return try await post("\(Self.youtubeBase)/player", body: body, headers: headers, query: [:], timeout: 4, interactive: true, retry: .none)
     }
 
     private func post(

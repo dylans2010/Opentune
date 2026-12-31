@@ -1111,6 +1111,8 @@ final class Player: ObservableObject {
     private var failedObserver: NSObjectProtocol?
     private var stalledObserver: NSObjectProtocol?
     private var loadTask: Task<Void, Never>?
+    #if DEBUG
+    #endif
     private var radioTask: Task<Void, Never>?
     private var radioTaskId: UUID?
     private var lyricsTask: Task<Void, Never>?
@@ -1121,8 +1123,7 @@ final class Player: ObservableObject {
     private var prefetchedVideoId: String?
     private var streamPrewarmTask: Task<Void, Never>?
     private var streamPrewarmKey = ""
-    private var searchPrewarmTask: Task<Void, Never>?
-    private var searchPrewarmKey = ""
+    private var searchPrewarmTasks: [String: Task<Void, Never>] = [:]
     private var skippedCacheCleanupTasks: [String: Task<Void, Never>] = [:]
     private var quickSkipStreak = 0
     private var preloadStreamTask: Task<PreloadedStream?, Never>?
@@ -1481,7 +1482,8 @@ final class Player: ObservableObject {
                 self.pausedPlaybackPosition = nil
                 self.player.currentItem?.preferredForwardBufferDuration = 20
                 Task { await BackgroundWorkCoordinator.shared.setPlaybackState(active: true, starting: false) }
-                self.scheduleNextStreamPrefetch()
+                self.scheduleNextStreamPrefetch(afterDelay: .seconds(2))
+                self.refreshStreamCachePrewarm(afterDelay: .seconds(2))
             } else if status == .paused {
                 Task { await BackgroundWorkCoordinator.shared.setPlaybackState(active: false, starting: false) }
             }
@@ -2095,6 +2097,7 @@ final class Player: ObservableObject {
         for song in preservedManualSongs {
             queueState.append(song)
         }
+        cancelSearchPrewarm(except: songs[start].videoId)
         load()
         if songs.count == 1 { extendWithRadio() }
         applyDefaultSleepTimerIfNeeded()
@@ -2555,8 +2558,10 @@ final class Player: ObservableObject {
         if !isAtQueueEnd { radioPrefetchAttemptedEntryId = nil }
         cancelCrossfadeIfTargetChanged()
         refreshGapless()
-        scheduleNextStreamPrefetch()
-        refreshStreamCachePrewarm()
+        if isPlaying, !isBuffering {
+            scheduleNextStreamPrefetch(afterDelay: .seconds(2))
+            refreshStreamCachePrewarm(afterDelay: .seconds(2))
+        }
         saveSession()
     }
 
@@ -2855,7 +2860,7 @@ final class Player: ObservableObject {
     }
 
     private func scheduleNextStreamPrefetch(afterDelay delay: Duration = .zero) {
-        scheduleNextStreamPreload()
+        scheduleNextStreamPreload(afterDelay: delay)
         guard let nextSong = upNext.first else {
             cancelStreamPrefetch()
             prefetchAttemptedVideoId = nil
@@ -2898,7 +2903,7 @@ final class Player: ObservableObject {
     /// Keeps the next five non-downloaded queue songs fully cached on disk so
     /// skips start without a wait. Downloads run one at a time, nearest song
     /// first, so the currently playing stream keeps its bandwidth.
-    private func refreshStreamCachePrewarm() {
+    private func refreshStreamCachePrewarm(afterDelay delay: Duration = .zero) {
         var targets: [Song] = []
         for song in queueState.entries.dropFirst(queueState.index + 1).map(\.song) {
             guard targets.count < 5 else { break }
@@ -2916,10 +2921,18 @@ final class Player: ObservableObject {
             return
         }
         streamPrewarmTask = Task(priority: .utility) {
+            if delay > .zero { try? await Task.sleep(for: delay) }
             for song in targets {
                 guard !Task.isCancelled else { return }
                 await Self.cacheStream(for: song)
             }
+        }
+    }
+
+    private func cancelSearchPrewarm(except videoId: String? = nil) {
+        for (id, task) in searchPrewarmTasks where id != videoId {
+            task.cancel()
+            searchPrewarmTasks[id] = nil
         }
     }
 
@@ -2932,22 +2945,33 @@ final class Player: ObservableObject {
                   library.offline(song.videoId) == nil,
                   !targets.contains(where: { $0.videoId == song.videoId }) else { continue }
             targets.append(song)
-            if targets.count >= 2 { break }
+            if targets.count >= 4 { break }
         }
-        let key = targets.map(\.videoId).joined(separator: "|")
-        guard key != searchPrewarmKey else { return }
-        searchPrewarmKey = key
-        searchPrewarmTask?.cancel()
-        guard !targets.isEmpty else {
-            searchPrewarmTask = nil
-            return
+        let wanted = Set(targets.map(\.videoId))
+        for (videoId, task) in searchPrewarmTasks where !wanted.contains(videoId) {
+            task.cancel()
+            searchPrewarmTasks[videoId] = nil
         }
-        searchPrewarmTask = Task(priority: .userInitiated) {
-            for song in targets {
-                guard !Task.isCancelled else { return }
-                await Self.cacheStream(for: song)
+        for song in targets where searchPrewarmTasks[song.videoId] == nil {
+            guard !StreamAudioCache.shared.isComplete(song.videoId) else { continue }
+            let videoId = song.videoId
+            searchPrewarmTasks[videoId] = Task(priority: .userInitiated) { [weak self] in
+                await Self.warmSearchStream(for: song)
+                self?.searchPrewarmTasks[videoId] = nil
             }
         }
+    }
+
+    private nonisolated static func warmSearchStream(for song: Song) async {
+        guard !StreamAudioCache.shared.isComplete(song.videoId) else { return }
+        guard let stream = try? await Innertube.shared.stream(song.videoId), !stream.isHLS else { return }
+        await StreamAudioCache.shared.prefetch(
+            videoId: song.videoId,
+            url: stream.url,
+            headers: stream.headers,
+            contentLength: stream.contentLength,
+            maxBytes: 1_048_576
+        )
     }
 
     private nonisolated static func cacheStream(for song: Song) async {
@@ -3010,7 +3034,7 @@ final class Player: ObservableObject {
         refreshStreamCachePrewarm()
     }
 
-    private func scheduleNextStreamPreload() {
+    private func scheduleNextStreamPreload(afterDelay delay: Duration = .zero) {
         let nextIndex = index + 1
         guard queueState.entries.indices.contains(nextIndex) else {
             discardPreloadedStream()
@@ -3028,6 +3052,10 @@ final class Player: ObservableObject {
         preloadStreamTask = Task(priority: .userInitiated) { [weak self] in
             guard let self else { return nil }
             do {
+                if delay > .zero {
+                    try await Task.sleep(for: delay)
+                    guard !Task.isCancelled, self.preloadStreamEntryId == entry.id else { return nil }
+                }
                 let prepared = try await self.prepareItem(for: song)
                 guard !Task.isCancelled,
                       self.preloadStreamEntryId == entry.id else { return nil }
@@ -3292,7 +3320,6 @@ final class Player: ObservableObject {
         prefetchAttemptedVideoId = nil
         radioPrefetchAttemptedEntryId = nil
         skippedCacheCleanupTasks.removeValue(forKey: song.videoId)?.cancel()
-        refreshStreamCachePrewarm()
         if listenTracker?.song.videoId != song.videoId || initialPosition == nil { finishListening(.replaced) }
         let noteManualSelectionFirst = pendingManualSelectionNote
         pendingManualSelectionNote = false
@@ -3509,7 +3536,7 @@ final class Player: ObservableObject {
             var lastError: Error?
             for attempt in 0..<Self.streamLoadMaxAttempts {
                 if attempt > 0 {
-                    try? await Task.sleep(nanoseconds: UInt64(attempt) * 1_000_000_000)
+                    try? await Task.sleep(nanoseconds: 300_000_000)
                     guard !Task.isCancelled, let self, self.current?.videoId == song.videoId else { return }
                 }
                 do {
@@ -4228,7 +4255,7 @@ final class Player: ObservableObject {
             let asset = AVURLAsset(url: StreamResourceLoader.proxyURL(for: placeholder))
             asset.resourceLoader.setDelegate(resource, queue: .global(qos: .userInitiated))
             let item = AVPlayerItem(asset: asset)
-            item.preferredForwardBufferDuration = 10
+            item.preferredForwardBufferDuration = 4
             let tapAttempted = streamProcessingWanted
             let tap = tapAttempted ? await Self.makeTap(for: item) : nil
             return PreparedItem(
@@ -4266,7 +4293,7 @@ final class Player: ObservableObject {
             asset.resourceLoader.setDelegate(resource, queue: .global(qos: .userInitiated))
         }
         let item = AVPlayerItem(asset: asset)
-        item.preferredForwardBufferDuration = 10
+        item.preferredForwardBufferDuration = 4
         let quality = losslessAudio ? "high" : (netStatus.isCellular ? cellularQuality : wifiOnlyQuality)
         if let peak = Self.peakBitrate(for: quality) {
             item.preferredPeakBitRate = peak
@@ -5323,7 +5350,7 @@ final class Player: ObservableObject {
         return "last segment: \(event.uri ?? "?"), \(event.numberOfBytesTransferred) bytes, \(Int(event.observedBitrate)) bps"
     }
 
-    private static let streamLoadMaxAttempts = 3
+    private static let streamLoadMaxAttempts = 2
 
     private static func isRetryableStreamError(_ error: Error) -> Bool {
         if let failure = error as? Innertube.Failure {
@@ -5797,21 +5824,25 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @unch
                 var offset = dataReq?.requestedOffset ?? 0
                 var remaining = Int64(dataReq?.requestedLength ?? 2)
                 if infoReq != nil && dataReq == nil { remaining = 2 }
-                if let infoReq,
-                   let cachedTotal = StreamAudioCache.shared.expectedLength(for: videoId), cachedTotal > 0 {
-                    infoReq.isByteRangeAccessSupported = true
-                    infoReq.contentType = UTType.mpeg4Audio.identifier
-                    infoReq.contentLength = cachedTotal
-                    if dataReq == nil {
-                        loadingRequest.finishLoading()
-                        return
+                if let infoReq {
+                    let knownTotal = StreamAudioCache.shared.expectedLength(for: videoId) ?? snapshotStreamState().length
+                    if let knownTotal, knownTotal > 0 {
+                        infoReq.isByteRangeAccessSupported = true
+                        infoReq.contentType = UTType.mpeg4Audio.identifier
+                        infoReq.contentLength = knownTotal
+                        if dataReq == nil {
+                            loadingRequest.finishLoading()
+                            return
+                        }
                     }
                 }
-                let chunkSize: Int64 = 512 * 1024
                 var refreshes = 0
 
                 while remaining > 0 {
                     try Task.checkCancellation()
+                    // Small first chunks let AVPlayer start on a few seconds of
+                    // audio instead of waiting for a full 512 KB range.
+                    let chunkSize: Int64 = offset < 64 * 1024 ? 64 * 1024 : (offset < 512 * 1024 ? 128 * 1024 : 512 * 1024)
                     let step = min(chunkSize, remaining)
                     // Serve the temporary cache first so prewarmed and already
                     // heard songs start without touching the network.
@@ -5873,6 +5904,14 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @unch
                     StreamAudioCache.shared.store(videoId: videoId, offset: offset, data: data, expectedLength: totalLength)
                     offset += Int64(data.count)
                     remaining -= Int64(data.count)
+                    // Serving one live network chunk per request lets AVPlayer
+                    // start playing after the first small range instead of
+                    // waiting for the whole file to download. AVPlayer asks
+                    // for the next range as it needs it.
+                    if !snapshot.headers.isEmpty, remaining > 0 {
+                        loadingRequest.finishLoading()
+                        return
+                    }
                     if Int64(data.count) < step { break }
                 }
                 loadingRequest.finishLoading()

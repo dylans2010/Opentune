@@ -43,11 +43,13 @@ final class SearchKit {
 
     func setLibrarySnapshotProvider(_ provider: @escaping @MainActor () -> SearchLibrarySnapshot) {
         librarySnapshotProvider = provider
+        libraryStore.update(provider())
         libraryIsDirty = true
         if isActivated { scheduleSynchronization(after: .milliseconds(200)) }
     }
 
     func libraryDidChange() {
+        if let provider = librarySnapshotProvider { libraryStore.update(provider()) }
         libraryIsDirty = true
         if isActivated { scheduleSynchronization(after: .seconds(1)) }
     }
@@ -66,7 +68,10 @@ final class SearchKit {
             }
         }
         isActivated = true
-        if libraryIsDirty { scheduleSynchronization(after: .milliseconds(50)) }
+        if libraryIsDirty {
+            libraryStore.update(librarySnapshotProvider?() ?? .empty)
+            scheduleSynchronization(after: .milliseconds(300))
+        }
     }
 
     func searchDidBecomeInactive() {

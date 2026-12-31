@@ -1060,6 +1060,7 @@ final class WLREReplicationEngine {
         // 1. Submitted jobs the system no longer owns. A receipt may still
         // arrive; after a grace period the job is re-queued with backoff.
         for index in jobs.indices {
+            if index % 16 == 0 { await Task.yield() }
             let job = jobs[index]
             guard job.state == .submitted, let submittedAt = job.submittedAt else { continue }
             if outstanding.contains(job.operationID) { continue }
@@ -1115,7 +1116,10 @@ final class WLREReplicationEngine {
         var outstandingBytes = WLREStorageMath.summingClamped(jobs.filter { $0.kind == .libraryAudioAsset && $0.state == .submitted }.map { $0.expectedByteCount ?? 0 })
         var storageBlockedNow = false
 
+        var processedDue = 0
         for job in due {
+            processedDue += 1
+            if processedDue % 8 == 0 { await Task.yield() }
             if job.kind != .libraryAudioAsset {
                 if (job.kind == .libraryManifest || job.kind == .libraryManifestPage),
                    let manifestID = job.manifestID, store.manifestCompletedAt(manifestID: manifestID) != nil {

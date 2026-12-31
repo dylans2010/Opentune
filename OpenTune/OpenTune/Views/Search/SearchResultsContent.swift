@@ -62,12 +62,16 @@ struct SearchResultsContent: View, Equatable {
 
     private func prewarmTopResults() {
         var songs: [Song] = []
+        if let topSong = snapshot.topResult?.entity.song {
+            songs.append(topSong)
+        }
         for section in snapshot.sections where section.kind == .songs || section.kind == .lyrics {
             for result in section.results.prefix(6) {
-                if let song = result.entity.song { songs.append(song) }
-                if songs.count >= 2 { break }
+                guard let song = result.entity.song else { continue }
+                if !songs.contains(where: { $0.videoId == song.videoId }) { songs.append(song) }
+                if songs.count >= 5 { break }
             }
-            if songs.count >= 2 { break }
+            if songs.count >= 5 { break }
         }
         player.prewarmSearchResults(songs)
     }

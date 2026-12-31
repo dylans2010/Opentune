@@ -313,6 +313,61 @@ struct OpenTuneApp: App {
                 }
             }
         }
+        if launchArgs.contains("-WSEPlayBenchmark") {
+            let playSongs = ["dQw4w9WgXcQ", "JGwWNGJdvx8", "kJQP7kiw5Fk"]
+            Task { @MainActor in
+                var rows: [[String: Any]] = []
+                for (index, videoId) in playSongs.enumerated() {
+                    let song = Song(videoId: videoId, title: "Play Test \(index + 1)", artist: "Test")
+                    let start = Date()
+                    player.play([song], source: .named("Search", icon: "magnifyingglass"))
+                    var startedMs = -1
+                    var bufferedMs = -1
+                    while Date().timeIntervalSince(start) < 12 {
+                        if startedMs < 0, player.current?.videoId == videoId, player.position > 0.05 {
+                            startedMs = Int(Date().timeIntervalSince(start) * 1000)
+                        }
+                        if startedMs >= 0, !player.isBuffering {
+                            bufferedMs = Int(Date().timeIntervalSince(start) * 1000)
+                            break
+                        }
+                        if player.error != nil { break }
+                        try? await Task.sleep(for: .milliseconds(20))
+                    }
+                    rows.append([
+                        "song": videoId,
+                        "startedMs": startedMs,
+                        "bufferedMs": bufferedMs,
+                        "position": player.position,
+                        "error": player.error ?? ""
+                    ])
+                    NSLog("WSE_PLAYBENCH song=%@ startedMs=%d bufferedMs=%d error=%@", videoId, startedMs, bufferedMs, player.error ?? "-")
+                    player.pause()
+                    try? await Task.sleep(for: .milliseconds(700))
+                }
+                let data = (try? JSONSerialization.data(withJSONObject: rows, options: [.prettyPrinted, .sortedKeys])) ?? Data("[]".utf8)
+                let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+                let url = (docs ?? FileManager.default.temporaryDirectory).appendingPathComponent("playBenchmark.json")
+                try? data.write(to: url, options: .atomic)
+                NSLog("WSE_PLAYBENCH_DONE count=%d path=%@", rows.count, url.path)
+            }
+        }
+        if launchArgs.contains("-WSEStreamBenchmark") {
+            let benchmarkSongs = ["dQw4w9WgXcQ", "JGwWNGJdvx8", "kJQP7kiw5Fk", "OPf0YbXqDm0", "RgKAFK5djSk", "fJ9rUzIMcZQ"]
+            Task(priority: .userInitiated) {
+                let rows = await Innertube.shared.benchmarkPlayerClients(videoIds: benchmarkSongs)
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+                let data = (try? encoder.encode(rows)) ?? Data("[]".utf8)
+                let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+                let url = (docs ?? FileManager.default.temporaryDirectory).appendingPathComponent("streamBenchmark.json")
+                try? data.write(to: url, options: .atomic)
+                for row in rows {
+                    NSLog("WSE_STREAMBENCH client=%@ song=%@ post=%.0f status=%@ probe=%.0f probeResult=%@ chunk=%.0f total=%.0f error=%@", row.client, row.song, row.postMs ?? -1, row.postStatus ?? "-", row.probeMs ?? -1, row.probeResult.map { $0 ? "true" : "false" } ?? "-", row.firstChunkMs ?? -1, row.totalMs, row.error ?? "-")
+                }
+                NSLog("WSE_STREAMBENCH_DONE count=%d path=%@", rows.count, url.path)
+            }
+        }
         #endif
     }
 
