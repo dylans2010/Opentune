@@ -128,6 +128,7 @@ final class BackgroundTaskManager: ObservableObject {
     ]
 
     private var started = false
+    private var maintenanceRegistered = false
     private weak var library: Library?
     private weak var player: Player?
     private var lastRun: Date? {
@@ -145,6 +146,12 @@ final class BackgroundTaskManager: ObservableObject {
         registerMaintenanceTask()
     }
 
+    /// Registers the launch handler at app launch so a quick backgrounding
+    /// cannot submit a request without a handler, which traps BackgroundTasks.
+    func registerBackgroundTasks() {
+        registerMaintenanceTask()
+    }
+
     // MARK: - Scheduling
 
     /// Called when the app heads to the background. Submits the consolidated
@@ -156,6 +163,8 @@ final class BackgroundTaskManager: ObservableObject {
     }
 
     private func registerMaintenanceTask() {
+        guard !maintenanceRegistered else { return }
+        maintenanceRegistered = true
         #if canImport(BackgroundTasks)
         BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.maintenanceTaskIdentifier, using: nil) { @Sendable [weak self] task in
             let box = MaintenanceTaskBox(task)
@@ -176,7 +185,8 @@ final class BackgroundTaskManager: ObservableObject {
         #endif
     }
 
-    nonisolated func scheduleMaintenance() {
+    func scheduleMaintenance() {
+        registerMaintenanceTask()
         #if canImport(BackgroundTasks)
         guard BackgroundTaskPolicy.isEnabled,
               !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }

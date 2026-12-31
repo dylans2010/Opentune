@@ -11,6 +11,7 @@ enum IntelligenceBootstrap {
     nonisolated static let refreshTaskIdentifier = "com.opentune.intelligence.refresh"
 
     private static var started = false
+    private static var backgroundRegistered = false
 
     static func start(library: Library, player: Player) {
         guard !started else { return }
@@ -63,7 +64,16 @@ enum IntelligenceBootstrap {
         await MusicMemoryStore.shared.flush()
     }
 
-    private nonisolated static func registerBackgroundRefresh() {
+    /// Registers the background launch handler synchronously at app launch,
+    /// before a scene-phase change can schedule the task. Submitting a request
+    /// without a registered handler traps with NSInternalInconsistencyException.
+    static func registerBackgroundTasks() {
+        registerBackgroundRefresh()
+    }
+
+    private static func registerBackgroundRefresh() {
+        guard !backgroundRegistered else { return }
+        backgroundRegistered = true
         #if canImport(BackgroundTasks)
         BGTaskScheduler.shared.register(forTaskWithIdentifier: refreshTaskIdentifier, using: nil) { task in
             let box = RefreshTaskBox(task)
@@ -84,7 +94,8 @@ enum IntelligenceBootstrap {
         #endif
     }
 
-    nonisolated static func scheduleBackgroundRefresh() {
+    static func scheduleBackgroundRefresh() {
+        registerBackgroundRefresh()
         #if canImport(BackgroundTasks)
         guard BackgroundTaskPolicy.isEnabled,
               !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }

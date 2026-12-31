@@ -38,6 +38,8 @@ struct OpenTuneApp: App {
         FeatureFlags.startRemoteUpdates()
         AppPerformanceIntegration.bootstrap()
         DownloadManager.registerBackgroundTasks()
+        IntelligenceBootstrap.registerBackgroundTasks()
+        BackgroundTaskManager.shared.registerBackgroundTasks()
         MetricKitSubscriber.shared.start()
         UserDefaults.standard.register(defaults: [
             "appearance.colorScheme": "system",
