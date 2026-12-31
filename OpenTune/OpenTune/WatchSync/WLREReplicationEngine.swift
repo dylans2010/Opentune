@@ -766,7 +766,11 @@ final class WLREReplicationEngine {
                 && (entry.preparationState == .none || entry.preparationState == .pending || entry.preparationState == .downloading || entry.preparationState == .failed || entry.preparationState == .verifyingSource || entry.preparationState == .resolvingSource || entry.preparationState == .unavailable)
                 && (entry.nextRetryDate == nil || entry.nextRetryDate! <= now)
         }.sorted { lhs, rhs in
-            lhs.attemptCount == rhs.attemptCount ? lhs.assetID < rhs.assetID : lhs.attemptCount < rhs.attemptCount
+            // Songs already downloaded on the iPhone reach the Watch first.
+            let lhsLocal = lhs.eligibility == .eligibleLocal
+            let rhsLocal = rhs.eligibility == .eligibleLocal
+            if lhsLocal != rhsLocal { return lhsLocal }
+            return lhs.attemptCount == rhs.attemptCount ? lhs.assetID < rhs.assetID : lhs.attemptCount < rhs.attemptCount
         }
         for var entry in candidates {
             if entry.preparationState == .prepared { continue }

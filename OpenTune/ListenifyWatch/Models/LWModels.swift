@@ -627,7 +627,7 @@ extension LCWPlaybackMode {
             return nil
         case .independent:
             guard capabilities.supportsIndependentPlayback else {
-                return "Listenify prepares music streams on your iPhone, so this Apple Watch controls playback on your iPhone instead."
+                return "Listenify streams your library from the paired iPhone to this Apple Watch over the local connection."
             }
             return nil
         case .automatic:

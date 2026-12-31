@@ -354,16 +354,19 @@ final class LWAppCoordinator: ObservableObject {
     /// album/library order); nil means the whole library in library order.
     func playSong(songID: String, queueIDs: [String]? = nil) {
         let ids = queueIDs ?? library.tracks.map { $0.track.id }
-        // A verified local file always plays on the watch itself, in every
-        // mode including Companion: downloaded music never needs the iPhone.
-        if WLREWatchReceiver.shared.hasVerifiedLocalAsset(forTrack: songID),
-           playback.playLocal(songID: songID, queueIDs: ids) {
+        // A verified Watch file always plays here first.
+        if playback.hasLocalTrack(songID), playback.playLocal(songID: songID, queueIDs: ids) {
             playbackNotice = nil
             return
         }
-        // Companion Playback means the paired iPhone is the player when this
-        // watch holds no verified copy of the song.
+        // Stream from the paired iPhone to this Watch. The iPhone serves
+        // downloaded files over the local network without internet.
         if playback.playbackMode == .companion, isPaired {
+            if isReachable, playback.playStream(songID: songID, queueIDs: ids) {
+                playbackNotice = nil
+                objectWillChange.send()
+                return
+            }
             playRemotelyOrExplain(.playSong(id: songID))
             return
         }
@@ -416,12 +419,18 @@ final class LWAppCoordinator: ObservableObject {
 
     func playPlaylist(id: String, songIDs: [String]) {
         if let first = songIDs.first,
-           WLREWatchReceiver.shared.hasVerifiedLocalAsset(forTrack: first),
+           playback.hasLocalTrack(first),
            playLocalQueue(songIDs: songIDs) {
             playbackNotice = nil
             return
         }
         if playback.playbackMode == .companion, isPaired {
+            if let first = songIDs.first, isReachable,
+               playback.playStream(songID: first, queueIDs: songIDs) {
+                playbackNotice = nil
+                objectWillChange.send()
+                return
+            }
             playRemotelyOrExplain(.playPlaylist(id: id))
             return
         }
@@ -444,13 +453,18 @@ final class LWAppCoordinator: ObservableObject {
 
     func playCollection(songIDs: [String]) {
         if let first = songIDs.first,
-           WLREWatchReceiver.shared.hasVerifiedLocalAsset(forTrack: first),
+           playback.hasLocalTrack(first),
            playLocalQueue(songIDs: songIDs) {
             playbackNotice = nil
             return
         }
         if playback.playbackMode == .companion, isPaired {
             if let first = songIDs.first {
+                if isReachable, playback.playStream(songID: first, queueIDs: songIDs) {
+                    playbackNotice = nil
+                    objectWillChange.send()
+                    return
+                }
                 playRemotelyOrExplain(.playSong(id: first))
             }
             return
@@ -694,34 +708,35 @@ final class LWAppCoordinator: ObservableObject {
         return tracks
     }
 
-    /// Resolves a playable stream URL for `songID`. Server Stream tries the
-    /// music server directly first; the paired iPhone is the fallback.
+    /// Resolves a playable stream URL for `songID`. The paired iPhone is the
+    /// first choice: it serves downloaded files over the local network.
     func requestStreamResource(songID: String) async -> WPEStreamResource? {
-        if serverStreamEnabled,
-           let resource = await LWServerStreamClient.shared.streamResource(songID: songID) {
-            return resource
-        }
-        guard isPaired else { return nil }
-        let requestID = UUID().uuidString
-        let body = LCWStreamRequest(requestID: requestID, songID: songID)
-        guard let envelope = try? LCWEnvelope(
-            type: .streamRequest,
-            originInstallationID: installationID,
-            destinationInstallationID: engine.peerDeviceID,
-            accountScope: accountScope,
-            expiresAt: Date().addingTimeInterval(15),
-            revision: nextRevision(),
-            body: body
-        ) else { return nil }
-        return await withCheckedContinuation { (continuation: CheckedContinuation<WPEStreamResource?, Never>) in
-            streamRequests[requestID] = continuation
-            sendLCW(envelope, mode: isReachable ? .interactive : .durable)
-            Task { [weak self] in
-                try? await Task.sleep(for: .seconds(12))
-                guard let self, let pending = self.streamRequests.removeValue(forKey: requestID) else { return }
-                pending.resume(returning: nil)
+        if isPaired, isReachable {
+            let requestID = UUID().uuidString
+            let body = LCWStreamRequest(requestID: requestID, songID: songID)
+            if let envelope = try? LCWEnvelope(
+                type: .streamRequest,
+                originInstallationID: installationID,
+                destinationInstallationID: engine.peerDeviceID,
+                accountScope: accountScope,
+                expiresAt: Date().addingTimeInterval(15),
+                revision: nextRevision(),
+                body: body
+            ) {
+                let resource = await withCheckedContinuation { (continuation: CheckedContinuation<WPEStreamResource?, Never>) in
+                    streamRequests[requestID] = continuation
+                    sendLCW(envelope, mode: .interactive)
+                    Task { [weak self] in
+                        try? await Task.sleep(for: .seconds(4))
+                        guard let self, let pending = self.streamRequests.removeValue(forKey: requestID) else { return }
+                        pending.resume(returning: nil)
+                    }
+                }
+                if let resource { return resource }
             }
         }
+        guard serverStreamEnabled else { return nil }
+        return await LWServerStreamClient.shared.streamResource(songID: songID)
     }
 
     /// Plays a song sent from the iPhone on the watch, using downloaded audio

@@ -20,8 +20,15 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSAppleMusicUsageDescription</key>
 	<string>Listenify plays the music in your Listenify library on this Apple Watch.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Listenify streams music from your paired iPhone over your local network.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

@@ -393,6 +393,20 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
         #endif
     }
 
+    /// Sends a dictionary immediately when the Watch is reachable.
+    @discardableResult
+    func sendRawInteractive(_ dictionary: [String: Any]) -> Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        lastSentAt = Date()
+        return simLink.send(dictionary: dictionary)
+        #else
+        guard let session, session.activationState == .activated, session.isReachable else { return false }
+        session.sendMessage(dictionary, replyHandler: nil, errorHandler: nil)
+        lastSentAt = Date()
+        return true
+        #endif
+    }
+
     /// Raw legacy LCW user info for compatibility messages.
     func sendRawUserInfo(_ dictionary: [String: Any]) throws {
         #if DEBUG && targetEnvironment(simulator)

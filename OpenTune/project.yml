@@ -353,6 +353,9 @@ targets:
         WKCompanionAppBundleIdentifier: com.opentune.ios
         WKRunsIndependentlyOfCompanionApp: true
         NSAppleMusicUsageDescription: "Listenify plays the music in your Listenify library on this Apple Watch."
+        NSLocalNetworkUsageDescription: "Listenify streams music from your paired iPhone over your local network."
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         UIBackgroundModes: [audio]
         WKBackgroundModes: [audio]
         # Independent playback keeps working with the wrist down and the

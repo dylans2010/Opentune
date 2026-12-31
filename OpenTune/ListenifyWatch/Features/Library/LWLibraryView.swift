@@ -540,7 +540,7 @@ struct LWAlbumDetailView: View {
                     }
                 }
             } footer: {
-                Text("Downloaded songs play on this Apple Watch; others play on your iPhone.")
+                Text("Downloaded songs play on this Apple Watch. Other library songs stream from your paired iPhone.")
                     .font(.system(.caption2, design: .rounded))
                     .foregroundStyle(LWPalette.secondaryText)
             }

@@ -2060,36 +2060,57 @@ final class WSEEngineCoordinator {
         try? session.sendRawUserInfo(dictionary)
     }
 
+    /// Local downloaded audio the paired Watch can stream from this iPhone.
+    func localWatchAudioURL(for songID: String) -> URL? {
+        library?.offline(songID)?.url
+    }
+
     private func handleStreamRequest(_ envelope: LCWEnvelope) {
         guard let request = try? envelope.decodePayload(LCWStreamRequest.self),
               !request.songID.isEmpty else { return }
         Task { @MainActor [weak self] in
+            guard let self else { return }
+            // The Watch is taking over playback; do not play on this iPhone too.
+            if let player = self.player, player.isPlaying { player.pause() }
             let body: LCWStreamResponse
-            do {
-                let stream = try await Innertube.shared.stream(request.songID)
-                body = LCWStreamResponse(
-                    requestID: request.requestID,
-                    songID: request.songID,
-                    url: stream.url.absoluteString,
-                    headers: stream.headers
-                )
-            } catch {
-                body = LCWStreamResponse(
-                    requestID: request.requestID,
-                    songID: request.songID,
-                    error: "The song could not be streamed."
-                )
+            var localStreamURL: URL?
+            if self.localWatchAudioURL(for: request.songID) != nil {
+                _ = await WatchAudioServer.shared.waitUntilReady(timeout: 0.4)
+                localStreamURL = WatchAudioServer.shared.streamURL(forSong: request.songID)
             }
-            guard let self,
-                  let reply = try? LCWEnvelope(
-                      type: .streamResponse,
-                      originInstallationID: WSEKeychain.installationID,
-                      destinationInstallationID: envelope.originInstallationID,
-                      accountScope: self.accountScope,
-                      body: body
-                  ),
-                  let dictionary = try? LCWCodec.dictionary(for: reply) else { return }
-            try? self.session.sendRawUserInfo(dictionary)
+            if let localStreamURL {
+                body = LCWStreamResponse(
+                    requestID: request.requestID,
+                    songID: request.songID,
+                    url: localStreamURL.absoluteString
+                )
+            } else {
+                do {
+                    let stream = try await Innertube.shared.stream(request.songID)
+                    body = LCWStreamResponse(
+                        requestID: request.requestID,
+                        songID: request.songID,
+                        url: stream.url.absoluteString,
+                        headers: stream.headers
+                    )
+                } catch {
+                    body = LCWStreamResponse(
+                        requestID: request.requestID,
+                        songID: request.songID,
+                        error: "The song could not be streamed."
+                    )
+                }
+            }
+            guard let reply = try? LCWEnvelope(
+                type: .streamResponse,
+                originInstallationID: WSEKeychain.installationID,
+                destinationInstallationID: envelope.originInstallationID,
+                accountScope: self.accountScope,
+                body: body
+            ), let dictionary = try? LCWCodec.dictionary(for: reply) else { return }
+            if !self.session.sendRawInteractive(dictionary) {
+                try? self.session.sendRawUserInfo(dictionary)
+            }
         }
     }
 
@@ -2102,6 +2123,12 @@ final class WSEEngineCoordinator {
             self.player = player
         }
         self.library = library
+        WatchAudioServer.shared.start { songID in
+            await MainActor.run {
+                guard let url = WSEEngineCoordinator.shared.localWatchAudioURL(for: songID) else { return nil }
+                return WatchAudioSource(url: url)
+            }
+        }
         guard playbackCancellables.isEmpty else { return }
         player.objectWillChange
             .debounce(for: .milliseconds(400), scheduler: RunLoop.main)
@@ -2271,7 +2298,9 @@ final class WSEEngineCoordinator {
             accountScope: accountScope,
             body: snapshot
         ), let dictionary = try? LCWCodec.dictionary(for: envelope) else { return }
-        try? session.sendRawUserInfo(dictionary)
+        if !session.sendRawInteractive(dictionary) {
+            try? session.sendRawUserInfo(dictionary)
+        }
         let signature = "\(snapshot.track?.id ?? "-")|\(snapshot.isPlaying)|\(snapshot.shuffleEnabled)|\(snapshot.repeatMode.rawValue)|\(snapshot.djEnabled)|\(snapshot.smartShuffleEnabled)|\(snapshot.isLiked)"
         lastPlaybackSignature = signature
     }
@@ -2285,7 +2314,9 @@ final class WSEEngineCoordinator {
             accountScope: accountScope,
             body: queue
         ), let dictionary = try? LCWCodec.dictionary(for: envelope) else { return }
-        try? session.sendRawUserInfo(dictionary)
+        if !session.sendRawInteractive(dictionary) {
+            try? session.sendRawUserInfo(dictionary)
+        }
         let signature = ([queue.currentTrackID ?? "-"] + queue.upcoming.map(\.id) + ["|"] + queue.history.map(\.id)).joined(separator: ",")
         lastQueueSignature = signature
     }

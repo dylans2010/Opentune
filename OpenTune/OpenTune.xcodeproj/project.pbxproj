@@ -1281,6 +1281,7 @@
 		EBA9AB13E132AED943D27AD0 /* SKUUnicodeFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1FABE32F84D70D02952C51C /* SKUUnicodeFolder.swift */; };
 		EBC64781DF0284C74FECC78D /* SKUStopTokenTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBF6705A86EBE0CF42E6A8D0 /* SKUStopTokenTable.swift */; };
 		EC053FE52897665918715EC1 /* ExplainLyricsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 739F256F11A2DC2611BE94FC /* ExplainLyricsSheet.swift */; };
+		EC091421833AD8F38F6F9171 /* WatchAudioServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44F6DFF98B0869805631916D /* WatchAudioServer.swift */; };
 		ED3DB5E892112E688D95DCD2 /* AppearanceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9DE174FADBA076DFDB59076 /* AppearanceView.swift */; };
 		ED663CDA85D61008A1ACC65F /* SCControlWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D0A301652F57983E580A404 /* SCControlWidgets.swift */; };
 		ED9C032CF13552D4F1A5F5AB /* SearchCacheStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC7E1F6B26C6D66B21AE1712 /* SearchCacheStore.swift */; };
@@ -1742,6 +1743,7 @@
 		44A4526F29D868A5EDA63495 /* SettingsLyricsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsLyricsView.swift; sourceTree = "<group>"; };
 		44A4AC6BCC180EC18DFDC341 /* SearchRecencyDecay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchRecencyDecay.swift; sourceTree = "<group>"; };
 		44CB6127EC854B03B8866575 /* MacPairingSheetPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacPairingSheetPresenter.swift; sourceTree = "<group>"; };
+		44F6DFF98B0869805631916D /* WatchAudioServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchAudioServer.swift; sourceTree = "<group>"; };
 		45078C2C01A037D2ACDA1286 /* SocialDebugView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialDebugView.swift; sourceTree = "<group>"; };
 		451521D316D95D670285DBB6 /* SKQMoodVocabulary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SKQMoodVocabulary.swift; sourceTree = "<group>"; };
 		45252FD7B7B6D3304CF10220 /* NowPlayingBackdrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingBackdrop.swift; sourceTree = "<group>"; };
@@ -2689,6 +2691,7 @@
 		114C52C2BCDFF6B4EF06844D /* WatchSync */ = {
 			isa = PBXGroup;
 			children = (
+				44F6DFF98B0869805631916D /* WatchAudioServer.swift */,
 				FCCADD7A062F7225BEA543C3 /* WatchSyncTestKit.swift */,
 				881F75663D6F11A06852FEBF /* WLRECoordinator.swift */,
 				19B718CB9310AF4608CEA41A /* WLRELibraryHost.swift */,
@@ -7083,6 +7086,7 @@
 				490E563D5C1572C303963452 /* WSETransaction.swift in Sources */,
 				5EFE7285D643184FAFB5332C /* WSETransferQueue.swift in Sources */,
 				3F5EBE389E202E43942F5794 /* WSEWatchDiagnosticsView.swift in Sources */,
+				EC091421833AD8F38F6F9171 /* WatchAudioServer.swift in Sources */,
 				C183DAB4F5F15B5A4B76214B /* WatchSyncTestKit.swift in Sources */,
 				DDA19A9940A732A595E61FF5 /* WhatsNewAnnouncement.swift in Sources */,
 				149054FC60F968984B19C8B9 /* WhatsNewCatalog.swift in Sources */,

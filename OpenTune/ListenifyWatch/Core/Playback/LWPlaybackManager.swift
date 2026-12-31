@@ -113,17 +113,16 @@ final class LWPlaybackManager: ObservableObject {
     // MARK: Applying authoritative state
 
     func apply(_ incoming: LCWPlaybackSnapshot) {
-        // A local session owns playback in Independent mode until the iPhone
-        // starts playing or the local queue ends. Paused snapshots from the
-        // iPhone must not overwrite an active local session.
-        if playbackMode == .independent, engine.isActive {
-            if incoming.isPlaying {
+        // A local session owns playback until the iPhone starts a different
+        // song. Paused or old snapshots must not stop a Watch song that is
+        // already playing.
+        if engine.isActive {
+            let localID = engine.currentItem?.songID
+            if incoming.isPlaying, incoming.playbackMode != .independent, incoming.track?.id != localID {
                 engine.stop()
             } else {
                 return
             }
-        } else if engine.isActive {
-            engine.stop()
         }
         var next = incoming
         // Correct for clock difference only in the direction that keeps the
@@ -219,13 +218,27 @@ final class LWPlaybackManager: ObservableObject {
     /// library order); only IDs that resolve to local files are kept in that
     /// same order. Returns false when the tapped song has no local file so the
     /// caller can fall back to a companion command.
+    /// True when this song has a playable file on the Watch. Checks one
+    /// track only, so non-local songs take the stream path without scanning
+    /// the whole library.
+    func hasLocalTrack(_ songID: String) -> Bool {
+        localResolver?(songID) != nil
+    }
+
     @discardableResult
     func playLocal(songID: String, queueIDs: [String]) -> Bool {
-        guard let resolver = localResolver else { return false }
+        guard let resolver = localResolver, let tapped = resolver(songID) else { return false }
         var items: [WPEQueueItem] = []
         var startIndex = -1
         for id in queueIDs {
-            guard let resolved = resolver(id) else { continue }
+            let resolved: WPEQueueItem
+            if id == songID {
+                resolved = tapped
+            } else if let candidate = resolver(id) {
+                resolved = candidate
+            } else {
+                continue
+            }
             if id == songID { startIndex = items.count }
             items.append(resolved)
         }

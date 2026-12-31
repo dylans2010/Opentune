@@ -125,6 +125,12 @@ struct LWManageSettingsView: View {
                             preferences.syncedTrackIDs = []
                         }
                     }
+                    if stream {
+                        // Keep Watch copies up to date so playback also works
+                        // when the iPhone is asleep or out of range.
+                        watchLibrary.start(library: library)
+                        watchLibrary.setAutomaticDownloadEnabled(true)
+                    }
                 }
             ))
             Picker("Playback Mode", selection: Binding(
@@ -178,7 +184,7 @@ struct LWManageSettingsView: View {
         } header: {
             Text("Playback & Storage")
         } footer: {
-            Text("Server Stream lets the Apple Watch search and resolve music directly from the server, even without this iPhone. Stream Music from iPhone keeps the watch storage empty and uses this iPhone as the player. With Independent Playback, Download to Watch downloads your full library to the watch in the background, even while the watch sleeps.")
+            Text("Server Stream lets the Apple Watch search and resolve music directly from the server, even without this iPhone. Stream Music from iPhone streams your library from this iPhone to this Watch over the local connection, without internet for songs downloaded on this iPhone. With Independent Playback, Download to Watch downloads your full library to the watch in the background, even while the watch sleeps.")
         }
     }
 

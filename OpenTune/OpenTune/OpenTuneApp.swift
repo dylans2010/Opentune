@@ -74,6 +74,9 @@ struct OpenTuneApp: App {
         // instead of seeing an empty cold-start player.
         player.restoreSession()
         AppPlaybackBridge.shared.register(player: player, library: library)
+        // Activate WatchConnectivity at launch, even when iOS wakes the app in
+        // the background to serve a stream request from the paired Watch.
+        LCWIntegrationCenter.shared.start(library: library)
         AdKitListenifyBridge.shared.start(player: player, library: library)
         LyricsLiveActivityController.shared.attach(player: player)
         let siriManager = SiriManager(player: player, library: library)
