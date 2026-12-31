@@ -179,7 +179,11 @@ final class WLREReplicationEngine {
     let transport: any WLRETransport
     let layout: WLREFilesystemLayout
     let accountID: String
+    /// Target watch device identifier (also the storage partition key).
     let deviceID: String
+    /// This iPhone's own device identifier. Inbound watch messages are
+    /// addressed to the iPhone, so they must be validated against this value.
+    let localDeviceID: String
     let replicationSessionID: UUID
     weak var host: (any WLRELibraryHost)?
 
@@ -197,12 +201,14 @@ final class WLREReplicationEngine {
     init(
         accountID: String,
         deviceID: String,
+        localDeviceID: String,
         store: WLREPersistentStore,
         transport: any WLRETransport,
         layout: WLREFilesystemLayout
     ) {
         self.accountID = accountID
         self.deviceID = deviceID
+        self.localDeviceID = localDeviceID
         self.store = store
         self.transport = transport
         self.layout = layout
@@ -347,7 +353,12 @@ final class WLREReplicationEngine {
                     try store.saveManifestPage(page, payload: data)
                 }
             }
-            let root = try builder.finish()
+            // The final pending page is sealed inside finish(); persist it
+            // through the same emit closure or the root points at a page
+            // that was never stored and the watch can never commit it.
+            let root = try builder.finish { page, data in
+                try store.saveManifestPage(page, payload: data)
+            }
             for reference in root.pageIndex {
                 store.appendEvent(
                     category: "manifest",
@@ -720,7 +731,7 @@ final class WLREReplicationEngine {
                 }
                 continue
             }
-            if remoteInFlight >= 2 { continue }
+            if remoteInFlight >= WLREConstants.defaultWindowFiles { continue }
             // 3. Ask the library host to download the authorized source.
             let outcome = host.requestRemoteDownload(trackID: entry.trackID)
             switch outcome {

@@ -189,6 +189,73 @@ struct OpenTuneApp: App {
                 }
             }
         }
+        // Simulator validation hook: import every audio file in a folder
+        // through the real import path, then start watch replication.
+        if let dirIndex = launchArgs.firstIndex(of: "-WSEImportLocalAudioDir"), dirIndex + 1 < launchArgs.count {
+            let importDir = launchArgs[dirIndex + 1]
+            Task { @MainActor in
+                let dirURL = URL(fileURLWithPath: importDir)
+                let urls = (try? FileManager.default.contentsOfDirectory(at: dirURL, includingPropertiesForKeys: nil)) ?? []
+                let audio = urls
+                    .filter { ["m4a", "mp3", "aac", "wav", "aif", "aiff", "flac", "caf"].contains($0.pathExtension.lowercased()) }
+                    .sorted { $0.lastPathComponent < $1.lastPathComponent }
+                var imported = 0
+                for url in audio {
+                    do {
+                        _ = try await library.importLocalAudio(from: url)
+                        imported += 1
+                    } catch {
+                        NSLog("WSE_TESTKIT importDirFailed=%@ error=%@", url.lastPathComponent, error.localizedDescription)
+                    }
+                }
+                NSLog("WSE_TESTKIT importedDir count=%d", imported)
+                LCWIntegrationCenter.shared.start(library: library)
+                WSEEngineCoordinator.shared.syncNow()
+            }
+        }
+        // Simulator validation hook: turn on Download to Watch through the
+        // same preference and replication engine the UI toggle uses.
+        if launchArgs.contains("-WSEEnableDownloadToWatch") {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2))
+                WSEEngineCoordinator.shared.updatePreferences { preferences in
+                    preferences.playbackMode = .independent
+                    preferences.automatic.downloadFullLibrary = true
+                    preferences.automatic.downloadNewEligibleMusic = true
+                }
+                let watchLibrary = WLRECoordinator.shared
+                watchLibrary.start(library: library)
+                watchLibrary.setAutomaticDownloadEnabled(true)
+                watchLibrary.downloadNow()
+                NSLog("WSE_TESTKIT downloadToWatch=1")
+            }
+        }
+        // Simulator validation hook: open Manage Watch to see the live card.
+        if launchArgs.contains("-WSEOpenManageWatch") {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2))
+                PlayerTransitionCoordinator.shared.dismissImmediately()
+                SiriNavigator.shared.open(tab: .home, [.settings(.deviceSync)])
+                try? await Task.sleep(for: .seconds(2))
+                NotificationCenter.default.post(name: .wseOpenManageWatch, object: nil)
+            }
+        }
+        // Simulator validation hook: play a local song and open Now Playing
+        // so the Apple Watch playback indicator can be checked on iPhone.
+        if launchArgs.contains("-WSEOpenNowPlaying") {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2))
+                if let song = library.allLibrarySongs.first(where: { $0.isLocalTrack }) ?? library.allLibrarySongs.first {
+                    player.play([song], source: .named("Library", icon: "music.note"))
+                    // Pause again: phone playback must not take over from music
+                    // that is playing on the Apple Watch.
+                    try? await Task.sleep(for: .seconds(1))
+                    player.pause()
+                }
+                try? await Task.sleep(for: .seconds(1))
+                NotificationCenter.default.post(name: .openTuneShowNowPlaying, object: nil)
+            }
+        }
         // Simulator validation hook: `-WSEPrepareLibraryTestContent` favorites
         // saved songs and creates a playlist through the real library API so
         // the sync test covers favorites and playlists too.

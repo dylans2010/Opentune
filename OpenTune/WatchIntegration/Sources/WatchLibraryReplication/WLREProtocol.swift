@@ -42,7 +42,7 @@ public enum WLREConstants {
 
     /// Adaptive transfer window defaults. These are engineering policies, not
     /// platform limits.
-    public static let defaultWindowFiles = 8
+    public static let defaultWindowFiles = 12
     public static let defaultWindowFilesConstrained = 3
     public static let defaultWindowBytes: Int64 = 512 * 1024 * 1024
 

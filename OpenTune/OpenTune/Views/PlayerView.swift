@@ -39,6 +39,7 @@ struct PlayerView: View, Equatable {
     @State private var pendingLinkRoute: Route?
     @ObservedObject private var artistCredits = ArtistCreditsObserver.shared
     @ObservedObject private var cleanMusic = CleanMusicEngine.shared
+    @State private var watchEngine = WSEEngineCoordinator.shared
     @State private var smartShuffleNotice: SmartShuffleNotice?
     @State private var smartShuffleTrigger = 0
     @State private var lyricsTranslationMessage: String?
@@ -870,6 +871,10 @@ struct PlayerView: View, Equatable {
                     value: song.videoId
                 )
 
+                if let watch = watchEngine.watchPlaybackSnapshot, watch.isPlaying, let track = watch.track {
+                    watchPlayingChip(track)
+                }
+
                 if let incoming = autoMixPending {
                     AutoMixNextLine(song: incoming, reduceMotion: reduceMotion)
                 }
@@ -885,6 +890,30 @@ struct PlayerView: View, Equatable {
                 playerErrorLabel
             }
         }
+    }
+
+    /// Clearly tells the user that the paired Apple Watch is playing music
+    /// itself (independent on-watch playback), with the song it is playing.
+    private func watchPlayingChip(_ track: LCWTrackSnapshot) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "applewatch.radiowaves.left.and.right")
+                .font(.caption.weight(.semibold))
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Playing on Apple Watch")
+                    .font(.caption.weight(.semibold))
+                Text(track.title)
+                    .font(.caption2)
+                    .foregroundStyle(adaptiveChromeTint.opacity(0.78))
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(adaptiveChromeTint)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .liquidGlass(in: Capsule(), tint: activeTint.opacity(0.2))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("now-playing-apple-watch")
     }
 
     private var isPreparingCleanMusic: Bool {

@@ -201,18 +201,30 @@ extension WLREWatchReceiver {
         Task { @MainActor in
             await self.runVerificationQueue()
             self.verificationRunning = false
+            // A file that arrived while the previous pass was finishing may
+            // have seen `verificationRunning == true` and skipped its wake-up.
+            // Re-check once so no staged asset is left waiting for another event.
+            if let store = self.store, let scope = self.accountScope,
+               store.verificationJobs(accountID: scope, deviceID: self.ownDeviceID).contains(where: { $0.state == .pending }) {
+                self.processVerificationJobsIfNeeded()
+            }
             WSEWatchBackgroundCoordinator.shared.sessionContentStateChanged()
         }
     }
 
     private func runVerificationQueue() async {
-        guard refreshIdentity(), let store, let scope = accountScope else { return }
-        let now = Date()
-        let jobs = store.verificationJobs(accountID: scope, deviceID: ownDeviceID)
-            .filter { $0.state == .pending && ($0.nextAttemptAt == nil || $0.nextAttemptAt! <= now) }
-        for job in jobs {
-            if Task.isCancelled { break }
-            await processVerificationJob(job)
+        // Batches arrive together: keep draining until every pending job has
+        // been verified or rejected, including jobs added while this pass ran.
+        while true {
+            guard refreshIdentity(), let store, let scope = accountScope else { return }
+            let now = Date()
+            let jobs = store.verificationJobs(accountID: scope, deviceID: ownDeviceID)
+                .filter { $0.state == .pending && ($0.nextAttemptAt == nil || $0.nextAttemptAt! <= now) }
+            if jobs.isEmpty { return }
+            for job in jobs {
+                if Task.isCancelled { return }
+                await processVerificationJob(job)
+            }
         }
     }
 

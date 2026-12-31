@@ -10,7 +10,8 @@ enum OnLaunchBoardState {
     )
 
     static var hasSeenOnboarding: Bool {
-        storage.hasSeenWelcome
+        if ProcessInfo.processInfo.arguments.contains("-WSESkipOnboarding") { return true }
+        return storage.hasSeenWelcome
     }
 }
 

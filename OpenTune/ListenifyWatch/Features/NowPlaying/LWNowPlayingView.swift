@@ -4,14 +4,26 @@ import SwiftUI
 /// restores a cached track or queue.
 struct LWNowPlayingView: View {
     @EnvironmentObject private var app: LWAppCoordinator
+
+    var body: some View {
+        // Observe the playback manager itself: `app.playback` is a nested
+        // ObservableObject, so changes to its snapshot must refresh this view
+        // or on-watch playback never appears while the screen is open.
+        LWNowPlayingContent(playback: app.playback)
+    }
+}
+
+private struct LWNowPlayingContent: View {
+    @EnvironmentObject private var app: LWAppCoordinator
+    @ObservedObject var playback: LWPlaybackManager
     @ObservedObject private var cache = LWArtworkCache.shared
 
     @State private var isScrubbing = false
     @State private var scrubValue: Double = 0
 
     private var playbackArtworkID: String? {
-        if let id = app.playback.snapshot?.track?.artworkID, !id.isEmpty { return id }
-        if let trackID = app.playback.snapshot?.track?.id {
+        if let id = playback.snapshot?.track?.artworkID, !id.isEmpty { return id }
+        if let trackID = playback.snapshot?.track?.id {
             return app.library.tracks.first(where: { $0.id == trackID })?.track.artworkID
         }
         return nil
@@ -19,9 +31,12 @@ struct LWNowPlayingView: View {
 
     var body: some View {
         Group {
-            if let track = app.playback.snapshot?.track {
+            if let track = playback.snapshot?.track {
                 VStack(spacing: 6) {
                     artwork
+                    if playback.isIndependent {
+                        watchPlayingBadge
+                    }
                     VStack(spacing: 1) {
                         Text(track.title)
                             .font(.system(.footnote, design: .rounded).weight(.semibold))
@@ -47,7 +62,7 @@ struct LWNowPlayingView: View {
                     )
                     LWPrimaryButton(title: "Refresh", systemImage: "arrow.clockwise") {
                         app.refreshConnection()
-                        app.playback.refresh()
+                        playback.refresh()
                     }
                 }
                 .padding(.horizontal, 6)
@@ -56,20 +71,39 @@ struct LWNowPlayingView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationTitle("Now Playing")
         .task {
-            app.playback.beginTicking()
+            playback.beginTicking()
             requestPlaybackArtwork()
         }
-        .onDisappear { app.playback.endTicking() }
-        .onChange(of: app.playback.snapshot?.track?.artworkID) { _ in
+        .onDisappear { playback.endTicking() }
+        .onChange(of: playback.snapshot?.track?.artworkID) { _ in
             requestPlaybackArtwork()
         }
-        .onChange(of: app.playback.snapshot?.track?.id) { _ in
+        .onChange(of: playback.snapshot?.track?.id) { _ in
             requestPlaybackArtwork()
         }
     }
 
+    /// Clear status so the wearer can see the music is playing on this Apple
+    /// Watch itself, not on the paired iPhone.
+    private var watchPlayingBadge: some View {
+        HStack(spacing: 4) {
+            Image(systemName: playback.isPlaying ? "applewatch.radiowaves.left.and.right" : "applewatch")
+                .font(.system(size: 10, weight: .semibold))
+            Text(playback.isPlaying ? "Playing on Apple Watch" : "Paused on Apple Watch")
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(LWPalette.accent.opacity(playback.isPlaying ? 0.85 : 0.35), in: Capsule())
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("watch-now-playing-badge")
+    }
+
     private var emptyMessage: String {
-        if app.playback.playbackMode == .independent {
+        if playback.playbackMode == .independent {
             return "Pick a downloaded song in the Library to play it on this Apple Watch."
         }
         return app.isReachable
@@ -96,8 +130,8 @@ struct LWNowPlayingView: View {
     }
 
     private func progressBar(track: LCWTrackSnapshot) -> some View {
-        let duration = max(app.playback.duration, track.duration, 1)
-        let position = isScrubbing ? scrubValue : min(app.playback.position, duration)
+        let duration = max(playback.duration, track.duration, 1)
+        let position = isScrubbing ? scrubValue : min(playback.position, duration)
         return VStack(spacing: 2) {
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
@@ -116,7 +150,7 @@ struct LWNowPlayingView: View {
                         }
                         .onEnded { _ in
                             isScrubbing = false
-                            app.playback.seek(to: scrubValue)
+                            playback.seek(to: scrubValue)
                             LWHaptics.scrubTick()
                         }
                 )
@@ -141,7 +175,7 @@ struct LWNowPlayingView: View {
         HStack(spacing: 18) {
             Button {
                 LWHaptics.tap()
-                app.playback.previous()
+                playback.previous()
             } label: {
                 Image(systemName: "backward.fill")
                     .font(.system(size: 16))
@@ -152,21 +186,21 @@ struct LWNowPlayingView: View {
 
             Button {
                 LWHaptics.tap()
-                app.playback.toggle()
+                playback.toggle()
             } label: {
                 ZStack {
                     Circle().fill(Color.white).frame(width: 38, height: 38)
-                    Image(systemName: app.playback.isPlaying ? "pause.fill" : "play.fill")
+                    Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(.black)
                 }
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(app.playback.isPlaying ? "Pause" : "Play")
+            .accessibilityLabel(playback.isPlaying ? "Pause" : "Play")
 
             Button {
                 LWHaptics.tap()
-                app.playback.next()
+                playback.next()
             } label: {
                 Image(systemName: "forward.fill")
                     .font(.system(size: 16))

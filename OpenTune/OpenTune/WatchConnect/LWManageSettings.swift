@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// "Manage Watch": Apple Watch controls on the iPhone. Every row drives a
@@ -8,13 +9,18 @@ struct LWManageSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var library: Library
     @State private var engine = WSEEngineCoordinator.shared
+    @State private var watchLibrary = WLRECoordinator.shared
     @State private var showPairing = false
     @State private var confirmUnpair = false
     @State private var confirmRemoveAudio = false
+    private let downloadRefreshTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         List {
             if engine.isPaired {
+                if downloadToWatchEnabled {
+                    liveDownloadSection
+                }
                 deviceSection
                 playbackAndStorageSection
                 syncSection
@@ -42,6 +48,12 @@ struct LWManageSettingsView: View {
             engine.setAccountID(accountID)
             engine.start(library: library)
             engine.refreshHealthReport()
+            watchLibrary.start(library: library)
+            watchLibrary.refreshProgress()
+        }
+        .onReceive(downloadRefreshTimer) { _ in
+            guard downloadToWatchEnabled else { return }
+            watchLibrary.refreshProgress()
         }
         .fullScreenCover(isPresented: $showPairing) {
             LCWPairingSetupView(accountID: accountID)
@@ -133,6 +145,14 @@ struct LWManageSettingsView: View {
                                 preferences.automatic.downloadNewEligibleMusic = true
                             }
                         }
+                        // Drive the real watch library replication engine, not
+                        // only the preference: enabling starts downloads now.
+                        watchLibrary.start(library: library)
+                        watchLibrary.setAutomaticDownloadEnabled(enabled)
+                        if enabled {
+                            watchLibrary.downloadNow()
+                        }
+                        NSLog("WSE_TESTKIT downloadToWatch=%d", enabled ? 1 : 0)
                     }
                 ))
             }
@@ -159,6 +179,19 @@ struct LWManageSettingsView: View {
             Text("Playback & Storage")
         } footer: {
             Text("Server Stream lets the Apple Watch search and resolve music directly from the server, even without this iPhone. Stream Music from iPhone keeps the watch storage empty and uses this iPhone as the player. With Independent Playback, Download to Watch downloads your full library to the watch in the background, even while the watch sleeps.")
+        }
+    }
+
+    private var downloadToWatchEnabled: Bool {
+        engine.state.preferences.playbackMode == .independent
+            && (engine.state.preferences.automatic.downloadFullLibrary ?? false)
+    }
+
+    private var liveDownloadSection: some View {
+        Section {
+            WLRELiveDownloadCard(status: watchLibrary.liveStatus)
+                .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+                .listRowBackground(Color.clear)
         }
     }
 
@@ -209,5 +242,81 @@ struct LWManageSettingsView: View {
     private func update(_ mutate: @escaping (inout LCWSyncPreferences) -> Void) {
         engine.updatePreferences(mutate)
         WSESyncScheduler.shared.scheduleNextIfNeeded()
+    }
+}
+
+/// Liquid Glass live status shown while Download to Watch is on. Every value
+/// comes from the persisted replication ledger, so it reflects real progress
+/// into the Apple Watch: current song, next song and overall progress.
+struct WLRELiveDownloadCard: View {
+    let status: WLRELiveDownloadStatus
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "applewatch.radiowaves.left.and.right")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppTheme.accent)
+                Text("Downloading to Apple Watch")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppTheme.primaryText)
+                Spacer(minLength: 0)
+                if status.isActive {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .tint(AppTheme.accent)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Current song")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(AppTheme.subtle)
+                    .textCase(.uppercase)
+                Text(status.currentTitle ?? status.phase)
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(AppTheme.primaryText)
+                    .lineLimit(1)
+                if let artist = status.currentArtist, !artist.isEmpty {
+                    Text(artist)
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                        .lineLimit(1)
+                }
+            }
+
+            if let next = status.nextTitle, !next.isEmpty {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.right.circle")
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.textAccent)
+                    Text("Next: \(next)")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subtle)
+                        .lineLimit(1)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                ProgressView(value: min(1, max(0, status.fraction)))
+                    .tint(AppTheme.accent)
+                HStack {
+                    Text(status.total > 0 ? "\(status.completed) of \(status.total) songs" : status.phase)
+                    Spacer(minLength: 0)
+                    Text("\(Int((status.fraction * 100).rounded()))%")
+                        .monospacedDigit()
+                }
+                .font(.caption2)
+                .foregroundStyle(AppTheme.subtle)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .liquidGlass(
+            in: RoundedRectangle(cornerRadius: 24, style: .continuous),
+            tint: AppTheme.accent.opacity(0.12)
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("download-to-watch-live-card")
     }
 }

@@ -465,6 +465,9 @@ struct LCWAppleWatchSection: View {
             engine.session.refreshState()
             engine.refreshHealthReport()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .wseOpenManageWatch)) { _ in
+            if engine.isPaired { showManagement = true }
+        }
         .fullScreenCover(isPresented: $showSetup) {
             LCWPairingSetupView(accountID: cloud.currentAccountID?.description)
                 .environmentObject(library)

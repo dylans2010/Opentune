@@ -63,7 +63,9 @@ struct LWApp: App {
                     if ProcessInfo.processInfo.arguments.contains("-WSEPlayFirstSong") {
                         Task { @MainActor in
                             for _ in 0..<40 {
-                                if let first = coordinator.library.tracks.first(where: { $0.track.isAvailableOffline })?.track
+                                let preferred = coordinator.library.tracks.first(where: { $0.track.isAvailableOffline && $0.track.title.hasPrefix("Long") })?.track
+                                if let first = preferred
+                                    ?? coordinator.library.tracks.first(where: { $0.track.isAvailableOffline })?.track
                                     ?? coordinator.library.tracks.first?.track {
                                     coordinator.playSong(songID: first.id)
                                     NSLog("WSE_TESTKIT standalonePlay song=%@", first.title)

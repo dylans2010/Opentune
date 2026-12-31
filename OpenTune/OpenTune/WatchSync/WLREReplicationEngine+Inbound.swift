@@ -10,7 +10,9 @@ extension WLREReplicationEngine {
     /// a follow-up reconciliation pass can make progress.
     func handleIncomingEnvelope(_ envelope: WLRETransportEnvelope) async -> Bool {
         let now = Date()
-        let context = WLREValidationContext(now: now, localDeviceID: deviceID, accountID: accountID)
+        // Watch-originated envelopes target the iPhone's own device ID, not
+        // the watch device ID used for the replication partition.
+        let context = WLREValidationContext(now: now, localDeviceID: localDeviceID, accountID: accountID)
         do {
             try envelope.validate(context)
         } catch {

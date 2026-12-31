@@ -459,7 +459,7 @@ public struct WLREAdaptiveTransferWindow: Codable, Sendable, Equatable {
     public init(
         maxOutstandingFiles: Int = WLREConstants.defaultWindowFiles,
         maxOutstandingBytes: Int64 = WLREConstants.defaultWindowBytes,
-        floorFiles: Int = 1,
+        floorFiles: Int = 10,
         ceilingFiles: Int = 16
     ) {
         self.floorFiles = max(1, floorFiles)

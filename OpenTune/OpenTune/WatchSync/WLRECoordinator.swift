@@ -6,6 +6,20 @@ import OpenTuneCore
 import OSLog
 import UIKit
 
+/// Live status for the Download to Watch card: which song is downloading
+/// now, which comes next, and how far the whole library has got.
+struct WLRELiveDownloadStatus: Sendable, Equatable {
+    var phase = "Waiting"
+    var currentTitle: String?
+    var currentArtist: String?
+    var nextTitle: String?
+    var nextArtist: String?
+    var completed = 0
+    var total = 0
+    var fraction = 0.0
+    var isActive = false
+}
+
 /// One song that is not offline-ready, shown in Download Details.
 struct WLREProblemTrack: Identifiable, Sendable, Equatable {
     let id: String
@@ -39,6 +53,7 @@ final class WLRECoordinator {
     // MARK: Observable state
 
     private(set) var progress = WLREProgressSnapshot()
+    private(set) var liveStatus = WLRELiveDownloadStatus()
     private(set) var automaticDownloadEnabled = true
     private(set) var paused = false
     private(set) var isReconciling = false
@@ -194,6 +209,7 @@ final class WLRECoordinator {
             let engine = WLREReplicationEngine(
                 accountID: accountScope,
                 deviceID: deviceID,
+                localDeviceID: WSEKeychain.installationID,
                 store: store,
                 transport: transport,
                 layout: layout
@@ -299,7 +315,8 @@ final class WLRECoordinator {
     }
 
     func setAutomaticDownloadEnabled(_ enabled: Bool) {
-        guard isConfigured, accountScope != nil, isWatchPaired else { return }
+        refreshIdentity()
+        guard accountScope != nil, isWatchPaired else { return }
         guard automaticDownloadEnabled != enabled else { return }
         automaticDownloadEnabled = enabled
         savePreferences()
@@ -511,10 +528,12 @@ final class WLRECoordinator {
     func refreshProgress() {
         guard let engine else {
             progress = WLREProgressSnapshot()
+            liveStatus = WLRELiveDownloadStatus()
             return
         }
         let snapshot = engine.progressSnapshot()
         progress = snapshot
+        liveStatus = makeLiveStatus(engine: engine, snapshot: snapshot)
         health = WLREHealthMonitor.evaluate(
             summary: snapshot.ledger,
             completion: snapshot.completion,
@@ -525,6 +544,62 @@ final class WLRECoordinator {
             lastError: snapshot.lastError
         )
         lastHealthReasons = health.reasons
+    }
+
+    private func makeLiveStatus(engine: WLREReplicationEngine, snapshot: WLREProgressSnapshot) -> WLRELiveDownloadStatus {
+        let revision = engine.store.intValue(forKey: WLREReplicationEngine.Keys.revision) ?? 0
+        let ledger = engine.store.fetchLedger(accountID: engine.accountID, deviceID: engine.deviceID)
+        let remaining = ledger
+            .filter { $0.desiredRevision == revision && $0.eligibility.isEligible && !$0.isAvailableOfflineOnWatch }
+            .sorted { lhs, rhs in
+                lhs.createdAt == rhs.createdAt ? lhs.assetID < rhs.assetID : lhs.createdAt < rhs.createdAt
+            }
+        let active = remaining.filter {
+            $0.transportState == .submitted || $0.preparationState == .downloading
+        }
+        let ordered = active + remaining.filter { entry in !active.contains(entry) }
+        let current = ordered.first
+        let next = ordered.dropFirst().first
+        let total = snapshot.ledger.eligibleAssets
+        let completed = snapshot.ledger.verifiedOfflineAssets
+        let fraction: Double
+        if total > 0 {
+            fraction = min(1, max(0, Double(completed) / Double(total)))
+        } else {
+            fraction = snapshot.completion.barrierPassed ? 1 : 0
+        }
+        let phase: String
+        if remaining.isEmpty {
+            phase = total > 0 ? "All songs are on Apple Watch" : "Waiting for your library"
+        } else if active.contains(where: { $0.transportState == .submitted }) {
+            phase = "Sending to Apple Watch"
+        } else if active.contains(where: { $0.preparationState == .downloading }) {
+            phase = "Downloading to iPhone"
+        } else if remaining.contains(where: { $0.preparationState == .prepared }) {
+            phase = "Preparing to send"
+        } else {
+            phase = "Preparing songs"
+        }
+        func song(_ entry: WLREAssetLedgerEntry?) -> (String?, String?) {
+            guard let entry else { return (nil, nil) }
+            if let cached = songCache[entry.trackID] {
+                return (cached.title, cached.artist)
+            }
+            return (entry.trackID, nil)
+        }
+        let currentSong = song(current)
+        let nextSong = song(next)
+        return WLRELiveDownloadStatus(
+            phase: phase,
+            currentTitle: currentSong.0,
+            currentArtist: currentSong.1,
+            nextTitle: nextSong.0,
+            nextArtist: nextSong.1,
+            completed: completed,
+            total: total,
+            fraction: fraction,
+            isActive: automaticDownloadEnabled && !paused && !remaining.isEmpty
+        )
     }
 
     func diagnosticsSnapshot() -> WLREDiagnosticsSnapshot {

@@ -1128,6 +1128,12 @@ final class LWAppCoordinator: ObservableObject {
             accountScope: paired ? engine.accountScope : nil,
             knownInstallations: paired ? engine.knownDeviceIDs : []
         )
+        // The receiver is started before pairing exists. Once pairing completes,
+        // configure its store immediately so incoming replicated assets are
+        // accepted instead of dropped until the next connection event.
+        if paired, !WLREWatchReceiver.shared.isConfigured {
+            WLREWatchReceiver.shared.refreshIdentity()
+        }
         let next = resolvedAppState()
         if appState != next { appState = next }
         updateWidgetIfNeeded()
