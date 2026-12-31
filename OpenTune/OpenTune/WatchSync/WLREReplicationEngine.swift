@@ -544,16 +544,52 @@ final class WLREReplicationEngine {
             let changed = repaired.filter { originalByAsset[$0.assetID] != $0 }
             if !changed.isEmpty {
                 try? await Self.offMain {
-                    for entry in changed { try store.saveLedger(entry) }
+                    try store.transaction {
+                        for entry in changed { try store.saveLedger(entry) }
+                    }
                 }
-                for entry in changed {
-                    let repairedOffline = entry.isAvailableOfflineOnWatch && originalByAsset[entry.assetID]?.isAvailableOfflineOnWatch == false
-                    if repairedOffline {
-                        completeAssetTransportJobs(assetID: entry.assetID, version: entry.assetVersion, now: now)
-                        store.appendEvent(category: "inventory", name: WLREEventName.inventoryReconciled, assetID: entry.assetID, text: "repairedFromInventory")
-                    } else if originalByAsset[entry.assetID]?.isAvailableOfflineOnWatch == true {
-                        resetAssetTransportJobs(assetID: entry.assetID, version: entry.assetVersion)
-                        store.appendEvent(category: "inventory", name: WLREEventName.recoveryInconsistencyDetected, assetID: entry.assetID, text: "missingFromWatchInventory")
+                let offlineKeys = Set(changed.compactMap { entry -> String? in
+                    guard entry.isAvailableOfflineOnWatch, originalByAsset[entry.assetID]?.isAvailableOfflineOnWatch == false else { return nil }
+                    return "\(entry.assetID)\u{1F}\(entry.assetVersion)"
+                })
+                let missingKeys = Set(changed.compactMap { entry -> String? in
+                    guard originalByAsset[entry.assetID]?.isAvailableOfflineOnWatch == true else { return nil }
+                    return "\(entry.assetID)\u{1F}\(entry.assetVersion)"
+                })
+                let repairedOfflineAssets = Set(changed.compactMap { entry -> String? in
+                    guard entry.isAvailableOfflineOnWatch, originalByAsset[entry.assetID]?.isAvailableOfflineOnWatch == false else { return nil }
+                    return entry.assetID
+                })
+                let missingAssets = Set(changed.compactMap { entry -> String? in
+                    guard originalByAsset[entry.assetID]?.isAvailableOfflineOnWatch == true else { return nil }
+                    return entry.assetID
+                })
+                try? await Self.offMain {
+                    try? store.transaction {
+                        if !offlineKeys.isEmpty || !missingKeys.isEmpty {
+                            for var job in store.fetchTransportJobs(accountID: accountID, deviceID: deviceID) where job.kind == .libraryAudioAsset {
+                                guard let assetID = job.assetID, let version = job.assetVersion else { continue }
+                                let key = "\(assetID)\u{1F}\(version)"
+                                if offlineKeys.contains(key), job.state != .completed {
+                                    job.state = .completed
+                                    job.completedAt = now
+                                    job.updatedAt = now
+                                    job.nextRetryDate = nil
+                                    try? store.saveTransportJob(job)
+                                    store.releaseReservations(operationID: job.operationID)
+                                } else if missingKeys.contains(key), job.state != .submitted {
+                                    store.releaseReservations(operationID: job.operationID)
+                                    store.deleteTransportJob(operationID: job.operationID)
+                                }
+                            }
+                        }
+                        for entry in changed {
+                            if repairedOfflineAssets.contains(entry.assetID) {
+                                store.appendEvent(category: "inventory", name: WLREEventName.inventoryReconciled, assetID: entry.assetID, text: "repairedFromInventory")
+                            } else if missingAssets.contains(entry.assetID) {
+                                store.appendEvent(category: "inventory", name: WLREEventName.recoveryInconsistencyDetected, assetID: entry.assetID, text: "missingFromWatchInventory")
+                            }
+                        }
                     }
                 }
                 ledger = store.fetchLedger(accountID: accountID, deviceID: deviceID)
@@ -574,7 +610,7 @@ final class WLREReplicationEngine {
             if schedulingAllowed && !removalSuppressed {
                 lifecycleStage = "preparation"
                 await preparePendingAssets(now: now)
-                ensureAudioTransportJobs(root: root, now: now)
+                await ensureAudioTransportJobs(root: root, now: now)
                 _ = machine.apply(.workQueued)
             }
 
@@ -644,50 +680,75 @@ final class WLREReplicationEngine {
 
     // MARK: - Recovery
 
+    private struct RecoverySummary: Sendable {
+        var expired = 0
+        var recovered = 0
+        var resetJobs = 0
+    }
+
     /// Deterministic reconciliation of persisted inconsistencies. Idempotent.
+    /// Runs off the main actor so a large library cannot stall the UI.
     private func performRecovery(now: Date) async {
-        let expired = store.expireReservations(now: now)
-        if expired > 0 {
-            store.recordRecovery(kind: "staleStorageReservations", detail: "expired=\(expired)", outcome: "released", accountID: accountID, deviceID: deviceID, resolved: true, now: now)
-            metrics.recoveries += 1
-        }
-        let revision = store.intValue(forKey: Keys.revision) ?? 0
-        let ledger = store.fetchLedger(accountID: accountID, deviceID: deviceID)
-        var recoveredCount = 0
-        for var entry in ledger where !entry.isAvailableOfflineOnWatch {
-            // A prepared asset whose source file disappeared is prepared again.
-            if entry.preparationState == .prepared, let path = entry.sourceFilePath, !FileManager.default.fileExists(atPath: path) {
-                entry.preparationState = .pending
-                entry.transportState = .none
-                entry.updatedAt = now
-                try? store.saveLedger(entry)
-                recoveredCount += 1
-                store.recordRecovery(kind: "preparedSourceMissing", detail: "asset=\(entry.assetID)", outcome: "requeuedPreparation", accountID: accountID, deviceID: deviceID, resolved: true, now: now)
-                resetAssetTransportJobs(assetID: entry.assetID, version: entry.assetVersion)
+        let store = self.store
+        let accountID = self.accountID
+        let deviceID = self.deviceID
+        let revisionKey = Keys.revision
+        let summary = (try? await Self.offMain { () throws -> RecoverySummary in
+            var summary = RecoverySummary()
+            summary.expired = store.expireReservations(now: now)
+            if summary.expired > 0 {
+                store.recordRecovery(kind: "staleStorageReservations", detail: "expired=\(summary.expired)", outcome: "released", accountID: accountID, deviceID: deviceID, resolved: true, now: now)
             }
-            if entry.preparationState == .verifyingSource || entry.preparationState == .resolvingSource {
-                entry.preparationState = .pending
-                entry.updatedAt = now
-                try? store.saveLedger(entry)
-                recoveredCount += 1
-                store.recordRecovery(kind: "interruptedPreparation", detail: "asset=\(entry.assetID)", outcome: "requeuedPreparation", accountID: accountID, deviceID: deviceID, resolved: true, now: now)
+            let revision = store.intValue(forKey: revisionKey) ?? 0
+            let ledger = store.fetchLedger(accountID: accountID, deviceID: deviceID)
+            var resetKeys: Set<String> = []
+            try store.transaction {
+                for var entry in ledger where !entry.isAvailableOfflineOnWatch {
+                    // A prepared asset whose source file disappeared is prepared again.
+                    if entry.preparationState == .prepared, let path = entry.sourceFilePath, !FileManager.default.fileExists(atPath: path) {
+                        entry.preparationState = .pending
+                        entry.transportState = .none
+                        entry.updatedAt = now
+                        try? store.saveLedger(entry)
+                        summary.recovered += 1
+                        store.recordRecovery(kind: "preparedSourceMissing", detail: "asset=\(entry.assetID)", outcome: "requeuedPreparation", accountID: accountID, deviceID: deviceID, resolved: true, now: now)
+                        resetKeys.insert("\(entry.assetID)\u{1F}\(entry.assetVersion)")
+                    }
+                    if entry.preparationState == .verifyingSource || entry.preparationState == .resolvingSource {
+                        entry.preparationState = .pending
+                        entry.updatedAt = now
+                        try? store.saveLedger(entry)
+                        summary.recovered += 1
+                        store.recordRecovery(kind: "interruptedPreparation", detail: "asset=\(entry.assetID)", outcome: "requeuedPreparation", accountID: accountID, deviceID: deviceID, resolved: true, now: now)
+                    }
+                    if entry.transportState == .submitted {
+                        // Transport is outstanding. The pump reconciles submitted jobs
+                        // that leave the system queue without a receipt; the watch
+                        // inventory resolves a lost acknowledgement.
+                    }
+                    if entry.desiredRevision != revision && entry.eligibility.isEligible && !entry.isAvailableOfflineOnWatch {
+                        // Old revision, not confirmed offline: the ledger will be
+                        // replaced when the new revision is applied.
+                        continue
+                    }
+                }
+                if !resetKeys.isEmpty {
+                    for job in store.fetchTransportJobs(accountID: accountID, deviceID: deviceID) where job.kind == .libraryAudioAsset && job.state != .submitted {
+                        guard let assetID = job.assetID, let version = job.assetVersion, resetKeys.contains("\(assetID)\u{1F}\(version)") else { continue }
+                        store.releaseReservations(operationID: job.operationID)
+                        store.deleteTransportJob(operationID: job.operationID)
+                        summary.resetJobs += 1
+                    }
+                }
             }
-            if entry.transportState == .submitted {
-                // Transport is outstanding. The pump reconciles submitted jobs
-                // that leave the system queue without a receipt; the watch
-                // inventory resolves a lost acknowledgement.
+            if summary.recovered > 0 {
+                store.appendEvent(category: "recovery", name: WLREEventName.recoveryInconsistencyResolved, number: Double(summary.recovered), text: "preparationJobsRequeued")
             }
-            if entry.desiredRevision != revision && entry.eligibility.isEligible && !entry.isAvailableOfflineOnWatch {
-                // Old revision, not confirmed offline: the ledger will be
-                // replaced when the new revision is applied.
-                continue
-            }
-        }
-        if recoveredCount > 0 {
-            metrics.recoveries += recoveredCount
-            store.appendEvent(category: "recovery", name: WLREEventName.recoveryInconsistencyResolved, number: Double(recoveredCount), text: "preparationJobsRequeued")
-        }
-        // Manifest page receipts that were "requested" are retried by the pump.
+            // Manifest page receipts that were "requested" are retried by the pump.
+            return summary
+        }) ?? RecoverySummary()
+        if summary.expired > 0 { metrics.recoveries += 1 }
+        if summary.recovered > 0 { metrics.recoveries += summary.recovered }
     }
 
     // MARK: - Preparation
@@ -904,80 +965,75 @@ final class WLREReplicationEngine {
         }
     }
 
-    private func ensureAudioTransportJobs(root: WLREManifestRoot, now: Date) {
+    private func ensureAudioTransportJobs(root: WLREManifestRoot, now: Date) async {
+        let store = self.store
+        let accountID = self.accountID
+        let deviceID = self.deviceID
+        let replicationSessionID = self.replicationSessionID
         let revision = root.libraryRevision
-        let ledger = store.fetchLedger(accountID: accountID, deviceID: deviceID)
-        for var entry in ledger where entry.desiredRevision == revision
-            && entry.eligibility.isEligible
-            && !entry.isAvailableOfflineOnWatch
-            && entry.preparationState == .prepared
-            && entry.transportState != .submitted
-            && entry.transportState != .completed {
-            guard let path = entry.sourceFilePath, FileManager.default.fileExists(atPath: path) else {
-                entry.preparationState = .pending
-                entry.transportState = .none
-                entry.updatedAt = now
-                try? store.saveLedger(entry)
-                continue
-            }
-            let key = jobDedupKey(kind: .libraryAudioAsset, manifestID: nil, pageIndex: nil, assetID: entry.assetID, assetVersion: entry.assetVersion)
-            if let existing = store.fetchTransportJob(dedupKey: key) {
-                // A failed job becomes due again through the pump. A completed
-                // job without offline state means the watch has not confirmed
-                // yet; the inventory protocol will resolve it.
-                if existing.state == .cancelled {
-                    store.deleteTransportJob(operationID: existing.operationID)
-                } else {
-                    if existing.state == .failed, entry.transportState == .none {
-                        entry.transportState = .failed
-                        entry.nextRetryDate = existing.nextRetryDate
-                        entry.updatedAt = now
-                        try? store.saveLedger(entry)
-                    }
-                    continue
-                }
-            }
-            let job = WLRETransportJob(
-                replicationSessionID: replicationSessionID,
-                accountID: accountID,
-                targetDeviceID: deviceID,
-                kind: .libraryAudioAsset,
-                assetID: entry.assetID,
-                assetVersion: entry.assetVersion,
-                sourceFilePath: path,
-                expectedByteCount: entry.expectedByteCount,
-                sha256: entry.expectedSHA256
-            )
+        let result = try? await Self.offMain { () throws -> String? in
+            var failure: String?
             do {
-                try store.saveTransportJob(job)
-                entry.transportState = .queued
-                entry.updatedAt = now
-                try store.saveLedger(entry)
-                store.appendEvent(category: "transport", name: WLREEventName.transportJobPersisted, assetID: entry.assetID, operationID: job.operationID.uuidString, number: entry.expectedByteCount.map(Double.init))
+                try store.transaction {
+                    let ledger = store.fetchLedger(accountID: accountID, deviceID: deviceID)
+                    for var entry in ledger where entry.desiredRevision == revision
+                        && entry.eligibility.isEligible
+                        && !entry.isAvailableOfflineOnWatch
+                        && entry.preparationState == .prepared
+                        && entry.transportState != .submitted
+                        && entry.transportState != .completed {
+                        guard let path = entry.sourceFilePath, FileManager.default.fileExists(atPath: path) else {
+                            entry.preparationState = .pending
+                            entry.transportState = .none
+                            entry.updatedAt = now
+                            try? store.saveLedger(entry)
+                            continue
+                        }
+                        let key = [accountID, deviceID, WLREMessageKind.libraryAudioAsset.rawValue, "", "", entry.assetID, entry.assetVersion].joined(separator: "|")
+                        if let existing = store.fetchTransportJob(dedupKey: key) {
+                            // A failed job becomes due again through the pump. A completed
+                            // job without offline state means the watch has not confirmed
+                            // yet; the inventory protocol will resolve it.
+                            if existing.state == .cancelled {
+                                store.deleteTransportJob(operationID: existing.operationID)
+                            } else {
+                                if existing.state == .failed, entry.transportState == .none {
+                                    entry.transportState = .failed
+                                    entry.nextRetryDate = existing.nextRetryDate
+                                    entry.updatedAt = now
+                                    try? store.saveLedger(entry)
+                                }
+                                continue
+                            }
+                        }
+                        let job = WLRETransportJob(
+                            replicationSessionID: replicationSessionID,
+                            accountID: accountID,
+                            targetDeviceID: deviceID,
+                            kind: .libraryAudioAsset,
+                            assetID: entry.assetID,
+                            assetVersion: entry.assetVersion,
+                            sourceFilePath: path,
+                            expectedByteCount: entry.expectedByteCount,
+                            sha256: entry.expectedSHA256
+                        )
+                        do {
+                            try store.saveTransportJob(job)
+                            entry.transportState = .queued
+                            entry.updatedAt = now
+                            try store.saveLedger(entry)
+                            store.appendEvent(category: "transport", name: WLREEventName.transportJobPersisted, assetID: entry.assetID, operationID: job.operationID.uuidString, number: entry.expectedByteCount.map(Double.init))
+                        } catch {
+                            failure = WLREFailureClassifier.classify(error).category.summary
+                        }
+                    }
+                }
             } catch {
-                lastReconcileError = WLREFailureClassifier.classify(error).category.summary
+                failure = WLREFailureClassifier.classify(error).category.summary
             }
+            return failure
         }
-    }
-
-    private func completeAssetTransportJobs(assetID: String, version: String, now: Date) {
-        let jobs = store.fetchTransportJobs(accountID: accountID, deviceID: deviceID)
-        for var job in jobs where job.kind == .libraryAudioAsset && job.assetID == assetID && job.assetVersion == version && job.state != .completed {
-            job.state = .completed
-            job.completedAt = now
-            job.updatedAt = now
-            job.nextRetryDate = nil
-            try? store.saveTransportJob(job)
-            store.releaseReservations(operationID: job.operationID)
-        }
-    }
-
-    private func resetAssetTransportJobs(assetID: String, version: String) {
-        let jobs = store.fetchTransportJobs(accountID: accountID, deviceID: deviceID)
-        for job in jobs where job.kind == .libraryAudioAsset && job.assetID == assetID && job.assetVersion == version && job.state != .submitted {
-            store.releaseReservations(operationID: job.operationID)
-            store.deleteTransportJob(operationID: job.operationID)
-        }
+        if let failure = result ?? nil { lastReconcileError = failure }
     }
 
     private func priority(_ kind: WLREMessageKind) -> Int {
