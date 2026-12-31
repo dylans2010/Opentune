@@ -124,7 +124,7 @@ struct LWSettingsView: View {
             Section {
                 widgetInstruction(
                     "Watch Face",
-                    "Touch and hold the watch face, tap Edit, then choose Complications and add Listenify."
+                    "Pick a color and screen in Watch Faces on this watch or in Manage Watch on iPhone. Then touch and hold the watch face, tap Edit, tap Complications, add Listenify and choose Follow Watch Face."
                 )
                 widgetInstruction(
                     "Control Center",

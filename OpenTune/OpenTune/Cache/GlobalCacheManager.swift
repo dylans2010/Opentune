@@ -216,9 +216,9 @@ actor ArtworkCache {
         return data
     }
 
-    func prefetch(urlStrings: [String], pixelSize: Int) async {
+    func prefetch(urlStrings: [String], pixelSize: Int, limit: Int = 16) async {
         guard await BackgroundWorkCoordinator.shared.shouldAllowAutomaticPrefetch() else { return }
-        for raw in urlStrings.prefix(16) {
+        for raw in urlStrings.prefix(max(0, limit)) {
             if Task.isCancelled { return }
             guard await BackgroundWorkCoordinator.shared.shouldAllowAutomaticPrefetch() else { return }
             guard let url = Optional(raw).artworkAt(pixelSize) else { continue }
@@ -227,20 +227,32 @@ actor ArtworkCache {
         }
     }
 
-    func pinLibraryArtwork(urlStrings: [String], pixelSizes: [Int], revision: Int) async {
+    /// Pins every song cover, playlist cover, custom playlist cover and saved
+    /// artist picture to the disk cache at the sizes the library screens use.
+    /// Work runs in small paced batches and stops at once when the CPU
+    /// safeguard or background policy asks for quiet.
+    func pinLibraryArtwork(
+        urlStrings: [String],
+        pixelSizes: [Int],
+        revision: Int,
+        cardURLStrings: [String] = []
+    ) async {
         if let latestLibraryArtworkPinRevision, revision < latestLibraryArtworkPinRevision { return }
         latestLibraryArtworkPinRevision = revision
         var work: [(url: URL, size: Int, hash: String)] = []
         var seen = Set<String>()
-        for raw in urlStrings where !raw.isEmpty {
-            for size in pixelSizes {
-                guard let url = Optional(raw).artworkAt(size) else { continue }
-                let key = Self.cacheKey(for: url, maxPixelSize: size)
-                let hash = "\(CacheStorage.fnv1a(key))"
-                guard seen.insert(hash).inserted else { continue }
-                work.append((url, size, hash))
-            }
+        func append(_ raw: String, _ size: Int) {
+            guard !raw.isEmpty, let url = Optional(raw).artworkAt(size) else { return }
+            let key = Self.cacheKey(for: url, maxPixelSize: size)
+            let hash = "\(CacheStorage.fnv1a(key))"
+            guard seen.insert(hash).inserted else { return }
+            work.append((url, size, hash))
         }
+        for raw in urlStrings {
+            for size in pixelSizes { append(raw, size) }
+        }
+        // Playlist covers and saved artist pictures use the card size.
+        for raw in cardURLStrings { append(raw, Art.card) }
         let currentPins = Set(work.map(\.hash))
         if pinnedKeys != currentPins {
             pinnedKeys = currentPins
@@ -261,6 +273,8 @@ actor ArtworkCache {
                     }
                 }
             }
+            // Pace disk and network work so the UI thread stays fully free.
+            try? await Task.sleep(for: .milliseconds(30))
         }
     }
 
@@ -432,7 +446,14 @@ actor CacheWarmupCoordinator {
     ) {
         warmupTask?.cancel()
         warmupTask = Task(priority: .utility) {
-            try? await Task.sleep(for: .milliseconds(650))
+            // Wait until the first frame and navigation settle before warmup.
+            try? await Task.sleep(for: .milliseconds(1500))
+            guard !Task.isCancelled else { return }
+            guard await BackgroundWorkCoordinator.shared.shouldAllowAutomaticPrefetch() else { return }
+
+            // Prepare the provider visitor session early so the first stream
+            // and search request does not pay for it.
+            await Innertube.shared.prepare()
             guard !Task.isCancelled else { return }
             guard await BackgroundWorkCoordinator.shared.shouldAllowAutomaticPrefetch() else { return }
 
@@ -448,15 +469,25 @@ actor CacheWarmupCoordinator {
             }
             guard !Task.isCancelled else { return }
 
+            let playlistCardURLs = playlists.flatMap { playlist -> [String] in
+                if let custom = Library.customArtworkURL(for: playlist) { return [custom.absoluteString] }
+                return Array(playlist.covers.prefix(4))
+            }
+            let libraryCardURLs = Array(
+                (playlistCardURLs
+                    + savedArtists.compactMap(\.thumbnailUrl)
+                    + savedCollections.compactMap(\.thumbnailUrl))
+                    .prefix(600)
+            )
             let cardURLs = Array(
                 (recentSongs.prefix(8).compactMap(\.thumbnailUrl)
                     + savedCollections.prefix(6).compactMap(\.thumbnailUrl)
-                    + playlists.prefix(6).flatMap { $0.covers.prefix(1) }
-                    + savedArtists.prefix(4).compactMap(\.thumbnailUrl))
-                    .prefix(16)
+                    + Array(playlistCardURLs.prefix(16))
+                    + savedArtists.prefix(8).compactMap(\.thumbnailUrl))
+                    .prefix(24)
             )
             if !cardURLs.isEmpty {
-                await ArtworkCache.shared.prefetch(urlStrings: cardURLs, pixelSize: Art.card)
+                await ArtworkCache.shared.prefetch(urlStrings: cardURLs, pixelSize: Art.card, limit: 24)
             }
             guard !Task.isCancelled else { return }
 
@@ -483,12 +514,14 @@ actor CacheWarmupCoordinator {
                 )
             }
             guard !Task.isCancelled else { return }
-            let libraryArtwork = librarySongs.compactMap(\.thumbnailUrl)
-            if !libraryArtwork.isEmpty {
+            guard await BackgroundWorkCoordinator.shared.shouldAllowAutomaticPrefetch() else { return }
+            let libraryArtwork = Array(librarySongs.prefix(1500).compactMap(\.thumbnailUrl))
+            if !libraryArtwork.isEmpty || !libraryCardURLs.isEmpty {
                 await ArtworkCache.shared.pinLibraryArtwork(
                     urlStrings: libraryArtwork,
-                    pixelSizes: [Art.row, Art.card, Art.player],
-                    revision: libraryRevision
+                    pixelSizes: [Art.row, Art.card],
+                    revision: libraryRevision,
+                    cardURLStrings: libraryCardURLs
                 )
             }
         }
@@ -590,9 +623,9 @@ final class GlobalCacheManager: ObservableObject {
         let current = player.current
         let upcoming = Array(player.upNext.prefix(4))
         let recent = Array(library.recent.prefix(10))
-        let playlists = Array(library.playlists.prefix(8))
-        let savedCollections = Array(library.saved.prefix(8))
-        let savedArtists = Array(library.savedArtists.prefix(6))
+        let playlists = Array(library.playlists)
+        let savedCollections = Array(library.saved.prefix(200))
+        let savedArtists = Array(library.savedArtists)
         Task(priority: .utility) {
             await CacheWarmupCoordinator.shared.scheduleWarmup(
                 currentSong: current,
@@ -610,26 +643,48 @@ final class GlobalCacheManager: ObservableObject {
 
     private func observeLibraryArtworkChanges(_ library: Library) {
         guard libraryArtworkCancellable == nil else { return }
-        libraryArtworkFingerprint = Self.libraryArtworkFingerprint(for: library.allLibrarySongs)
-        libraryArtworkCancellable = library.$allLibrarySongs
-            .debounce(for: .seconds(3), scheduler: RunLoop.main)
-            .sink { songs in
-                let fingerprint = Self.libraryArtworkFingerprint(for: songs)
-                guard fingerprint != self.libraryArtworkFingerprint else { return }
-                self.libraryArtworkFingerprint = fingerprint
-                let revision = library.revision
-                Task(priority: .utility) {
-                    await ArtworkCache.shared.pinLibraryArtwork(
-                        urlStrings: songs.compactMap(\.thumbnailUrl),
-                        pixelSizes: [Art.row, Art.card, Art.player],
-                        revision: revision
-                    )
+        libraryArtworkFingerprint = Self.libraryArtworkFingerprint(
+            songs: library.allLibrarySongs,
+            playlists: library.playlists,
+            savedArtists: library.savedArtists
+        )
+        libraryArtworkCancellable = Publishers.CombineLatest3(
+            library.$allLibrarySongs,
+            library.$playlists,
+            library.$savedArtists
+        )
+        .debounce(for: .seconds(3), scheduler: RunLoop.main)
+        .sink { [weak self] songs, playlists, savedArtists in
+            guard let self else { return }
+            let fingerprint = Self.libraryArtworkFingerprint(songs: songs, playlists: playlists, savedArtists: savedArtists)
+            guard fingerprint != self.libraryArtworkFingerprint else { return }
+            self.libraryArtworkFingerprint = fingerprint
+            let revision = library.revision
+            Task(priority: .utility) {
+                let playlistCards = playlists.flatMap { playlist -> [String] in
+                    if let custom = Library.customArtworkURL(for: playlist) { return [custom.absoluteString] }
+                    return Array(playlist.covers.prefix(4))
                 }
+                let cardURLs = Array((playlistCards + savedArtists.compactMap(\.thumbnailUrl)).prefix(600))
+                await ArtworkCache.shared.pinLibraryArtwork(
+                    urlStrings: Array(songs.prefix(1500).compactMap(\.thumbnailUrl)),
+                    pixelSizes: [Art.row, Art.card],
+                    revision: revision,
+                    cardURLStrings: cardURLs
+                )
             }
+        }
     }
 
-    private static func libraryArtworkFingerprint(for songs: [Song]) -> String {
-        CacheStorage.fnv1a(songs.map { "\($0.videoId):\($0.thumbnailUrl ?? "")" }.joined(separator: "|"))
+    private static func libraryArtworkFingerprint(
+        songs: [Song],
+        playlists: [LocalPlaylist],
+        savedArtists: [SavedArtist]
+    ) -> String {
+        let songPart = songs.map { "\($0.videoId):\($0.thumbnailUrl ?? "")" }.joined(separator: "|")
+        let playlistPart = playlists.map { "\($0.id):\($0.covers.joined(separator: ",")):\($0.customArtworkPath ?? "")" }.joined(separator: "|")
+        let artistPart = savedArtists.map { "\($0.browseId):\($0.thumbnailUrl ?? "")" }.joined(separator: "|")
+        return CacheStorage.fnv1a("\(songPart)#\(playlistPart)#\(artistPart)")
     }
 
     static func translationTiers(

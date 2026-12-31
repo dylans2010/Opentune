@@ -74,6 +74,22 @@ struct SearchResultsContent: View, Equatable {
             if songs.count >= 5 { break }
         }
         player.prewarmSearchResults(songs)
+        var artworkRequests: [SearchITunesArtworkRequest] = []
+        if let topEntity = snapshot.topResult?.entity, let request = topEntity.itunesArtworkRequest {
+            artworkRequests.append(request)
+        }
+        for section in snapshot.sections.prefix(6) {
+            for result in section.results.prefix(8) {
+                if let request = result.entity.itunesArtworkRequest {
+                    artworkRequests.append(request)
+                }
+            }
+        }
+        if !artworkRequests.isEmpty {
+            Task(priority: .utility) {
+                await SearchITunesArtworkStore.shared.prewarm(artworkRequests)
+            }
+        }
     }
 
     @ViewBuilder

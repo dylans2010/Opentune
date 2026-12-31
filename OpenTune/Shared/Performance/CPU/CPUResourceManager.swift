@@ -77,6 +77,79 @@ struct CPUSamplingCadence: Sendable {
     }
 }
 
+/// Watches the CPU load over time and escalates protection before the app can
+/// become a runaway process. The thresholds are deliberately conservative:
+/// one hot frame does nothing, sustained load pauses optional work, and a
+/// backgrounded app that is not playing audio gets the tightest limits.
+struct CPUSafeguard: Equatable, Sendable {
+    private(set) var level: CPUProtectionLevel = .normal
+    private var highStreak = 0
+    private var criticalStreak = 0
+    private var calmStreak = 0
+    private var moderateStreak = 0
+
+    mutating func ingest(percent: Double, lifecycle: LifecycleCondition) -> CPUProtectionLevel {
+        let background = lifecycle == .backgroundIdle
+        let highThreshold = background ? 15.0 : 65.0
+        let criticalThreshold = background ? 35.0 : 90.0
+        let calmThreshold = background ? 4.0 : 25.0
+        let needed = background ? 2 : 3
+
+        func raise(_ next: CPUProtectionLevel) {
+            if next > level { level = next }
+        }
+
+        if percent >= criticalThreshold {
+            criticalStreak += 1
+            highStreak += 1
+            calmStreak = 0
+            moderateStreak = 0
+            if criticalStreak >= needed {
+                raise(.emergency)
+            } else if highStreak >= 2 {
+                raise(.protected)
+            } else {
+                raise(.elevated)
+            }
+            return level
+        }
+        if percent >= highThreshold {
+            highStreak += 1
+            criticalStreak = 0
+            calmStreak = 0
+            moderateStreak = 0
+            if highStreak >= needed {
+                raise(.protected)
+            } else {
+                raise(.elevated)
+            }
+            return level
+        }
+        highStreak = 0
+        criticalStreak = 0
+        if percent <= calmThreshold {
+            calmStreak += 1
+            moderateStreak = 0
+            if calmStreak >= 2 {
+                level = .normal
+                calmStreak = 0
+            }
+            return level
+        }
+        calmStreak = 0
+        moderateStreak += 1
+        if moderateStreak >= 5, level > .normal {
+            level = CPUProtectionLevel(rawValue: level.rawValue - 1) ?? .normal
+            moderateStreak = 0
+        }
+        return level
+    }
+
+    mutating func reset() {
+        self = CPUSafeguard()
+    }
+}
+
 @MainActor
 final class CPUResourceManager {
     private let coordinator: PerformanceCoordinator
@@ -84,10 +157,13 @@ final class CPUResourceManager {
     private let readCPUTime: @Sendable () -> TimeInterval?
     private var sampler = CPUUsageSampler()
     private var cadence: CPUSamplingCadence
+    private var safeguard = CPUSafeguard()
     private var samplingTask: Task<Void, Never>?
     private(set) var lastPercent: Double?
+    private(set) var protectionLevel: CPUProtectionLevel = .normal
     private(set) var recentPercents = BoundedRingBuffer<Double>(capacity: 32)
     var onSample: (@MainActor (_ percent: Double, _ lifecycle: LifecycleCondition) -> Void)?
+    var onProtectionChange: (@MainActor (_ previous: CPUProtectionLevel, _ current: CPUProtectionLevel, _ lifecycle: LifecycleCondition) -> Void)?
 
     init(
         coordinator: PerformanceCoordinator,
@@ -107,6 +183,11 @@ final class CPUResourceManager {
         guard samplingTask == nil else { return }
         sampler.reset()
         cadence.reset()
+        safeguard.reset()
+        protectionLevel = .normal
+        if coordinator.state.context.cpuProtection != .normal {
+            coordinator.update { $0.context.cpuProtection = .normal }
+        }
         _ = takeSample()
         samplingTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -121,8 +202,13 @@ final class CPUResourceManager {
     func suspendSampling() {
         samplingTask?.cancel()
         samplingTask = nil
-        if coordinator.state.context.isCPUContended {
-            coordinator.update { $0.context.isCPUContended = false }
+        safeguard.reset()
+        protectionLevel = .normal
+        if coordinator.state.context.isCPUContended || coordinator.state.context.cpuProtection != .normal {
+            coordinator.update {
+                $0.context.isCPUContended = false
+                $0.context.cpuProtection = .normal
+            }
         }
     }
 
@@ -134,10 +220,21 @@ final class CPUResourceManager {
         recentPercents.append(percent)
         cadence.ingest(percent: percent)
         let contended = cadence.isContended
-        if coordinator.state.context.isCPUContended != contended {
-            coordinator.update { $0.context.isCPUContended = contended }
+        let lifecycle = coordinator.state.lifecycle
+        let nextLevel = safeguard.ingest(percent: percent, lifecycle: lifecycle)
+        let levelChanged = nextLevel != protectionLevel
+        let previousLevel = protectionLevel
+        protectionLevel = nextLevel
+        if coordinator.state.context.isCPUContended != contended || coordinator.state.context.cpuProtection != nextLevel {
+            coordinator.update {
+                $0.context.isCPUContended = contended
+                $0.context.cpuProtection = nextLevel
+            }
         }
-        onSample?(percent, coordinator.state.lifecycle)
+        onSample?(percent, lifecycle)
+        if levelChanged {
+            onProtectionChange?(previousLevel, nextLevel, lifecycle)
+        }
         return percent
     }
 }

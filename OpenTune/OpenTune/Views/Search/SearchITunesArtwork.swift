@@ -15,12 +15,22 @@ struct SearchITunesArtworkRequest: Hashable, Sendable {
     let title: String
     let artist: String
     let country: String
+    /// Provider image used while the cover lookup runs and as the final
+    /// fallback when every cover source has no match.
+    let fallbackURL: String?
 
-    init(kind: SearchITunesArtworkKind, title: String, artist: String, country: String? = nil) {
+    init(
+        kind: SearchITunesArtworkKind,
+        title: String,
+        artist: String,
+        country: String? = nil,
+        fallbackURL: String? = nil
+    ) {
         self.kind = kind
         self.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         self.artist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
         self.country = (country ?? Locale.current.region?.identifier ?? "US").uppercased()
+        self.fallbackURL = fallbackURL
     }
 
     var cacheKey: String {
@@ -29,57 +39,148 @@ struct SearchITunesArtworkRequest: Hashable, Sendable {
 }
 
 extension SearchEntity {
-    /// The iTunes lookup for this entity, or nil for kinds iTunes does not
-    /// publish (playlists, radio stations, metadata records).
+    /// The cover lookup for this entity, or nil for kinds that have no cover
+    /// (radio stations, metadata records).
     var itunesArtworkRequest: SearchITunesArtworkRequest? {
+        let providerImage: String? = {
+            guard let artworkURL, !artworkURL.isEmpty else { return nil }
+            if kind == .artist { return artworkURL }
+            return ArtistArtworkRegistry.isArtistArtwork(artworkURL) ? nil : artworkURL
+        }()
         switch kind {
         case .song:
-            return SearchITunesArtworkRequest(kind: .song, title: title, artist: artistName)
+            return SearchITunesArtworkRequest(kind: .song, title: title, artist: artistName, fallbackURL: providerImage)
         case .album:
-            return SearchITunesArtworkRequest(kind: .album, title: albumName ?? title, artist: artistName)
+            return SearchITunesArtworkRequest(kind: .album, title: albumName ?? title, artist: artistName, fallbackURL: providerImage)
         case .artist:
-            return SearchITunesArtworkRequest(kind: .artist, title: title, artist: title)
+            return SearchITunesArtworkRequest(kind: .artist, title: title, artist: title, fallbackURL: providerImage)
         case .playlist:
-            return SearchITunesArtworkRequest(kind: .playlist, title: title, artist: artistName)
+            return SearchITunesArtworkRequest(kind: .playlist, title: title, artist: artistName, fallbackURL: providerImage)
         case .radioStation, .musicMetadata:
             return nil
         }
     }
 }
 
+/// Resolves search covers from several public sources so a missing iTunes
+/// match never leaves a placeholder:
+/// 1. iTunes Search API (best title and artist match)
+/// 2. Deezer Search API (song, album, artist and playlist images)
+/// 3. MusicBrainz release search + Cover Art Archive front cover
+/// 4. The provider image passed in `fallbackURL`
+/// Results are cached in memory and on disk; misses expire so they can retry.
 actor SearchITunesArtworkStore {
     static let shared = SearchITunesArtworkStore()
 
     private var cache: [String: String] = [:]
-    private var missing: Set<String> = []
+    private var missingUntil: [String: Date] = [:]
     private var inflight: [String: Task<String?, Never>] = [:]
+    private var didLoadDisk = false
+    private static let missTTL: TimeInterval = 600
+    private static let diskURL: URL = {
+        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        return base.appendingPathComponent("search-artwork-urls.json")
+    }()
 
     func cachedURL(for request: SearchITunesArtworkRequest) -> String? {
-        cache[request.cacheKey]
+        loadDiskIfNeeded()
+        return cache[request.cacheKey]
     }
 
     func resolve(_ request: SearchITunesArtworkRequest) async -> String? {
+        loadDiskIfNeeded()
         let key = request.cacheKey
         if let cached = cache[key] { return cached }
-        if missing.contains(key) { return nil }
-        if let task = inflight[key] { return await task.value }
+        if let until = missingUntil[key], until > Date() {
+            return request.fallbackURL
+        }
+        if let task = inflight[key] {
+            if let value = await task.value { return value }
+            return request.fallbackURL
+        }
         let task = Task { await Self.fetchURL(for: request) }
         inflight[key] = task
         let value = await task.value
         inflight[key] = nil
         if let value {
             cache[key] = value
-        } else {
-            missing.insert(key)
+            missingUntil.removeValue(forKey: key)
+            persist()
+            return value
         }
-        return value
+        missingUntil[key] = Date().addingTimeInterval(Self.missTTL)
+        return request.fallbackURL
+    }
+
+    /// Warms covers for the results a Search screen is about to show so the
+    /// images appear with the rows instead of after a delay.
+    func prewarm(_ requests: [SearchITunesArtworkRequest]) async {
+        guard await BackgroundWorkCoordinator.shared.shouldAllowAutomaticPrefetch() else { return }
+        var unique: [SearchITunesArtworkRequest] = []
+        var seen = Set<String>()
+        for request in requests where !request.title.isEmpty {
+            if seen.insert(request.cacheKey).inserted { unique.append(request) }
+            if unique.count >= 16 { break }
+        }
+        guard !unique.isEmpty else { return }
+        await withTaskGroup(of: Void.self) { group in
+            for request in unique {
+                group.addTask {
+                    _ = await self.resolve(request)
+                }
+            }
+        }
+    }
+
+    private func loadDiskIfNeeded() {
+        guard !didLoadDisk else { return }
+        didLoadDisk = true
+        guard let data = try? Data(contentsOf: Self.diskURL),
+              let decoded = try? JSONDecoder().decode([String: String].self, from: data) else { return }
+        for (key, value) in decoded where cache[key] == nil {
+            cache[key] = value
+        }
+    }
+
+    private func persist() {
+        let snapshot = cache
+        let url = Self.diskURL
+        Task.detached(priority: .utility) {
+            guard let data = try? JSONEncoder().encode(snapshot) else { return }
+            try? data.write(to: url, options: .atomic)
+        }
     }
 
     private static func fetchURL(for request: SearchITunesArtworkRequest) async -> String? {
         guard !request.title.isEmpty else { return nil }
+        if let primary = await raceProviders(for: request) { return primary }
+        if request.kind != .artist, let archive = await coverArtArchiveURL(for: request) {
+            return archive
+        }
+        return nil
+    }
+
+    /// Runs iTunes and Deezer at the same time and takes the first image
+    /// that arrives. Both sources filter by title and artist before matching.
+    private static func raceProviders(for request: SearchITunesArtworkRequest) async -> String? {
+        await withTaskGroup(of: String?.self, returning: String?.self) { group in
+            group.addTask { await lookupITunes(request) }
+            group.addTask { await lookupDeezer(request) }
+            while let candidate = await group.next() {
+                if let url = candidate {
+                    group.cancelAll()
+                    return url
+                }
+            }
+            return nil
+        }
+    }
+
+    private static func lookupITunes(_ request: SearchITunesArtworkRequest) async -> String? {
         if request.kind == .artist {
-            // Only an iTunes artist portrait is allowed here. Never fall back to
-            // an album cover, which would show the wrong kind of image.
+            // Only an iTunes artist portrait is allowed here. Never fall back
+            // to an album cover, which would show the wrong kind of image.
             return await lookup(request, entity: "musicArtist", titleKey: nil)
         }
         let entity: String
@@ -96,6 +197,148 @@ actor SearchITunesArtworkStore {
             titleKey = "artistName"
         }
         return await lookup(request, entity: entity, titleKey: titleKey)
+    }
+
+    private static func lookupDeezer(_ request: SearchITunesArtworkRequest) async -> String? {
+        let wantedTitle = normalized(request.title)
+        let wantedArtist = normalized(request.artist)
+        guard !wantedTitle.isEmpty else { return nil }
+        let term: String
+        let endpoint: String
+        switch request.kind {
+        case .artist:
+            term = request.title
+            endpoint = "https://api.deezer.com/search/artist"
+        case .album:
+            term = [request.title, request.artist].filter { !$0.isEmpty }.joined(separator: " ")
+            endpoint = "https://api.deezer.com/search/album"
+        case .playlist:
+            term = [request.title, request.artist].filter { !$0.isEmpty }.joined(separator: " ")
+            endpoint = "https://api.deezer.com/search/playlist"
+        case .song:
+            term = [request.title, request.artist].filter { !$0.isEmpty }.joined(separator: " ")
+            endpoint = "https://api.deezer.com/search"
+        }
+        var components = URLComponents(string: endpoint)
+        components?.queryItems = [
+            URLQueryItem(name: "q", value: term),
+            URLQueryItem(name: "limit", value: "6"),
+        ]
+        guard let url = components?.url else { return nil }
+        var urlRequest = URLRequest(url: url, timeoutInterval: 5)
+        urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
+        guard let (data, response) = try? await OpenTuneNetwork.apiSession.data(for: urlRequest),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let results = root["data"] as? [[String: Any]] else {
+            return nil
+        }
+        var best: (score: Int, url: String)?
+        for result in results {
+            var rawURL: String?
+            var candidateTitle = ""
+            var candidateArtist = ""
+            switch request.kind {
+            case .artist:
+                candidateTitle = (result["name"] as? String) ?? ""
+                rawURL = (result["picture_xl"] as? String) ?? (result["picture_big"] as? String)
+            case .playlist:
+                candidateTitle = (result["title"] as? String) ?? ""
+                candidateArtist = ((result["user"] as? [String: Any])?["name"] as? String) ?? ""
+                rawURL = (result["picture_xl"] as? String) ?? (result["picture_big"] as? String)
+            case .album:
+                candidateTitle = (result["title"] as? String) ?? ""
+                candidateArtist = ((result["artist"] as? [String: Any])?["name"] as? String) ?? ""
+                rawURL = (result["cover_xl"] as? String) ?? (result["cover_big"] as? String)
+            case .song:
+                candidateTitle = (result["title"] as? String) ?? ""
+                candidateArtist = ((result["artist"] as? [String: Any])?["name"] as? String) ?? ""
+                let album = result["album"] as? [String: Any]
+                rawURL = (album?["cover_xl"] as? String) ?? (album?["cover_big"] as? String)
+            }
+            guard let raw = rawURL, let artwork = validHTTPS(raw) else { continue }
+            let candidateNormalizedTitle = normalized(candidateTitle)
+            guard !candidateNormalizedTitle.isEmpty else { continue }
+            var score = 0
+            if candidateNormalizedTitle == wantedTitle {
+                score += 3
+            } else if candidateNormalizedTitle.contains(wantedTitle) || wantedTitle.contains(candidateNormalizedTitle) {
+                score += 1
+            } else {
+                continue
+            }
+            if request.kind != .artist, !wantedArtist.isEmpty, !candidateArtist.isEmpty {
+                let candidateNormalizedArtist = normalized(candidateArtist)
+                if candidateNormalizedArtist == wantedArtist {
+                    score += 2
+                } else if candidateNormalizedArtist.contains(wantedArtist) || wantedArtist.contains(candidateNormalizedArtist) {
+                    score += 1
+                } else {
+                    continue
+                }
+            }
+            if best == nil || score > (best?.score ?? 0) {
+                best = (score, artwork)
+            }
+        }
+        guard let match = best?.url else { return nil }
+        if request.kind != .artist, ArtistArtworkRegistry.isArtistArtwork(match) { return nil }
+        return match
+    }
+
+    /// Last cover source: MusicBrainz release search and the Cover Art Archive
+    /// front image. Only used for songs, albums and playlists.
+    private static func coverArtArchiveURL(for request: SearchITunesArtworkRequest) async -> String? {
+        let title = request.title.replacingOccurrences(of: "\"", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return nil }
+        let artist = request.artist.replacingOccurrences(of: "\"", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        var query = "release:\"\(title)\""
+        if !artist.isEmpty { query += " AND artist:\"\(artist)\"" }
+        var components = URLComponents(string: "https://musicbrainz.org/ws/2/release/")
+        components?.queryItems = [
+            URLQueryItem(name: "query", value: query),
+            URLQueryItem(name: "fmt", value: "json"),
+            URLQueryItem(name: "limit", value: "3"),
+        ]
+        guard let url = components?.url else { return nil }
+        var urlRequest = URLRequest(url: url, timeoutInterval: 5)
+        urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
+        urlRequest.setValue("Listenify/1.0 (https://listenify.app)", forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await OpenTuneNetwork.apiSession.data(for: urlRequest),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let releases = root["releases"] as? [[String: Any]] else {
+            return nil
+        }
+        for release in releases.prefix(3) {
+            guard let id = release["id"] as? String, !id.isEmpty,
+                  let artURL = URL(string: "https://coverartarchive.org/release/\(id)") else { continue }
+            var artRequest = URLRequest(url: artURL, timeoutInterval: 4)
+            artRequest.setValue("application/json", forHTTPHeaderField: "Accept")
+            artRequest.setValue("Listenify/1.0 (https://listenify.app)", forHTTPHeaderField: "User-Agent")
+            guard let (artData, artResponse) = try? await OpenTuneNetwork.apiSession.data(for: artRequest),
+                  (artResponse as? HTTPURLResponse)?.statusCode == 200,
+                  let artRoot = try? JSONSerialization.jsonObject(with: artData) as? [String: Any],
+                  let images = artRoot["images"] as? [[String: Any]] else { continue }
+            let front = images.filter { ($0["front"] as? Bool) == true }
+            let ordered = front + images.filter { ($0["front"] as? Bool) != true }
+            for image in ordered {
+                let thumbnails = image["thumbnails"] as? [String: Any]
+                let raw = (thumbnails?["large"] as? String)
+                    ?? (thumbnails?["500"] as? String)
+                    ?? (image["image"] as? String)
+                if let raw, let valid = validHTTPS(raw), !ArtistArtworkRegistry.isArtistArtwork(valid) {
+                    return valid
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func validHTTPS(_ raw: String) -> String? {
+        let value = raw.replacingOccurrences(of: "http://", with: "https://")
+        guard let url = URL(string: value), url.scheme?.lowercased() == "https" else { return nil }
+        return value
     }
 
     private static func lookup(
@@ -147,7 +390,9 @@ actor SearchITunesArtworkStore {
                 best = (score, artwork)
             }
         }
-        return best?.url
+        guard let match = best?.url else { return nil }
+        if request.kind != .artist, ArtistArtworkRegistry.isArtistArtwork(match) { return nil }
+        return match
     }
 
     private static func upgradedArtworkURL(_ raw: String) -> String? {
@@ -250,8 +495,9 @@ struct SearchArtworkPlaceholder: View {
     }
 }
 
-/// Artwork resolved from the iTunes Search API. Shows a local placeholder until
-/// the cover arrives; it never falls back to the catalogue thumbnail.
+/// Artwork resolved from several public cover sources. The provider image is
+/// shown at once and kept as a last-resort fallback, so a row never shows a
+/// placeholder when any source has the cover.
 struct SearchITunesArtwork: View {
     let request: SearchITunesArtworkRequest
     var size: Int = Art.row
@@ -261,15 +507,31 @@ struct SearchITunesArtwork: View {
     @State private var resolvedURL: String?
 
     var body: some View {
-        Artwork(url: resolvedURL, size: size, corner: corner, circle: circle)
-            .task(id: request.cacheKey) {
-                if let cached = await SearchITunesArtworkStore.shared.cachedURL(for: request) {
-                    resolvedURL = cached
-                    return
-                }
-                let url = await SearchITunesArtworkStore.shared.resolve(request)
-                guard !Task.isCancelled else { return }
-                if let url { resolvedURL = url }
+        let primaryURL = resolvedURL ?? request.fallbackURL
+        let alternativeURL: String? = {
+            guard let fallback = request.fallbackURL, primaryURL != fallback else { return nil }
+            return fallback
+        }()
+        Artwork(
+            url: primaryURL,
+            size: size,
+            corner: corner,
+            circle: circle,
+            fallbackURL: alternativeURL
+        )
+        .task(id: request) {
+            resolvedURL = nil
+            if let cached = await SearchITunesArtworkStore.shared.cachedURL(for: request) {
+                resolvedURL = cached
+                return
             }
+            let url = await SearchITunesArtworkStore.shared.resolve(request)
+            guard !Task.isCancelled else { return }
+            if let url {
+                resolvedURL = url
+            } else {
+                resolvedURL = request.fallbackURL
+            }
+        }
     }
 }

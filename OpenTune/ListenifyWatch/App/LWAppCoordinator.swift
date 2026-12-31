@@ -26,6 +26,9 @@ final class LWAppCoordinator: ObservableObject {
     @Published private(set) var isReachable = false
     @Published private(set) var lastError: String?
     @Published private(set) var preferences = LCWSyncPreferences()
+    /// The Listenify watch face picked on the watch or synced from iPhone.
+    @Published private(set) var watchFacePresetID = LWWatchFaceCatalog.defaultPresetID
+    @Published private(set) var watchFaceLook: LWWatchFaceLook = LWWatchFaceCatalog.defaultLook
     @Published private(set) var lyrics: LCWLyricsSnapshot?
     @Published private(set) var isPaired = false
     /// True after the wearer picked "Start Listening" on the watch itself.
@@ -88,6 +91,21 @@ final class LWAppCoordinator: ObservableObject {
     /// directly from the server.
     var serverStreamEnabled: Bool { preferences.serverStreamEnabled }
 
+    /// Screen shown by the selected watch face when the complication is set
+    /// to "Follow Watch Face".
+    var watchFaceDisplay: LWWidgetDisplay { LWWatchFaceCatalog.preset(id: watchFacePresetID).display }
+
+    /// Picks a watch face from the gallery. Saves it for the widget, syncs it
+    /// to the iPhone and refreshes the watch face complication at once.
+    func setWatchFace(display: LWWidgetDisplay, look: LWWatchFaceLook) {
+        let preset = LWWatchFaceCatalog.preset(display: display, look: look)
+        watchFacePresetID = preset.id
+        watchFaceLook = preset.look
+        LWWidgetSharedStore.writeFace(presetID: preset.id, look: preset.look)
+        engine.updateWatchFace(presetID: preset.id, lookRaw: preset.look.rawValue)
+        updateWidgetIfNeeded()
+    }
+
     /// Toggles Server Stream on the watch and persists it in sync state.
     func setServerStreamEnabled(_ enabled: Bool) {
         engine.updateServerStream(enabled)
@@ -116,6 +134,7 @@ final class LWAppCoordinator: ObservableObject {
         capabilities = LWCapabilitiesDetector.detect()
         router.localInstallationID = installationID
         loadLegacyDeviceInfo()
+        applyStoredWatchFace()
 
         engine.onChange = { [weak self] in self?.syncPublishedState() }
         engine.onLibraryChanged = { [weak self] snapshot in
@@ -1229,6 +1248,7 @@ final class LWAppCoordinator: ObservableObject {
         pairingState = resolvedPairingState()
         preferences = engine.state.preferences
         playback.playbackMode = preferences.playbackMode
+        applySyncedWatchFaceIfNeeded()
         lastError = engine.state.lastError ?? engine.state.pairingError
         deviceInfo = resolvedDeviceInfo()
         let facts = session.facts
@@ -1297,10 +1317,32 @@ final class LWAppCoordinator: ObservableObject {
             playback.shuffleEnabled ? "1" : "0",
             "\(library.tracks.count)",
             "\(library.playlists.count)",
+            watchFacePresetID,
+            watchFaceLook.rawValue,
         ].joined(separator: "|")
         guard signature != lastWidgetSignature else { return }
         lastWidgetSignature = signature
         LWWidgetBridge.update(app: self)
+    }
+
+    // MARK: Watch faces
+
+    private func applyStoredWatchFace() {
+        let snapshot = LWWidgetSharedStore.read()
+        let preset = LWWatchFaceCatalog.preset(id: snapshot.facePresetID)
+        watchFacePresetID = preset.id
+        watchFaceLook = preset.look
+    }
+
+    private func applySyncedWatchFaceIfNeeded() {
+        guard let raw = preferences.automatic.watchFacePreset, !raw.isEmpty else { return }
+        let preset = LWWatchFaceCatalog.preset(id: raw)
+        guard LWWatchFaceCatalog.presetID(display: preset.display, look: preset.look) == raw else { return }
+        guard preset.id != watchFacePresetID || preset.look != watchFaceLook else { return }
+        watchFacePresetID = preset.id
+        watchFaceLook = preset.look
+        LWWidgetSharedStore.writeFace(presetID: preset.id, look: preset.look)
+        updateWidgetIfNeeded()
     }
 
     // MARK: Persistence of legacy display info

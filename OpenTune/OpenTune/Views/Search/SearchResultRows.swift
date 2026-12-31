@@ -150,6 +150,10 @@ struct SearchResultRow: View, Equatable {
                 itunesArtworkURL = nil
                 return
             }
+            // Show the provider cover at once, then upgrade to the resolved cover.
+            if itunesArtworkURL == nil {
+                itunesArtworkURL = request.fallbackURL
+            }
             if let cached = await SearchITunesArtworkStore.shared.cachedURL(for: request) {
                 itunesArtworkURL = cached
                 return

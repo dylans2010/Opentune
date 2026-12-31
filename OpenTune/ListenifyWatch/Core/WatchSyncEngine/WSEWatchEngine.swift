@@ -877,6 +877,17 @@ final class WSEWatchEngine {
         publish()
     }
 
+    /// Changes the selected Listenify watch face. The choice is stored in the
+    /// watch preferences and shared with the widget extension through the
+    /// App Group.
+    func updateWatchFace(presetID: String, lookRaw: String) {
+        guard state.preferences.automatic.watchFacePreset != presetID
+            || state.preferences.automatic.watchFaceLook != lookRaw else { return }
+        state.preferences.automatic.watchFacePreset = presetID
+        state.preferences.automatic.watchFaceLook = lookRaw
+        publish()
+    }
+
     private func handleSettingsUpdate(_ update: LCWSettingsUpdate) {
         var preferences = update.preferences
         preferences.playbackMode = update.playbackMode

@@ -13,7 +13,9 @@ enum LWWidgetBridge {
             title: track?.title ?? "",
             artist: track?.artist ?? "",
             isPlaying: app.playback.isPlaying,
-            shuffleEnabled: app.playback.shuffleEnabled
+            shuffleEnabled: app.playback.shuffleEnabled,
+            facePresetID: app.watchFacePresetID,
+            lookRaw: app.watchFaceLook.rawValue
         )
         WidgetCenter.shared.reloadAllTimelines()
         if #available(watchOS 26.0, *) {

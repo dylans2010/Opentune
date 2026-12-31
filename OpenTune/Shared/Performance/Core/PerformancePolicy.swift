@@ -41,8 +41,21 @@ struct PerformancePolicy: Equatable, Sendable {
         if state.context.isUserInteracting || lifecycle == .launching {
             cap(.discretionary, 0)
         }
-        if state.context.isCPUContended {
+        let cpuProtection = state.context.cpuProtection
+        let cpuGuarded = cpuProtection >= .protected
+        let cpuEmergency = cpuProtection >= .emergency
+        if state.context.isCPUContended || cpuProtection >= .elevated {
             cap(.low, 1)
+            cap(.discretionary, 0)
+        }
+        if cpuGuarded {
+            cap(.normal, 1)
+            cap(.low, 1)
+            cap(.discretionary, 0)
+        }
+        if cpuEmergency {
+            cap(.normal, 1)
+            cap(.low, 0)
             cap(.discretionary, 0)
         }
         switch lifecycle {
@@ -67,7 +80,7 @@ struct PerformancePolicy: Equatable, Sendable {
         let opportunisticEnergy = state.battery.isOnExternalPower || (energyAllowsOptional && (state.battery.level ?? 1) > 0.3)
 
         let intelligenceConcurrency: Int
-        if !thermalAllowsOptional || state.memoryPressure == .critical {
+        if !thermalAllowsOptional || state.memoryPressure == .critical || cpuGuarded {
             intelligenceConcurrency = 0
         } else if state.thermal == .fair || !memoryCalm || state.isPlaying || state.isLowPowerMode || profile == .energyEfficient {
             intelligenceConcurrency = lowAdmitted ? 1 : 0
@@ -113,19 +126,19 @@ struct PerformancePolicy: Equatable, Sendable {
             expensiveOperationLimit: (state.thermal == .nominal && memoryCalm && profile != .energyEfficient) ? 2 : 1,
             intelligenceConcurrency: intelligenceConcurrency,
             downloadConcurrencyCap: state.storage == .critical ? 0 : downloadCap,
-            allowsDiscretionaryIntelligence: discretionaryAdmitted && thermalAllowsOptional && memoryCalm && energyAllowsOptional,
-            allowsLibraryIndexing: lowAdmitted && thermalAllowsOptional && memoryCalm,
-            allowsBulkTranslation: lowAdmitted && thermalAllowsOptional && memoryCalm && energyAllowsOptional,
-            allowsVocalSeparation: thermalAllowsOptional && state.memoryPressure != .critical,
+            allowsDiscretionaryIntelligence: discretionaryAdmitted && thermalAllowsOptional && memoryCalm && energyAllowsOptional && !cpuGuarded,
+            allowsLibraryIndexing: lowAdmitted && thermalAllowsOptional && memoryCalm && !cpuGuarded,
+            allowsBulkTranslation: lowAdmitted && thermalAllowsOptional && memoryCalm && energyAllowsOptional && !cpuGuarded,
+            allowsVocalSeparation: thermalAllowsOptional && state.memoryPressure != .critical && !cpuGuarded,
             allowsAutomaticPrefetch: thermalAllowsOptional && memoryCalm && energyAllowsOptional
-                && state.network.allowsSpeculativeTransfers && state.storage == .normal,
+                && state.network.allowsSpeculativeTransfers && state.storage == .normal && !cpuGuarded,
             allowsAutomaticDownloads: state.thermal < .critical && state.storage == .normal && state.network.isOnline,
-            allowsMaintenance: discretionaryAdmitted && state.thermal <= .fair && memoryCalm && opportunisticEnergy,
-            allowsAnimatedArtwork: foreground && thermalAllowsOptional && memoryCalm && !state.isLowPowerMode,
-            allowsDecorativeAnimation: foreground && thermalAllowsOptional && !state.prefersReducedMotion,
+            allowsMaintenance: discretionaryAdmitted && state.thermal <= .fair && memoryCalm && opportunisticEnergy && !cpuGuarded,
+            allowsAnimatedArtwork: foreground && thermalAllowsOptional && memoryCalm && !state.isLowPowerMode && !cpuGuarded,
+            allowsDecorativeAnimation: foreground && thermalAllowsOptional && !state.prefersReducedMotion && !cpuGuarded,
             decorativeFrameRateCap: frameCap,
-            cacheBudgetScale: min(thermalScale, memoryScale),
-            shouldReleaseInactiveResources: state.thermal >= .serious || state.memoryPressure != .normal || lifecycle == .backgroundIdle
+            cacheBudgetScale: min(thermalScale, memoryScale) * (cpuEmergency ? 0.25 : (cpuGuarded ? 0.5 : 1)),
+            shouldReleaseInactiveResources: state.thermal >= .serious || state.memoryPressure != .normal || lifecycle == .backgroundIdle || cpuGuarded
         )
     }
 

@@ -9,6 +9,7 @@ final class CoreResourcePolicyBridge {
     private var applyTask: Task<Void, Never>?
     private var networkTask: Task<Void, Never>?
     private var lastApplied: BackgroundResourcePolicy?
+    private var lastCPUPressure = false
 
     init(system: AppPerformanceSystem) {
         self.system = system
@@ -49,26 +50,37 @@ final class CoreResourcePolicyBridge {
 
     static func corePolicy(for policy: PerformancePolicy, state: PerformanceState) -> BackgroundResourcePolicy {
         let relaxed = policy.thermal == .nominal && state.memoryPressure == .normal && policy.profile != .energyEfficient
-        let constrained = policy.thermal >= .serious
+        let cpuGuard = state.context.cpuProtection
+        let cpuGuarded = cpuGuard >= .protected
+        let cpuEmergency = cpuGuard >= .emergency
+        let constrained = policy.thermal >= .serious || cpuGuarded
+        let downloadCap = cpuEmergency ? 0 : (cpuGuarded ? 1 : max(1, policy.downloadConcurrencyCap))
         return BackgroundResourcePolicy(
             laneLimits: [
-                .intelligence: policy.intelligenceConcurrency,
-                .lyrics: policy.allowsBulkTranslation ? (relaxed ? 2 : 1) : 0,
-                .vocalSeparation: policy.allowsVocalSeparation ? 1 : 0,
-                .maintenance: policy.allowsMaintenance ? 1 : 0,
-                .artwork: constrained ? 2 : (relaxed ? 6 : 4),
-                .catalog: constrained ? 2 : 4,
-                .transfers: constrained ? 2 : 4,
-                .downloads: max(1, policy.downloadConcurrencyCap),
+                .intelligence: cpuGuarded ? 0 : policy.intelligenceConcurrency,
+                .lyrics: (cpuGuarded || !policy.allowsBulkTranslation) ? 0 : (relaxed ? 2 : 1),
+                .vocalSeparation: (cpuGuarded || !policy.allowsVocalSeparation) ? 0 : 1,
+                .maintenance: (cpuGuarded || !policy.allowsMaintenance) ? 0 : 1,
+                .artwork: cpuGuarded ? 1 : (constrained ? 2 : (relaxed ? 6 : 4)),
+                .catalog: cpuGuarded ? 1 : (constrained ? 2 : 4),
+                .transfers: cpuGuarded ? 1 : (constrained ? 2 : 4),
+                .downloads: downloadCap,
             ],
-            allowsAutomaticPrefetch: policy.allowsAutomaticPrefetch,
-            allowsHeavyBackgroundAI: policy.allowsBulkTranslation,
-            holdsDeferrableWork: state.context.isUserInteracting,
-            downloadConcurrencyCap: max(1, policy.downloadConcurrencyCap)
+            allowsAutomaticPrefetch: policy.allowsAutomaticPrefetch && !cpuGuarded,
+            allowsHeavyBackgroundAI: policy.allowsBulkTranslation && !cpuGuarded,
+            holdsDeferrableWork: state.context.isUserInteracting || cpuGuard >= .elevated,
+            downloadConcurrencyCap: downloadCap
         )
     }
 
     private func publish(_ policy: PerformancePolicy, state: PerformanceState) {
+        let pressured = state.context.cpuProtection >= .protected
+        if pressured != lastCPUPressure {
+            lastCPUPressure = pressured
+            Task.detached(priority: .utility) {
+                await BackgroundWorkCoordinator.shared.handleCPUPressure(active: pressured)
+            }
+        }
         let next = Self.corePolicy(for: policy, state: state)
         guard next != lastApplied else { return }
         lastApplied = next

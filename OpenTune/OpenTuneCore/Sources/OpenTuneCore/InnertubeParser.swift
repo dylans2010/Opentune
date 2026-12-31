@@ -145,9 +145,11 @@ public enum InnertubeParser {
         let immersive = header.o("musicImmersiveHeaderRenderer")
         let b2 = immersive.o("subscriptionButton2").o("subscribeButtonRenderer")
         let b1 = immersive.o("subscriptionButton").o("subscribeButtonRenderer")
+        let artistImage = artistThumbnail(header)
+        ArtistArtworkRegistry.register(artistImage)
         return ArtistPage(
             name: name,
-            thumbnailUrl: artistThumbnail(header),
+            thumbnailUrl: artistImage,
             description: parseDescription(response),
             subscriberCountText: b2.o("subscriberCountWithSubscribeText").firstRunText()
                 ?? b1.o("longSubscriberCountText").firstRunText() ?? b1.o("shortSubscriberCountText").firstRunText(),
