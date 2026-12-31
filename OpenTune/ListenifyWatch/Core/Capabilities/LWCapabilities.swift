@@ -79,7 +79,7 @@ enum LWCapabilitiesDetector {
             supportsDJ: true,
             supportsSmartShuffle: true,
             supportsRadio: false,
-            supportsComplications: false,
+            supportsComplications: true,
             supportsCrownVolume: detected.supportsCrownVolume,
             availableStorageBytes: detected.availableStorageBytes,
             audioRouteKinds: []

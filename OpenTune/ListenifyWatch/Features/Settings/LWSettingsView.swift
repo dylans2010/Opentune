@@ -122,6 +122,27 @@ struct LWSettingsView: View {
             }
 
             Section {
+                widgetInstruction(
+                    "Watch Face",
+                    "Touch and hold the watch face, tap Edit, then choose Complications and add Listenify."
+                )
+                widgetInstruction(
+                    "Control Center",
+                    "Swipe up from the watch face, touch and hold, tap Edit, then add Listenify controls."
+                )
+                widgetInstruction(
+                    "Smart Stack",
+                    "Turn the Digital Crown up from the watch face, touch and hold a widget, then add Listenify."
+                )
+            } header: {
+                Text("Watch Faces & Controls")
+            } footer: {
+                Text("Listenify widgets and controls are added directly on Apple Watch. No iPhone is needed.")
+                    .font(.system(.caption2, design: .rounded))
+                    .foregroundStyle(LWPalette.secondaryText)
+            }
+
+            Section {
                 valueRow("Listenify", value: appVersion)
                 valueRow("watchOS", value: app.deviceInfo?.systemVersion ?? "Unknown")
                 valueRow("Reduce Motion", value: reduceMotion ? "On" : "Off")
@@ -169,6 +190,19 @@ struct LWSettingsView: View {
                 .frame(maxWidth: .infinity)
         }
         .listRowBackground(Color.clear)
+    }
+
+    private func widgetInstruction(_ title: String, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(rowFont.weight(.semibold))
+            Text(detail)
+                .font(.system(.caption2, design: .rounded))
+                .foregroundStyle(LWPalette.secondaryText)
+        }
+        .padding(.vertical, 1)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(title). \(detail)")
     }
 
     private var appVersion: String {

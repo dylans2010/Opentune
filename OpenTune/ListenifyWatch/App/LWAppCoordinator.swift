@@ -32,6 +32,8 @@ final class LWAppCoordinator: ObservableObject {
     @Published private(set) var onboardingCompleted = false
     /// A short message shown when a stand-alone action cannot run yet.
     @Published var playbackNotice: String?
+    /// Screen a widget, complication or Control Center control asked to open.
+    @Published private(set) var pendingWidgetDestination: LWWidgetDestination?
 
     private static let onboardingKey = "lcw.onboarding.completed"
 
@@ -132,6 +134,11 @@ final class LWAppCoordinator: ObservableObject {
                 Task { @MainActor in self.updateWidgetIfNeeded() }
             }
             .store(in: &cancellables)
+        NotificationCenter.default.publisher(for: .lwWidgetRequest)
+            .sink { [weak self] _ in
+                Task { @MainActor in self?.consumeWidgetRequests() }
+            }
+            .store(in: &cancellables)
         playback.$snapshot
             .removeDuplicates()
             .debounce(for: .milliseconds(200), scheduler: RunLoop.main)
@@ -165,6 +172,7 @@ final class LWAppCoordinator: ObservableObject {
             requestPlaybackSnapshot()
         }
         refreshConnection()
+        consumeWidgetRequests()
     }
 
     // MARK: Device
@@ -335,6 +343,82 @@ final class LWAppCoordinator: ObservableObject {
     func handleAppForeground() {
         engine.handleAppForeground()
         refreshConnection()
+        consumeWidgetRequests()
+    }
+
+    // MARK: Widgets and Watch-face controls
+
+    /// Handles a complication or control deep link, running it immediately
+    /// when the app is ready or queueing it for launch/foreground pickup.
+    func handleDeepLink(_ url: URL) {
+        guard let scheme = url.scheme?.lowercased(), scheme == "listenify" || scheme == "opentune" else { return }
+        let host = (url.host ?? "").lowercased()
+        let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
+        let key = host == "watch" ? path : (path.isEmpty ? host : "\(host)/\(path)")
+        if let command = LWWidgetCommand(rawValue: key) {
+            LWWidgetSharedStore.enqueue(command: command)
+        } else if let destination = LWWidgetDestination(rawValue: key) {
+            LWWidgetSharedStore.enqueue(destination: destination)
+        } else {
+            return
+        }
+        consumeWidgetRequests()
+    }
+
+    /// Applies requests left by the widget extension or a system control.
+    func consumeWidgetRequests() {
+        guard started else { return }
+        if let destination = LWWidgetSharedStore.takePendingDestination() {
+            pendingWidgetDestination = destination
+            NotificationCenter.default.post(name: .lwOpenWatchDestination, object: nil)
+        }
+        if let command = LWWidgetSharedStore.takePendingCommand() {
+            performWidgetCommand(command)
+        }
+    }
+
+    /// Returns the pending screen once and clears it so it opens only once.
+    func takePendingWidgetDestination() -> LWWidgetDestination? {
+        defer { pendingWidgetDestination = nil }
+        return pendingWidgetDestination
+    }
+
+    private func performWidgetCommand(_ command: LWWidgetCommand) {
+        switch command {
+        case .playPause:
+            if playback.currentTrack == nil {
+                playLibraryFromWidget(shuffle: false)
+            } else {
+                playback.toggle()
+            }
+        case .nextTrack:
+            playback.next()
+        case .previousTrack:
+            playback.previous()
+        case .toggleShuffle:
+            playback.setShuffle(!playback.shuffleEnabled)
+        case .playLibrary:
+            playLibraryFromWidget(shuffle: false)
+        case .shuffleLibrary:
+            playLibraryFromWidget(shuffle: true)
+        }
+        updateWidgetIfNeeded()
+    }
+
+    private func playLibraryFromWidget(shuffle: Bool) {
+        guard let first = library.tracks.first else {
+            playbackNotice = "Your Listenify library is empty. Sync from your iPhone first."
+            objectWillChange.send()
+            return
+        }
+        if shuffle {
+            playback.setShuffle(true)
+            let chosen = library.tracks.randomElement()?.track ?? first.track
+            playSong(songID: chosen.id)
+        } else {
+            playback.setShuffle(false)
+            playSong(songID: first.track.id)
+        }
     }
 
     // MARK: Commands
@@ -1197,6 +1281,7 @@ final class LWAppCoordinator: ObservableObject {
             track?.id ?? "-",
             track?.artworkID ?? "-",
             playback.isPlaying ? "1" : "0",
+            playback.shuffleEnabled ? "1" : "0",
             "\(library.tracks.count)",
             "\(library.playlists.count)",
         ].joined(separator: "|")

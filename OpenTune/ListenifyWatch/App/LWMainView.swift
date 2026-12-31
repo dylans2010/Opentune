@@ -68,7 +68,11 @@ struct LWMainView: View {
         .onReceive(NotificationCenter.default.publisher(for: .lwNowPlayingBack)) { _ in
             selectedTab = 0
         }
+        .onReceive(NotificationCenter.default.publisher(for: .lwOpenWatchDestination)) { _ in
+            openPendingWidgetDestination()
+        }
         .onAppear {
+            openPendingWidgetDestination()
             #if DEBUG
             let args = ProcessInfo.processInfo.arguments
             // Simulator validation hook: open the Now Playing page so the
@@ -137,6 +141,29 @@ struct LWMainView: View {
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+        }
+    }
+
+    /// Opens a screen requested by a watch-face complication or control.
+    private func openPendingWidgetDestination() {
+        guard let destination = app.takePendingWidgetDestination() else { return }
+        path = NavigationPath()
+        switch destination {
+        case .nowPlaying:
+            selectedTab = 1
+        case .library:
+            selectedTab = 2
+        case .search:
+            selectedTab = 0
+            path.append(LWPage.search)
+        case .downloads:
+            path.append(LWPage.downloads)
+        case .queue:
+            path.append(LWPage.queue)
+        case .dj:
+            path.append(LWPage.dj)
+        case .lyrics:
+            path.append(LWPage.lyrics)
         }
     }
 }

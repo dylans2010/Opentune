@@ -143,28 +143,3 @@ enum LWBackgroundRefresh {
     }
 }
 
-/// Shared defaults for the watch widget extension. Written by the app, read by
-/// the complication and Smart Stack widget.
-enum LWWidgetSharedStore {
-    static let suiteName = "group.com.opentune.ios"
-
-    static func write(songCount: Int, playlistCount: Int, title: String, artist: String, isPlaying: Bool) {
-        guard let defaults = UserDefaults(suiteName: suiteName) else { return }
-        defaults.set(songCount, forKey: "watch.widget.songCount")
-        defaults.set(playlistCount, forKey: "watch.widget.playlistCount")
-        defaults.set(title, forKey: "watch.widget.title")
-        defaults.set(artist, forKey: "watch.widget.artist")
-        defaults.set(isPlaying, forKey: "watch.widget.isPlaying")
-    }
-
-    static func read() -> (songCount: Int, playlistCount: Int, title: String, artist: String, isPlaying: Bool) {
-        let defaults = UserDefaults(suiteName: suiteName)
-        return (
-            defaults?.integer(forKey: "watch.widget.songCount") ?? 0,
-            defaults?.integer(forKey: "watch.widget.playlistCount") ?? 0,
-            defaults?.string(forKey: "watch.widget.title") ?? "",
-            defaults?.string(forKey: "watch.widget.artist") ?? "",
-            defaults?.bool(forKey: "watch.widget.isPlaying") ?? false
-        )
-    }
-}

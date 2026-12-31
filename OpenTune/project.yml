@@ -93,6 +93,7 @@ targets:
           - Performance/Tests
           - Performance/.build
           - SystemControls/Localizable.xcstrings
+          - WatchListenify
       - path: CloudShared
       - path: WatchIntegration/Sources/WatchIntegration
       - path: WatchIntegration/Sources/WatchSyncEngine
@@ -326,6 +327,7 @@ targets:
       - path: WatchIntegration/Sources/WatchSyncEngine
       - path: WatchIntegration/Sources/WatchLibraryReplication
       - path: Shared/Songwork/LSSongworkElement.swift
+      - path: Shared/WatchListenify
     dependencies:
       - target: ListenifyWatchWidgets
         embed: true
@@ -352,6 +354,9 @@ targets:
         WKApplication: true
         WKCompanionAppBundleIdentifier: com.opentune.ios
         WKRunsIndependentlyOfCompanionApp: true
+        CFBundleURLTypes:
+          - CFBundleURLName: com.opentune.ios.watch
+            CFBundleURLSchemes: [listenify]
         NSAppleMusicUsageDescription: "Listenify plays the music in your Listenify library on this Apple Watch."
         NSLocalNetworkUsageDescription: "Listenify streams music from your paired iPhone over your local network."
         NSAppTransportSecurity:
@@ -369,6 +374,7 @@ targets:
         excludes:
           - Info.plist
           - ListenifyWatchWidgets.entitlements
+      - path: Shared/WatchListenify
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.opentune.ios.watch.widgets

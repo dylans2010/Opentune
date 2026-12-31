@@ -1,4 +1,5 @@
 import Foundation
+import WidgetKit
 
 /// Keeps the widget extension's shared snapshot in step with the watch app's
 /// real library and playback state.
@@ -11,7 +12,14 @@ enum LWWidgetBridge {
             playlistCount: app.library.playlists.count,
             title: track?.title ?? "",
             artist: track?.artist ?? "",
-            isPlaying: app.playback.isPlaying
+            isPlaying: app.playback.isPlaying,
+            shuffleEnabled: app.playback.shuffleEnabled
         )
+        WidgetCenter.shared.reloadAllTimelines()
+        if #available(watchOS 26.0, *) {
+            for kind in LWWatchControlKind.all {
+                ControlCenter.shared.reloadControls(ofKind: kind)
+            }
+        }
     }
 }

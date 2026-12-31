@@ -77,6 +77,9 @@ struct LWApp: App {
                     }
                     #endif
                 }
+                .onOpenURL { url in
+                    coordinator.handleDeepLink(url)
+                }
                 .onChange(of: scenePhase) { phase in
                     if phase == .active {
                         coordinator.handleAppForeground()

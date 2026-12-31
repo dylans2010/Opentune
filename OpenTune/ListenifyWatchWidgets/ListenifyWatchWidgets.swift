@@ -1,40 +1,104 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
 
 struct ListenifyWatchEntry: TimelineEntry {
     let date: Date
+    let display: LWWidgetDisplay
     let songCount: Int
     let playlistCount: Int
     let title: String
     let artist: String
     let isPlaying: Bool
+    let shuffleEnabled: Bool
+
+    static func placeholder(display: LWWidgetDisplay = .nowPlaying) -> ListenifyWatchEntry {
+        ListenifyWatchEntry(
+            date: Date(),
+            display: display,
+            songCount: 0,
+            playlistCount: 0,
+            title: "",
+            artist: "",
+            isPlaying: false,
+            shuffleEnabled: false
+        )
+    }
+
+    func subtitle(for display: LWWidgetDisplay) -> String {
+        switch display {
+        case .nowPlaying:
+            if title.isEmpty { return "\(songCount) songs on Watch" }
+            return artist.isEmpty ? title : "\(title) · \(artist)"
+        case .playPause:
+            if title.isEmpty { return isPlaying ? "Tap to pause" : "Tap to play" }
+            return title
+        case .shuffle:
+            return shuffleEnabled ? "Shuffle is on" : "Tap to turn shuffle on"
+        case .playLibrary:
+            return songCount == 0 ? "Sync music from your iPhone" : "Play your synced library"
+        case .shuffleLibrary:
+            return songCount == 0 ? "Sync music from your iPhone" : "Shuffle your synced library"
+        case .library:
+            return "\(playlistCount) playlists on Watch"
+        case .search:
+            return "Search Listenify"
+        case .downloads:
+            return "Offline music on Watch"
+        case .queue:
+            return "Up next on Watch"
+        case .dj:
+            return "Start the DJ on Watch"
+        }
+    }
 }
 
-struct ListenifyWatchTimelineProvider: TimelineProvider {
-    private let suiteName = "group.com.opentune.ios"
-
+struct ListenifyWatchTimelineProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> ListenifyWatchEntry {
-        ListenifyWatchEntry(date: Date(), songCount: 0, playlistCount: 0, title: "", artist: "", isPlaying: false)
+        .placeholder()
     }
 
-    func getSnapshot(in context: Context, completion: @escaping (ListenifyWatchEntry) -> Void) {
-        completion(entry())
+    func snapshot(for configuration: LWWatchWidgetConfigurationIntent, in context: Context) async -> ListenifyWatchEntry {
+        makeEntry(display: configuration.display)
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<ListenifyWatchEntry>) -> Void) {
+    func timeline(for configuration: LWWatchWidgetConfigurationIntent, in context: Context) async -> Timeline<ListenifyWatchEntry> {
         let next = Date().addingTimeInterval(15 * 60)
-        completion(Timeline(entries: [entry()], policy: .after(next)))
+        return Timeline(entries: [makeEntry(display: configuration.display)], policy: .after(next))
     }
 
-    private func entry() -> ListenifyWatchEntry {
-        let defaults = UserDefaults(suiteName: suiteName)
+    func recommendations() -> [AppIntentRecommendation<LWWatchWidgetConfigurationIntent>] {
+        [
+            AppIntentRecommendation(
+                intent: LWWatchWidgetConfigurationIntent(display: .nowPlaying),
+                description: "What's playing on Apple Watch"
+            ),
+            AppIntentRecommendation(
+                intent: LWWatchWidgetConfigurationIntent(display: .playPause),
+                description: "Play or pause Listenify"
+            ),
+            AppIntentRecommendation(
+                intent: LWWatchWidgetConfigurationIntent(display: .library),
+                description: "Your synced library"
+            ),
+            AppIntentRecommendation(
+                intent: LWWatchWidgetConfigurationIntent(display: .shuffleLibrary),
+                description: "Shuffle your synced library"
+            ),
+        ]
+    }
+
+    private func makeEntry(display: LWWidgetDisplay) -> ListenifyWatchEntry {
+        let snapshot = LWWidgetSharedStore.read()
         return ListenifyWatchEntry(
             date: Date(),
-            songCount: defaults?.integer(forKey: "watch.widget.songCount") ?? 0,
-            playlistCount: defaults?.integer(forKey: "watch.widget.playlistCount") ?? 0,
-            title: defaults?.string(forKey: "watch.widget.title") ?? "",
-            artist: defaults?.string(forKey: "watch.widget.artist") ?? "",
-            isPlaying: defaults?.bool(forKey: "watch.widget.isPlaying") ?? false
+            display: display,
+            songCount: snapshot.songCount,
+            playlistCount: snapshot.playlistCount,
+            title: snapshot.title,
+            artist: snapshot.artist,
+            isPlaying: snapshot.isPlaying,
+            shuffleEnabled: snapshot.shuffleEnabled
         )
     }
 }
@@ -44,17 +108,64 @@ struct ListenifyWatchWidgetView: View {
     let entry: ListenifyWatchEntry
 
     var body: some View {
+        content
+            .widgetURL(entry.display.deepLinkURL)
+            .containerBackground(for: .widget) {
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.36, green: 0.24, blue: 0.72),
+                        Color(red: 0.14, green: 0.34, blue: 0.46),
+                        Color(red: 0.07, green: 0.07, blue: 0.12),
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch family {
+        case .accessoryInline:
+            Label(inlineText, systemImage: inlineSymbol)
+        case .accessoryCircular:
+            circular
+        case .accessoryCorner:
+            corner
+        default:
+            rectangular
+        }
+    }
+
+    @ViewBuilder
+    private var circular: some View {
+        if entry.display == .library {
+            Gauge(value: Double(min(entry.songCount, 100)), in: 0...100) {
+                Image(systemName: entry.isPlaying ? "waveform" : "music.note")
+            }
+            .gaugeStyle(.accessoryCircular)
+            .widgetLabel { Text("\(entry.songCount) songs") }
+        } else {
+            VStack(spacing: 0) {
+                Image(systemName: circularSymbol)
+                    .font(.system(size: 15, weight: .semibold))
+                Text(circularLabel)
+                    .font(.system(size: 8, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+        }
+    }
+
+    private var corner: some View {
+        Image(systemName: circularSymbol)
+            .font(.system(size: 16, weight: .semibold))
+            .widgetLabel { Text(entry.display.shortTitle) }
+    }
+
+    private var rectangular: some View {
         Group {
-            switch family {
-            case .accessoryCircular:
-                Gauge(value: Double(min(entry.songCount, 100)), in: 0...100) {
-                    Image(systemName: entry.isPlaying ? "waveform" : "music.note")
-                }
-                .gaugeStyle(.accessoryCircular)
-                .widgetLabel { Text("\(entry.songCount) songs") }
-            case .accessoryInline:
-                Label(inlineText, systemImage: entry.isPlaying ? "waveform" : "music.note")
-            default:
+            if entry.display == .nowPlaying {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
                         Image(systemName: entry.isPlaying ? "waveform" : "music.note")
@@ -82,37 +193,98 @@ struct ListenifyWatchWidgetView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: 6) {
+                    Image(systemName: circularSymbol)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.white)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(entry.display.title.uppercased())
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .lineLimit(1)
+                        Text(entry.subtitle(for: entry.display))
+                            .font(.system(size: 10, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.78))
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.8)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-        }
-        .containerBackground(for: .widget) {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.36, green: 0.24, blue: 0.72),
-                    Color(red: 0.14, green: 0.34, blue: 0.46),
-                    Color(red: 0.07, green: 0.07, blue: 0.12),
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
         }
     }
 
+    private var circularSymbol: String {
+        switch entry.display {
+        case .nowPlaying:
+            return entry.isPlaying ? "waveform" : "music.note"
+        case .playPause:
+            return entry.isPlaying ? "pause.fill" : "play.fill"
+        case .shuffle:
+            return "shuffle"
+        default:
+            return entry.display.systemImage
+        }
+    }
+
+    private var circularLabel: String {
+        switch entry.display {
+        case .nowPlaying:
+            return entry.isPlaying ? "Playing" : "Listenify"
+        case .playPause:
+            return entry.isPlaying ? "Pause" : "Play"
+        case .playLibrary, .shuffleLibrary:
+            return "\(entry.songCount)"
+        default:
+            return entry.display.shortTitle
+        }
+    }
+
+    private var inlineSymbol: String {
+        entry.display == .nowPlaying ? (entry.isPlaying ? "waveform" : "music.note") : circularSymbol
+    }
+
     private var inlineText: String {
-        if !entry.title.isEmpty { return "\(entry.title) · \(entry.artist)" }
-        return "\(entry.songCount) songs on Listenify"
+        switch entry.display {
+        case .nowPlaying:
+            if !entry.title.isEmpty { return "\(entry.title) · \(entry.artist)" }
+            return "\(entry.songCount) songs on Listenify"
+        case .playLibrary, .shuffleLibrary:
+            return "\(entry.display.title) · \(entry.songCount) songs"
+        default:
+            return entry.display.title
+        }
+    }
+}
+
+struct ListenifyWatchWidget: Widget {
+    let kind = "ListenifyWatchWidget"
+
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: kind, intent: LWWatchWidgetConfigurationIntent.self, provider: ListenifyWatchTimelineProvider()) { entry in
+            ListenifyWatchWidgetView(entry: entry)
+        }
+        .configurationDisplayName("Listenify")
+        .description("Show what's playing or add Watch controls right on your watch face. Tap to configure.")
+        .supportedFamilies([.accessoryRectangular, .accessoryCircular, .accessoryInline, .accessoryCorner])
     }
 }
 
 @main
-struct ListenifyWatchWidgets: Widget {
-    let kind = "ListenifyWatchWidget"
-
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: ListenifyWatchTimelineProvider()) { entry in
-            ListenifyWatchWidgetView(entry: entry)
+struct ListenifyWatchWidgets: WidgetBundle {
+    var body: some Widget {
+        ListenifyWatchWidget()
+        if #available(watchOS 26.0, *) {
+            LWPlayPauseControl()
+            LWNextTrackControl()
+            LWPreviousTrackControl()
+            LWShuffleControl()
+            LWPlayLibraryControl()
+            LWShuffleLibraryControl()
+            LWNowPlayingControl()
+            LWSearchControl()
         }
-        .configurationDisplayName("Listenify")
-        .description("Your synced library and what's playing on Apple Watch.")
-        .supportedFamilies([.accessoryRectangular, .accessoryCircular, .accessoryInline])
     }
 }
