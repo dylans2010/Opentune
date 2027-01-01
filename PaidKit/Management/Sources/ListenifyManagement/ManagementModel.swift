@@ -15,6 +15,7 @@ enum AdminSection: String, CaseIterable, Identifiable, Sendable {
     case playbackSessions
     case jobs
     case atomicRPCs
+    case watchFaceTemplates
 
     var id: String { rawValue }
 
@@ -33,6 +34,7 @@ enum AdminSection: String, CaseIterable, Identifiable, Sendable {
         case .playbackSessions: return "Playback Sessions"
         case .jobs: return "Jobs"
         case .atomicRPCs: return "Atomic RPCs"
+        case .watchFaceTemplates: return "Watch Face Templates"
         }
     }
 
@@ -51,6 +53,7 @@ enum AdminSection: String, CaseIterable, Identifiable, Sendable {
         case .playbackSessions: return "play.circle.fill"
         case .jobs: return "list.bullet.rectangle.portrait.fill"
         case .atomicRPCs: return "atom"
+        case .watchFaceTemplates: return "applewatch.radiowaves.left.and.right"
         }
     }
 
@@ -72,6 +75,7 @@ final class ManagementModel {
     let playbackSessions = PlaybackSessionsManager()
     let jobs = JobsManager()
     let atomicRPCs = AtomicRPCManager()
+    let watchFaceTemplates = WatchFaceTemplatesManager()
 
     var selectedSection: AdminSection = .overview
     private(set) var overviewStats: AdminOverviewResponse.Stats?
@@ -127,6 +131,7 @@ final class ManagementModel {
         case .playbackSessions: await playbackSessions.load(client: client)
         case .jobs: await jobs.load(client: client)
         case .atomicRPCs: break
+        case .watchFaceTemplates: await watchFaceTemplates.load(client: client)
         }
     }
 }

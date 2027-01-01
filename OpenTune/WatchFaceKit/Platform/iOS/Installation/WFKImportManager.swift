@@ -171,6 +171,7 @@ public final class WFKImportManager: ObservableObject {
         guard manager.templateEngine.template(id: presetID) != nil else {
             throw WFKError.unsupportedFaceTemplate(presetID)
         }
+        let fingerprint = try WFKTemplateIntegrityValidator.fingerprint(at: staged)
         let fileName = "imported-\(UUID().uuidString.lowercased()).\(WFKConstants.nativeFaceExtension)"
         let stored = try await manager.storage.storeNativeTemplateFile(from: staged, fileName: fileName)
         let templateName = displayName ?? manager.template(id: presetID)?.displayName ?? "Watch Face"
@@ -179,12 +180,25 @@ public final class WFKImportManager: ObservableObject {
             presetID: presetID,
             displayName: templateName,
             fileName: stored,
-            fileSizeBytes: validated.fileSizeBytes,
-            origin: .userImported
+            fileSizeBytes: fingerprint.sizeBytes,
+            origin: .userImported,
+            presetIDs: [presetID],
+            faceFamily: .other,
+            resourceVersion: 1,
+            distributionSource: .userImported,
+            sha256: fingerprint.sha256,
+            validationStatus: .unvalidated,
+            restrictions: WFKNativeTemplateRestrictions(
+                requiresAppStoreDistribution: false,
+                requiresPhysicalDeviceValidation: true,
+                notes: ["Imported from a .watchface file exported by Apple's Watch app. Listenify verified file presence, size and checksum only; Apple Watch validates the face contents when added."]
+            ),
+            releaseStatus: .published
         )
         try await manager.registerNativeTemplate(descriptor)
         await manager.storage.removeIncomingFile(at: staged)
         pendingPreview = nil
+        await WFKNativeTemplateManager.shared.revalidate()
         return descriptor
     }
 }

@@ -1,0 +1,198 @@
+{
+  "schemaVersion": 1,
+  "channel": "catalog",
+  "generatedAt": "2027-01-01T00:00:00Z",
+  "templates": [
+    {
+      "id": "com.listenify.template.modular",
+      "presetID": "com.listenify.face.modular",
+      "displayName": "Listenify Modular",
+      "fileName": "Listenify-Modular.watchface",
+      "fileSizeBytes": 0,
+      "origin": "bundled",
+      "validatedAt": "1970-01-01T00:00:00Z",
+      "presetIDs": [
+        "com.listenify.face.modular",
+        "com.listenify.face.rewind",
+        "com.listenify.face.dj",
+        "com.listenify.face.workout",
+        "com.listenify.face.offline",
+        "com.listenify.face.focus"
+      ],
+      "faceFamily": "modular",
+      "resourceVersion": 1,
+      "minimumWatchOSVersion": "10.0",
+      "supportedModels": null,
+      "supportedComplicationFamilies": [
+        "accessoryCircular",
+        "accessoryRectangular",
+        "accessoryInline"
+      ],
+      "distributionSource": "bundled",
+      "sha256": null,
+      "previewAssetName": "Listenify-Modular-preview",
+      "customizationCapabilities": [],
+      "validationStatus": "missingResource",
+      "restrictions": {
+        "requiresAppStoreDistribution": true,
+        "requiresPhysicalDeviceValidation": true,
+        "notes": [
+          "Planned template. Export an Apple Watch Modular face from Apple's Watch app with Listenify complications (static and configurable WidgetKit widgets) placed in the Modular slots.",
+          "Listenify complications are accepted by Apple only from a TestFlight or App Store build of Listenify. Requires physical-device validation before release."
+        ]
+      },
+      "releaseStatus": "draft",
+      "releaseChannel": "production"
+    },
+    {
+      "id": "com.listenify.template.modular-minimal",
+      "presetID": "com.listenify.face.minimal",
+      "displayName": "Listenify Modular Minimal",
+      "fileName": "Listenify-Modular-Minimal.watchface",
+      "fileSizeBytes": 0,
+      "origin": "bundled",
+      "validatedAt": "1970-01-01T00:00:00Z",
+      "presetIDs": [
+        "com.listenify.face.minimal",
+        "com.listenify.face.midnight",
+        "com.listenify.face.mono",
+        "com.listenify.face.classic"
+      ],
+      "faceFamily": "modular",
+      "resourceVersion": 1,
+      "minimumWatchOSVersion": "9.0",
+      "supportedModels": null,
+      "supportedComplicationFamilies": [],
+      "distributionSource": "bundled",
+      "sha256": null,
+      "previewAssetName": "Listenify-Modular-Minimal-preview",
+      "customizationCapabilities": [],
+      "validationStatus": "missingResource",
+      "restrictions": {
+        "requiresAppStoreDistribution": false,
+        "requiresPhysicalDeviceValidation": true,
+        "notes": [
+          "Planned template. Export a minimal Apple Watch face (for example Modular with complication slots cleared) using only Apple's own complications, so it can be added from development builds too.",
+          "Requires physical-device validation before release."
+        ]
+      },
+      "releaseStatus": "draft",
+      "releaseChannel": "production"
+    },
+    {
+      "id": "com.listenify.template.photos",
+      "presetID": "com.listenify.face.artwork",
+      "displayName": "Listenify Photos",
+      "fileName": "Listenify-Photos.watchface",
+      "fileSizeBytes": 0,
+      "origin": "bundled",
+      "validatedAt": "1970-01-01T00:00:00Z",
+      "presetIDs": [
+        "com.listenify.face.artwork",
+        "com.listenify.face.vinyl",
+        "com.listenify.face.artist",
+        "com.listenify.face.album",
+        "com.listenify.face.playlist"
+      ],
+      "faceFamily": "photos",
+      "resourceVersion": 1,
+      "minimumWatchOSVersion": "9.0",
+      "supportedModels": null,
+      "supportedComplicationFamilies": [],
+      "distributionSource": "bundled",
+      "sha256": null,
+      "previewAssetName": "Listenify-Photos-preview",
+      "customizationCapabilities": [],
+      "validationStatus": "missingResource",
+      "restrictions": {
+        "requiresAppStoreDistribution": false,
+        "requiresPhysicalDeviceValidation": true,
+        "notes": [
+          "Planned template. Export an Apple Watch Photos face with Apple's own complications only. Prepare artwork for it with Create a Photos Face from This Design.",
+          "Requires physical-device validation before release."
+        ]
+      },
+      "releaseStatus": "draft",
+      "releaseChannel": "production"
+    },
+    {
+      "id": "com.listenify.template.analog",
+      "presetID": "com.listenify.face.analog",
+      "displayName": "Listenify Analog",
+      "fileName": "Listenify-Analog.watchface",
+      "fileSizeBytes": 0,
+      "origin": "bundled",
+      "validatedAt": "1970-01-01T00:00:00Z",
+      "presetIDs": [
+        "com.listenify.face.analog",
+        "com.listenify.face.signature",
+        "com.listenify.face.studio",
+        "com.listenify.face.ambient",
+        "com.listenify.face.gradient",
+        "com.listenify.face.neon",
+        "com.listenify.face.spectrum"
+      ],
+      "faceFamily": "analog",
+      "resourceVersion": 1,
+      "minimumWatchOSVersion": "10.0",
+      "supportedModels": null,
+      "supportedComplicationFamilies": [
+        "accessoryCircular",
+        "accessoryCorner",
+        "accessoryInline"
+      ],
+      "distributionSource": "bundled",
+      "sha256": null,
+      "previewAssetName": "Listenify-Analog-preview",
+      "customizationCapabilities": [],
+      "validationStatus": "missingResource",
+      "restrictions": {
+        "requiresAppStoreDistribution": true,
+        "requiresPhysicalDeviceValidation": true,
+        "notes": [
+          "Planned template. Export an analog Apple Watch face (for example California or Contour) with Listenify complications in circular, corner and inline positions.",
+          "Listenify complications are accepted by Apple only from a TestFlight or App Store build of Listenify. Requires physical-device validation before release."
+        ]
+      },
+      "releaseStatus": "draft",
+      "releaseChannel": "production"
+    },
+    {
+      "id": "com.listenify.template.digital",
+      "presetID": "com.listenify.face.favorites",
+      "displayName": "Listenify Digital",
+      "fileName": "Listenify-Digital.watchface",
+      "fileSizeBytes": 0,
+      "origin": "bundled",
+      "validatedAt": "1970-01-01T00:00:00Z",
+      "presetIDs": [
+        "com.listenify.face.favorites",
+        "com.listenify.face.radio",
+        "com.listenify.face.discovery"
+      ],
+      "faceFamily": "digital",
+      "resourceVersion": 1,
+      "minimumWatchOSVersion": "10.0",
+      "supportedModels": null,
+      "supportedComplicationFamilies": [
+        "accessoryInline",
+        "accessoryCircular"
+      ],
+      "distributionSource": "bundled",
+      "sha256": null,
+      "previewAssetName": "Listenify-Digital-preview",
+      "customizationCapabilities": [],
+      "validationStatus": "missingResource",
+      "restrictions": {
+        "requiresAppStoreDistribution": true,
+        "requiresPhysicalDeviceValidation": true,
+        "notes": [
+          "Planned template. Export a digital Apple Watch face with Listenify complications in inline and circular positions.",
+          "Listenify complications are accepted by Apple only from a TestFlight or App Store build of Listenify. Requires physical-device validation before release."
+        ]
+      },
+      "releaseStatus": "draft",
+      "releaseChannel": "production"
+    }
+  ]
+}

@@ -36,8 +36,13 @@ public struct WFKTemplateEngine: Sendable {
                 && !$0.id.isEmpty
                 && $0.fileSizeBytes > 0
         }
-        for descriptor in usable where validatedByPreset[descriptor.presetID] == nil {
-            validatedByPreset[descriptor.presetID] = descriptor.id
+        for descriptor in usable {
+            // A template can serve several presets (presetIDs). Every preset it
+            // serves is promoted; the resolver still picks among variants.
+            let presetIDs = descriptor.allPresetIDs.isEmpty ? [descriptor.presetID] : descriptor.allPresetIDs
+            for presetID in presetIDs where validatedByPreset[presetID] == nil {
+                validatedByPreset[presetID] = descriptor.id
+            }
         }
         self.nativeTemplates = usable
         self.templates = presets.map { preset in

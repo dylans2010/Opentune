@@ -102,6 +102,15 @@ targets:
       - path: WatchIntegration/Sources/WatchLibraryReplication
       - path: WatchFaceKit/Platform/Shared
       - path: WatchFaceKit/Platform/iOS
+      - path: WatchFaceKit/Resources/NativeTemplates
+        type: folder
+        buildPhase: resources
+      - path: WatchFaceKit/Resources/TemplateManifests
+        type: folder
+        buildPhase: resources
+      - path: WatchFaceKit/Resources/TemplatePreviews
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: ListenifyWatch
         embed: true

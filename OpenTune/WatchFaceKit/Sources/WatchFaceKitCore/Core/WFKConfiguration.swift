@@ -15,6 +15,24 @@ public enum WFKConstants {
 
     public static let nativeFaceExtension = "watchface"
     public static let nativeFaceUTI = "com.apple.watchface"
+    /// MIME type Apple documents for hosting a `.watchface` file on a web page.
+    public static let nativeFaceMIMEType = "application/vnd.apple.watchface"
+
+    /// WatchFaceKit resource folders inside the app bundle.
+    public static let nativeTemplatesFolder = "NativeTemplates"
+    public static let templateManifestsFolder = "TemplateManifests"
+    public static let templatePreviewsFolder = "TemplatePreviews"
+    public static let bundledTemplateManifestResource = "bundled-templates"
+    public static let templateCatalogResource = "template-catalog"
+    public static let templateCacheFolder = "TemplateCache"
+    public static let templateManifestCacheFile = "template-manifest-cache.json"
+
+    /// Listenify template distribution service (Supabase Edge Function).
+    public static let templateDistributionFunction = "watch-face-templates"
+    public static let templateDistributionAPIVersion = "v1"
+    public static let templateDistributionChannel = "production"
+    /// How long a downloaded catalog stays fresh before a best-effort refresh.
+    public static let templateManifestFreshness: TimeInterval = 15 * 60
 
     /// Current schema for saved designs and the share envelope.
     public static let schemaVersion = 1
@@ -294,6 +312,17 @@ public struct WFKDeviceProfile: Codable, Hashable, Sendable {
         // Listenify watch app starts at watchOS 9. The runtime still checks
         // availability before calling it.
         watchOSVersionComponents.isAtLeast(major: 9, minor: 0)
+    }
+
+    /// True only when the watchOS version string parses to a real version.
+    public var hasKnownWatchOSVersion: Bool {
+        let version = watchOSVersion.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !version.isEmpty && version != "—" && WFKVersionComponents(version).major > 0
+    }
+
+    public var hasKnownModel: Bool {
+        let modelID = modelIdentifier?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return !modelID.isEmpty && WFKWatchModel.resolve(identifier: modelID) != .unknown
     }
 
     public var hasKnownIdentity: Bool {

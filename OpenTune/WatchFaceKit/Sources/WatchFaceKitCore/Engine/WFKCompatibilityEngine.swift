@@ -23,12 +23,15 @@ public struct WFKCompatibilityIssue: Codable, Hashable, Sendable, Identifiable {
         self.recovery = recovery
     }
 
+    /// Blocking issues prevent installation. Unknown optional device details
+    /// and distribution reminders are informational only: Apple Watch makes
+    /// the final check when the face is added.
     public var isBlocking: Bool {
         switch kind {
         case .watchOSVersion, .watchModel, .pairedDeviceUnavailable, .templateUnavailable, .nativeTemplateMissing:
             return true
         case .deviceUnknown, .distribution:
-            return true
+            return false
         }
     }
 }
@@ -51,12 +54,22 @@ public struct WFKCompatibilityResult: Codable, Hashable, Sendable {
         self.nativeInstallationSupported = nativeInstallationSupported
         self.summary = summary
     }
+
+    public var blockingIssues: [WFKCompatibilityIssue] {
+        issues.filter(\.isBlocking)
+    }
 }
 
 /// Decides which templates work on a given Apple Watch and whether a native
 /// installation can be offered at all. A missing watch never blocks design:
 /// it only removes device-specific checks and native installation.
+///
+/// Listenify keeps watchOS 9 as the minimum. Unknown model or watchOS details
+/// never block installation by themselves; they produce a non-blocking note
+/// and the documented ClockKit result decides availability.
 public enum WFKCompatibilityEngine {
+    public static let minimumNativeWatchOS = WFKVersionComponents(major: 9, minor: 0)
+
     public static func evaluate(template: WFKFaceTemplate, device: WFKDeviceProfile?) -> WFKCompatibilityResult {
         var issues: [WFKCompatibilityIssue] = []
         guard let device, device.isPaired else {
@@ -68,13 +81,15 @@ public enum WFKCompatibilityEngine {
             )
         }
         let requiredVersion = template.minimumWatchOS
-        let current = device.watchOSVersionComponents
-        if current.major > 0, current < requiredVersion {
-            issues.append(WFKCompatibilityIssue(
-                kind: .watchOSVersion,
-                message: "Needs watchOS \(required) or later. This Apple Watch has watchOS \(device.watchOSVersion).",
-                recovery: "Update watchOS or choose another template."
-            ))
+        if device.hasKnownWatchOSVersion {
+            let current = device.watchOSVersionComponents
+            if current < requiredVersion {
+                issues.append(WFKCompatibilityIssue(
+                    kind: .watchOSVersion,
+                    message: "Needs watchOS \(template.minimumWatchOSVersion) or later. This Apple Watch has watchOS \(device.watchOSVersion).",
+                    recovery: "Update watchOS or choose another template."
+                ))
+            }
         }
         if !template.supports(model: device.model), device.model != .unknown {
             issues.append(WFKCompatibilityIssue(
@@ -128,37 +143,98 @@ public enum WFKCompatibilityEngine {
         }
     }
 
-    /// Native installation checks. This is deliberately stricter than template
-    /// compatibility: it needs a paired watch, watchOS 9+, and a validated
-    /// `.watchface` package registered for the template.
-    public static func evaluateNativeInstallation(template: WFKFaceTemplate, device: WFKDeviceProfile?) -> WFKCompatibilityResult {
-        var issues: [WFKCompatibilityIssue] = []
+    /// Compatibility of a native template registry entry with a device.
+    ///
+    /// - A paired watch is required (Apple's documented `WCSession.isPaired`
+    ///   prerequisite before offering a face).
+    /// - watchOS 9+ is always required.
+    /// - A known watchOS version below the template minimum blocks.
+    /// - A known watch model outside the template's list blocks.
+    /// - Unknown model or watchOS details are non-blocking notes.
+    public static func evaluateNativeTemplate(
+        _ descriptor: WFKNativeTemplateDescriptor,
+        device: WFKDeviceProfile?
+    ) -> WFKCompatibilityResult {
         guard let device, device.isPaired else {
             return WFKCompatibilityResult(
                 isCompatible: false,
-                issues: [WFKCompatibilityIssue(
-                    kind: .pairedDeviceUnavailable,
-                    message: "No Apple Watch is connected.",
-                    recovery: "Open Listenify Connect and set up your Apple Watch."
-                )],
+                issues: [
+                    WFKCompatibilityIssue(
+                        kind: .pairedDeviceUnavailable,
+                        message: "No Apple Watch is connected.",
+                        recovery: "Open Listenify Connect and set up your Apple Watch."
+                    ),
+                ],
                 nativeInstallationSupported: false,
                 summary: "Connect an Apple Watch to add a native watch face."
             )
         }
-        if !device.hasKnownIdentity {
+
+        let templateMinimum = descriptor.minimumWatchOS
+        let required = templateMinimum > minimumNativeWatchOS ? templateMinimum : minimumNativeWatchOS
+        var issues = deviceCompatibilityIssues(
+            displayName: descriptor.displayName,
+            requiredWatchOS: required,
+            requiredWatchOSString: required.string,
+            supportsModel: { descriptor.supports(model: $0) },
+            device: device
+        )
+
+        if descriptor.restrictions.requiresAppStoreDistribution {
             issues.append(WFKCompatibilityIssue(
-                kind: .deviceUnknown,
-                message: "Listenify cannot confirm this Apple Watch model and watchOS version yet.",
-                recovery: "Keep the Apple Watch near this iPhone and open Listenify on it once."
+                kind: .distribution,
+                message: "This face includes Listenify complications. Apple accepts them only from an App Store or TestFlight build of Listenify.",
+                recovery: "Use a TestFlight or App Store build, or choose a template that contains only Apple's complications."
             ))
         }
-        if !device.supportsNativeFaceInstallation {
-            issues.append(WFKCompatibilityIssue(
-                kind: .watchOSVersion,
-                message: "Adding a watch face needs watchOS 9 or later.",
-                recovery: "Update your Apple Watch, or use the design in Watch Face Mode."
-            ))
+
+        let blocking = issues.filter(\.isBlocking)
+        let compatible = blocking.isEmpty
+        let summary: String
+        if !compatible {
+            summary = blocking.first?.message ?? "Not compatible with this Apple Watch."
+        } else if !device.hasKnownIdentity {
+            summary = "Watch details could not be fully read. Apple Watch makes the final compatibility check when you add the face."
+        } else {
+            summary = "Compatible with \(device.displayName)."
         }
+        return WFKCompatibilityResult(
+            isCompatible: compatible,
+            issues: issues,
+            nativeInstallationSupported: compatible,
+            summary: summary
+        )
+    }
+
+    /// Native installation checks for a preset. Deliberately stricter than
+    /// template compatibility: it needs a paired watch, watchOS 9+, and a
+    /// validated `.watchface` template registered for the preset. Missing
+    /// device details never block the offer; they show as a note.
+    public static func evaluateNativeInstallation(template: WFKFaceTemplate, device: WFKDeviceProfile?) -> WFKCompatibilityResult {
+        guard let device, device.isPaired else {
+            return WFKCompatibilityResult(
+                isCompatible: false,
+                issues: [
+                    WFKCompatibilityIssue(
+                        kind: .pairedDeviceUnavailable,
+                        message: "No Apple Watch is connected.",
+                        recovery: "Open Listenify Connect and set up your Apple Watch."
+                    ),
+                ],
+                nativeInstallationSupported: false,
+                summary: "Connect an Apple Watch to add a native watch face."
+            )
+        }
+
+        let templateMinimum = template.minimumWatchOS
+        let required = templateMinimum > minimumNativeWatchOS ? templateMinimum : minimumNativeWatchOS
+        var issues = deviceCompatibilityIssues(
+            displayName: template.displayName,
+            requiredWatchOS: required,
+            requiredWatchOSString: required.string,
+            supportsModel: { template.supports(model: $0) },
+            device: device
+        )
         if !template.nativeCapability.isValidated {
             issues.append(WFKCompatibilityIssue(
                 kind: .nativeTemplateMissing,
@@ -166,14 +242,22 @@ public enum WFKCompatibilityEngine {
                 recovery: "Use this design in Listenify's in-app Watch Face Mode, or import a .watchface file exported from Apple's Watch app."
             ))
         }
-        let compatible = issues.isEmpty
+        let blocking = issues.filter(\.isBlocking)
+        let compatible = blocking.isEmpty
+        let native = compatible && template.nativeCapability.isValidated
+        let summary: String
+        if !compatible {
+            summary = blocking.first?.message ?? "This face can be saved as a Listenify design, but cannot be added to Apple Watch."
+        } else if native {
+            summary = "Ready to send to \(device.displayName). Apple Watch asks you to confirm the face."
+        } else {
+            summary = "This face can be saved as a Listenify design, but cannot be added to Apple Watch."
+        }
         return WFKCompatibilityResult(
             isCompatible: compatible,
             issues: issues,
-            nativeInstallationSupported: compatible,
-            summary: compatible
-                ? "Ready to send to \(device.displayName). Apple Watch asks you to confirm the face."
-                : "This face can be saved as a Listenify design, but cannot be added to Apple Watch."
+            nativeInstallationSupported: native,
+            summary: summary
         )
     }
 
@@ -187,5 +271,50 @@ public enum WFKCompatibilityEngine {
             nativeTemplateIdentifier: identifier,
             lastValidatedAt: identifier == nil ? nil : now
         )
+    }
+
+    // MARK: Private
+
+    private static func deviceCompatibilityIssues(
+        displayName: String,
+        requiredWatchOS: WFKVersionComponents,
+        requiredWatchOSString: String,
+        supportsModel: (WFKWatchModel) -> Bool,
+        device: WFKDeviceProfile
+    ) -> [WFKCompatibilityIssue] {
+        var issues: [WFKCompatibilityIssue] = []
+        if device.hasKnownWatchOSVersion {
+            let current = device.watchOSVersionComponents
+            if current < requiredWatchOS {
+                issues.append(WFKCompatibilityIssue(
+                    kind: .watchOSVersion,
+                    message: "\(displayName) needs watchOS \(requiredWatchOSString) or later. This Apple Watch has watchOS \(device.watchOSVersion).",
+                    recovery: "Update watchOS or use Listenify Watch Face Mode instead."
+                ))
+            }
+        } else {
+            issues.append(WFKCompatibilityIssue(
+                kind: .deviceUnknown,
+                message: "Listenify cannot read this Apple Watch's watchOS version yet. Apple Watch checks the template when you add it.",
+                recovery: "Keep the watch nearby and open Listenify on it once if installation does not proceed."
+            ))
+        }
+        if device.hasKnownModel {
+            let model = device.model
+            if !supportsModel(model) {
+                issues.append(WFKCompatibilityIssue(
+                    kind: .watchModel,
+                    message: "\(displayName) is not listed for \(model.displayName).",
+                    recovery: "Choose a template that supports this Apple Watch, or use Watch Face Mode."
+                ))
+            }
+        } else {
+            issues.append(WFKCompatibilityIssue(
+                kind: .deviceUnknown,
+                message: "Listenify cannot identify this Apple Watch model yet. Apple Watch checks face availability when you add it.",
+                recovery: nil
+            ))
+        }
+        return issues
     }
 }

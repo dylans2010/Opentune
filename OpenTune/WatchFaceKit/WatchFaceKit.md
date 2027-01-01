@@ -4,7 +4,7 @@ WatchFaceKit is Listenify's **Create Watch Face** feature: a SwiftUI gallery and
 
 It is built on existing Listenify services only: the player, library, downloads, SearchKit, artwork cache, statistics/Rewind, Listenify Connect pairing, the single `WCSession`, feature flags, account sync and the cache manager. It adds no second playback engine, library store, `WCSession` delegate or downloading stack.
 
-> **Preview vs native.** In-app previews, the editor, Watch Face Mode and complications are drawn by Listenify. A native Apple Watch face is only offered when a **validated `.watchface` package** has been registered for the design's preset and a paired Apple Watch supports native installation. Listenify never fabricates, edits or unpacks `.watchface` packages, and never claims a face is active on Apple Watch.
+> **Preview vs native.** In-app previews, the editor, Watch Face Mode and complications are drawn by Listenify. A native Apple Watch face is only offered when `WFKNativeTemplateResolver` finds a **validated `.watchface` package** for the design's preset (bundled, cached, trusted remote download or user import), checksum and compatibility pass, and a paired Apple Watch supports native installation. Listenify never fabricates, edits or unpacks `.watchface` packages, and never claims a face is active on Apple Watch. No genuine templates ship yet: native installation is blocked until they are exported and physically validated; see `WatchFaceKit-NativeInstallationFix.md` and `WatchFaceKit-TemplateAcquisition.md`.
 
 ## Feature flag
 
@@ -25,33 +25,41 @@ It is built on existing Listenify services only: the player, library, downloads,
 OpenTune/WatchFaceKit/
   Package.swift                      Local SwiftPM package (tools 6.0)
   Sources/WatchFaceKitCore/          Foundation-only core (unit-testable, no UIKit/SwiftUI/WatchConnectivity)
-    Core/                            WFKError, WFKFeatureAvailability, WFKConfiguration, WFKConstants
+    Core/                            WFKError, WFKFeatureAvailability, WFKConfiguration, WFKConstants, WFKSHA256
     Models/                          Palette, artwork configuration, complications, style, templates, presets, watch face, snapshot
     Installation/                    WFKDesignPackage (.listenifyface), WFKPackageValidator
     Engine/                          Compatibility, validation, template, recommendation, timeline planner
+    Native/                          Template registry/validator/provider/resolver, customization coordinator, installation coordinator/state/diagnostics
+    Distribution/                    WFKTemplateIntegrityValidator (fingerprints, checksums)
     Storage/                         Store document + outbox codecs/migrators
-  Tests/WatchFaceKitCoreTests/       XCTest coverage for Core
+  Tests/WatchFaceKitCoreTests/       XCTest coverage for Core (incl. WFKNative* tests)
+  Resources/                         Bundled into the OpenTune iOS target (project.yml folder references)
+    NativeTemplates/                 Developer-provided genuine .watchface exports (modular, photos, analog, other)
+    TemplateManifests/               template-catalog.json (5 planned templates) + generated bundled-templates.json
+    TemplatePreviews/                Optional native template preview images
   Platform/Shared/                   Compiled into the iOS app and watch app
     Core/                            WFKLog, WFKManager
     Connectivity/                    WFKConnectivityModels, WFKDeviceManager, WFKIncomingFileStager, WFKWatchConnectivityAdapter
     Storage/                         WFKStorageManager, WFKCacheManager, WFKSharedSnapshotStore, WFKSyncManager
     Engine/                          WFKColorExtractionEngine
     Complications/                   WFKPlaybackDataProvider, WFKTimelineManager
+    Native/                          WFKNativeTemplateManager, WFKClockKitWatchFaceInstaller
+    Distribution/                    WFKTemplateDistributionManager, WFKTemplateDownloadManager, WFKTemplateManifestManager, WFKTemplateCacheManager
   Platform/iOS/                      iPhone app only
     Engine/                          WFKArtworkEngine, WFKPreviewEngine, WFKCreationEngine
-    Installation/                    WFKExportManager, WFKImportManager
+    Installation/                    WFKExportManager, WFKImportManager, WFKNativeInstallationModel, WFKPhotoFaceExportManager
     Integration/                     WFKAppIntegration, WFKFeatureCacheParticipant
     Views/                           The 11 Create Watch Face screens and shared components
   Platform/Watch/                    Apple Watch app only
     WFKWatchIntegration.swift        Snapshot publishing, deep-link routing, manager hooks
-    WFKInstallationManager.swift     ClockKit CLKWatchFaceLibrary wrapper
+    WFKInstallationManager.swift     Watch-side install flow using shared WFKClockKitWatchFaceInstaller
     WFKWatchFaceModeView.swift       Watch Face Mode, saved faces list, watch face canvas
     WFKWatchInstallView.swift        Add Watch Face screen on the watch
   Platform/WatchWidgets/             WidgetKit extension only
     WFKComplicationWidgets.swift     Static (watchOS 9+) and configurable (watchOS 10+) complication widgets
 ```
 
-`OpenTune/project.yml` adds the local package (`packages: WatchFaceKit`, product `WatchFaceKitCore`) and source paths to the `OpenTune`, `ListenifyWatch` and `ListenifyWatchWidgets` targets. `WatchFaceKitCore` is the only code shared by all three. The widget extension compiles only `WFKLog`, `WFKSharedSnapshotStore` and `Platform/WatchWidgets`.
+`OpenTune/project.yml` adds the local package (`packages: WatchFaceKit`, product `WatchFaceKitCore`) and source paths to the `OpenTune`, `ListenifyWatch` and `ListenifyWatchWidgets` targets. `WatchFaceKitCore` is the only code shared by all three. The widget extension compiles only `WFKLog`, `WFKSharedSnapshotStore` and `Platform/WatchWidgets`. The `Resources` folders (`NativeTemplates`, `TemplateManifests`, `TemplatePreviews`) are folder references on the `OpenTune` target only; run `xcodegen generate` after pulling these changes, because the generated `.xcodeproj` is not checked in updated here.
 
 ## Presets (25)
 
@@ -65,7 +73,7 @@ Each preset declares:
 - supported complication slots, artwork capabilities (artwork, custom image, generated palette, dynamic artwork) and keywords;
 - `minimumWatchOSVersion` (9.0), compatibility restrictions and an explicit "no validated native template" capability by default.
 
-No preset ships a native capability. A preset becomes `nativeSystemFace` only when `WFKTemplateEngine` finds a valid `WFKNativeTemplateDescriptor` (safe file name, `.watchface` suffix, non-empty file) registered for its preset id.
+No preset ships with a native file by default. `WFKNativeTemplateRegistry` is the authoritative metadata source; `WFKNativeTemplateResolver` resolves a preset to a real, checksum-verified and compatible template (bundled → cached → trusted remote download → validated user import → none). `WFKManager.templateEngine` is fed only validated templates from `WFKNativeTemplateManager`, so `nativeSystemFace` still requires an actually validated package, not just a registry entry.
 
 ### Adding a preset
 
@@ -91,12 +99,12 @@ No preset ships a native capability. A preset becomes `nativeSystemFace` only wh
 | `WFKMainView.swift` | Create Watch Face home | Connected watch status, Create entry, My Watch Faces, Recommended for You, Featured, Recently Created, Browse Collections, Import, Settings. |
 | `WFKFaceGalleryView.swift` | Gallery | Category chips, search, compatibility filtering, favorite presets, live thumbnails, quick preview, opens editor. |
 | `WFKCreateWatchFaceView.swift` | Creation flow | Owns the `NavigationStack`: template stage → editor, or opens an existing design/recommendation. |
-| `WFKFaceEditorView.swift` | Editor shell | Simulated watch preview header, Music/Style/Shortcuts/Save stages, preview and installation sheets. |
+| `WFKFaceEditorView.swift` | Editor shell | Simulated watch preview header, Music/Style/Shortcuts/Save stages, live validated template, design-only notices, preview and installation sheets. |
 | `WFKArtworkPickerView.swift` | Music (Stage B) | Now Playing, favorites, recents, most played, downloads, Rewind, generated palette, song search (SearchKit) and library lists, album, artist, playlist, PhotosPicker custom image. |
 | `WFKColorEditorView.swift` | Style (Stage C) | Color pickers with contrast readouts, palette extraction from artwork, crop/position/brightness/contrast/blur/gradient/overlay/dynamic artwork, typography, clock style and position. Only template-supported options are shown. |
 | `WFKComplicationEditorView.swift` | Shortcuts (Stage D) | Lists template slots, shows current assignments, sheet of family-compatible complications per slot, None option, remove-all. |
-| `WFKFacePreviewView.swift` | Full preview (Stage E) | Live clock (frozen with Reduce Motion), appearance, dimmed display, 40/41/45/49 mm frames, sample vs real data, explicit simulation disclaimer, Add to Apple Watch only when native installation is actually supported. |
-| `WFKInstallationView.swift` | Add to Apple Watch (Stage F) | Readiness checklist, send validated template to Apple Watch, import `.watchface`, limitations copy. |
+| `WFKFacePreviewView.swift` | Full preview (Stage E) | Live clock (frozen with Reduce Motion), appearance, dimmed display, 40/41/45/49 mm frames, sample vs real data, explicit simulation disclaimer, Add to Apple Watch button shown when a paired watch exists; the installation screen resolves and prepares the template. |
+| `WFKInstallationView.swift` | Add to Apple Watch (Stage F) | Consumer installation flow driven by `WFKNativeInstallationModel`: preparing/ready/recoverable error/unsupported states, progress, Add to Apple Watch, native contents and design-only list, compatible alternatives, photo workflow guide, Watch Face Mode option, advanced manual import, DEBUG diagnostics. |
 | `WFKMyWatchFacesView.swift` | My Watch Faces | Search, compatibility/collection filters, sort, Edit, Rename, Duplicate, Favorite, Share design, Share native template, Install, Delete with explicit "does not remove Apple Watch faces" messaging. |
 | `WFKSettingsView.swift` | Watch Face Settings | Auto color extraction, prefer offline artwork, sync designs/assets, personalized recommendations, complication privacy, preview appearance, reduce preview animations, cache size/clear, reset editor preferences, installation help. |
 
@@ -148,19 +156,23 @@ Reached from the menu tile "Watch Face" (only while the feature is enabled) or d
 
 ## Native installation flow
 
-1. Only the iPhone imports `.watchface` packages (document picker, Files, or received from the watch). `WFKPackageValidator.validateNativeWatchFace(at:)` checks: local file URL, `.watchface` extension, safe file name, not a symlink, regular file or directory package, non-empty, ≤ 20 MB, ≤ 512 entries in a directory package. Contents are never parsed or modified.
-2. Accepted packages are stored in `native/` and registered with `WFKManager.registerNativeTemplate` (preset id, template id, display name, safe file name, size, origin). Registering replaces an existing template for the same preset.
-3. `WFKInstallationView` evaluates `WFKCompatibilityEngine.evaluateNativeInstallation(template:device:)`: paired watch, known identity, watchOS 9+, validated preset template and file present. Only then is "Send to Apple Watch" enabled.
-4. Sending uses `WFKWatchConnectivityAdapter.transferFile(at:kind: WFKConstants.ConnectivityKey.nativeFaceFileKind, ...)` on the existing session. The watch adapter validates the received file, stores it and registers a `WFKNativeTemplateDescriptor` (`.userImported`).
-5. On the watch, `WFKWatchInstallView` lists registered templates. After explicit wearer confirmation, `WFKInstallationManager` calls `CLKWatchFaceLibrary().addWatchFace(at:)` with the local validated package (watchOS 9+ availability guard).
-6. ClockKit reports success or an error. Success only means Apple's library accepted the request for its own confirmation prompt; Listenify cannot list, activate, edit or delete faces and never claims the face became active.
+Full detail is in `WatchFaceKit-NativeInstallationFix.md`; the template export checklist is in `WatchFaceKit-TemplateAcquisition.md`.
+
+1. **Resolution.** `WFKNativeTemplateResolver` tries validated bundled templates, validated cached downloads, compatible templates from Listenify's trusted distribution service, validated user imports, then none. Each candidate is checked for resource availability, integrity (SHA-256/size), known device/watchOS compatibility, revoked/draft/deprecated status and outdated versions. Remote-only candidates are downloaded automatically.
+2. **Automatic preparation.** `WFKNativeTemplateManager` drives `WFKTemplateDistributionManager` (trusted manifest, `WFKTemplateDownloadManager` with progress/dedup/cancel/retry/offline reuse, `WFKTemplateCacheManager` with atomic verified writes, `WFKTemplateIntegrityValidator`). Requests are built only from trusted `PKSUPABASEURL` configuration; manifest URLs are never followed. Cached templates stay available offline; corrupted files are discarded.
+3. **State machine.** `WFKNativeInstallationCoordinator` runs `idle → resolvingTemplate → checkingCompatibility → checkingLocalResources → downloadingTemplate → validatingTemplate → readyToInstall → awaitingUserAction → installing → installationRequestSucceeded` with `cancelled`, `unsupported` and `failed` branches, structured cancellation, duplicate prevention and retry. `WFKNativeInstallationModel` exposes it to SwiftUI.
+4. **Consumer screen.** `WFKInstallationView` shows preparing, ready, recoverable error and unsupported states, with preview, watch info, compatibility, native customization summary and a prominent **Add to Apple Watch** button. Detailed readiness checks moved into an expandable DEBUG diagnostics section (`WFKNativeDiagnosticsView`, actions to refresh registry, clear cache, revalidate, re-download, import developer template, test install, export sanitized diagnostics). Manual `.watchface` import is under Advanced.
+5. **Installation.** After explicit user confirmation and re-validation, `WFKClockKitWatchFaceInstaller` calls the documented `CLKWatchFaceLibrary().addWatchFace(at:)` on the iPhone with the local validated package. Completion is mapped through `CLKWatchFaceLibraryErrorDomain` codes 0–3 and sanitized into diagnostics. The watch app's `WFKInstallationManager` shares the same installer for locally stored templates. Success only means Apple accepted the request for its own confirmation prompt; Listenify cannot list, activate, edit or delete faces and never claims the face became active.
+6. **Customization distinction.** `WFKNativeCustomizationCoordinator` classifies properties as directly supported, variant-based, manual in Apple's Watch app, Watch Face Mode only, or unsupported. Design-only properties stay in the saved design and are listed before installation; they are never silently discarded. The screen labels its canvas as the Listenify design preview when no genuine native preview exists.
+7. **Photo faces.** `WFKPhotoFaceExportManager` renders watch-size artwork (existing `WFKArtworkEngine` + palette overlay) to a JPEG in Exports; `WFKPhotoFaceGuideView` guides Share → Save Image → Photos face in Apple's Watch app. No `.watchface` package is fabricated and no photo-library permission is requested.
 
 ### Limitations (deliberate)
 
-- **Single-file transfer only.** WatchConnectivity `transferFile` sends one file. A `.watchface` package that is a directory cannot be sent from iPhone to watch; the iPhone UI explains this and suggests Apple's own Watch Face Gallery or adding on the watch. Single-file exports work. Directory packages already on the watch can be installed locally from `native/`.
-- **Distribution.** TestFlight/App Store builds must have every `.watchface` watch-face identity permitted by Apple's distribution rules. Listenify does not bypass this; the settings and docs say so.
-- **No fabricated formats.** Listenify never creates or rewrites `.watchface` files. Without a legitimate template, a design remains a Listenify in-app design with Watch Face Mode and complications.
-- **Unknown devices stay unknown.** `WFKDeviceProfile` never guesses Always-On Display or model capabilities for unrecognised identifiers.
+- **No bundled templates yet.** The catalog lists 5 planned templates covering all 25 presets, but no genuine `.watchface` files exist. Readiness stays "Not available" until the developer exports, registers and physically validates real files. `WatchFaceKit-TemplateAcquisition.md` lists them.
+- **Distribution.** Faces containing Listenify WidgetKit complications must come from a TestFlight/App Store build of Listenify; development builds can use faces with only Apple's own complications. Listenify does not bypass this.
+- **No fabricated formats.** Listenify never creates, rewrites or parses `.watchface` files. Without a legitimate template, a design remains a Listenify in-app design with Watch Face Mode and complications.
+- **Unknown devices stay unknown.** `WFKDeviceProfile` never guesses Always-On Display or model capabilities for unrecognised identifiers; unknown optional metadata is non-blocking and the documented system installation result decides.
+- **Directory packages from WatchConnectivity.** `transferFile` sends one file; directory packages are installed from local storage (`native/` or the iPhone download cache) rather than transferred from iPhone to watch.
 
 ## WatchConnectivity (existing single session)
 
@@ -177,7 +189,7 @@ No second `WCSession` delegate is created. The existing WSE sessions were extend
 
 ## Storage
 
-- iOS root: `Application Support/OpenTune/WatchFaces` → `designs.json`, `designs-backup.json`, `configuration.json`, `outbox.json`, `artwork/`, `native/`, `Incoming/`.
+- iOS root: `Application Support/OpenTune/WatchFaces` → `designs.json`, `designs-backup.json`, `configuration.json`, `outbox.json`, `artwork/`, `native/`, `Incoming/`, `TemplateCache/` (`index.json` + verified downloads, `template-manifest-cache.json`).
 - Watch root: `Application Support/OpenTune/Watch/WatchFaces` (same layout).
 - Caches: `Caches/OpenTune/WatchFaces` (iOS) / `Caches/OpenTune/Watch/WatchFaces` (watch) → `Previews/`, `Exports/`.
 - App Group: `group.com.opentune.ios/WatchFaces/snapshot.json` and `artwork/`.
@@ -205,9 +217,12 @@ All `WFKEditorPreferences` fields are backed by behavior:
 
 ## Building and testing
 
-This repository snapshot was authored in a Linux environment without Swift or Xcode, so nothing here was compiled or executed. On a Mac with Xcode 16+ (Swift 6):
+This repository snapshot was authored in a Linux environment without Swift or Xcode, so the new code here is **uncompiled and untested** except for the static checks listed in `WatchFaceKit-NativeInstallationFix.md` section 11. On a Mac with Xcode 16+ (Swift 6):
 
 ```bash
+# Register genuine exported templates first (reports missing files)
+python3 OpenTune/tools/register_watchface_templates.py --dry-run
+
 # Core unit tests (Foundation-only package)
 swift test --package-path OpenTune/WatchFaceKit
 
@@ -219,10 +234,14 @@ xcodebuild -project OpenTune/OpenTune.xcodeproj -scheme OpenTune -destination 'g
 xcodebuild -project OpenTune/OpenTune.xcodeproj -scheme ListenifyWatch -destination 'generic/platform=watchOS Simulator' build
 ```
 
+New Core tests: `WFKNativeTemplateInfrastructureTests`, `WFKNativeTemplateResolverTests`, `WFKNativeInstallationCoordinatorTests`, `WFKNativeCustomizationAndDiagnosticsTests`. Native install is mocked in tests; mock success is not physical acceptance.
+
 ### Manual verification needed on Apple devices
 
-- Build on iPhone, Apple Watch and widget extension; resolve any SDK signature drift (WatchConnectivity hooks, ClockKit `addWatchFace(at:completionHandler:)`, WidgetKit `AppIntentConfiguration`, retroactive `AppEnum` conformance, `SiriNavigator` route).
+- First build of the iPhone app, Apple Watch app, widget extension and Management macOS app; resolve any SDK signature drift (ClockKit `CLKWatchFaceLibrary` symbol names and error codes, WatchConnectivity hooks, WidgetKit `AppIntentConfiguration`, Swift 6 concurrency warnings, SwiftUI views).
+- Deploy the Supabase migration and `watch-face-templates` Edge Function; test the Management **Watch Face Templates** admin flow end to end.
+- Export, register and physically test genuine `.watchface` templates on an Apple Watch SE (2nd generation) following `WatchFaceKit-NativeInstallationFix.md` section 10; only then mark them physically validated.
+- Bundled, cached, remote-download, offline, corrupted-download, cancellation and retry paths on a physical iPhone.
 - Real Camera/Photos artwork, real listening statistics, and real Apple Watch pairing/compatibility.
-- Native installation with a legitimate `.watchface` exported from Apple's Watch app; both single-file and directory package cases; TestFlight/App Store distribution permission for the face identity.
 - Complications on watch faces (all four accessory families), privacy modes, Watch Face Mode on an SE (no AOD) and an AOD-capable watch, and offline syncing through the existing WSE session.
 - Backup/restore of saved designs and feature-flag-off behavior on both devices.

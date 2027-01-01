@@ -80,6 +80,8 @@ final class WFKWatchIntegration: ObservableObject {
             let availability = WFKFeatureAvailability(provider: { WFKSharedFeatureState.isEnabled() })
             await self.manager.start(availability: availability)
             self.manager.refreshFeatureState()
+            await WFKNativeTemplateManager.shared.start()
+            await WFKNativeTemplateManager.shared.featureStateChanged()
             self.isFeatureEnabled = self.manager.featureEnabled
             await self.publishSnapshotFromLocalState()
             WFKWatchConnectivityAdapter.shared.requestFullSync()
@@ -98,7 +100,10 @@ final class WFKWatchIntegration: ObservableObject {
         manager.onFeatureStateChanged = { [weak self] in
             guard let self else { return }
             self.isFeatureEnabled = self.manager.featureEnabled
-            Task { @MainActor in await self.publishSnapshotFromLocalState() }
+            Task { @MainActor in
+                await WFKNativeTemplateManager.shared.featureStateChanged()
+                await self.publishSnapshotFromLocalState()
+            }
         }
     }
 

@@ -31,9 +31,11 @@ struct WFKFacePreviewView: View {
         ("49 mm", CGSize(width: 196, height: 238)),
     ]
 
-    private var nativeSupported: Bool {
-        guard let device = deviceManager.connectedWatch else { return false }
-        return WFKCompatibilityEngine.evaluateNativeInstallation(template: template, device: device).nativeInstallationSupported
+    /// The installation screen prepares and verifies the native template
+    /// automatically. Any paired watch can open it; missing compatibility is
+    /// explained there with alternatives and Watch Face Mode.
+    private var canOpenInstallation: Bool {
+        deviceManager.connectedWatch?.isPaired == true
     }
 
     var body: some View {
@@ -92,7 +94,7 @@ struct WFKFacePreviewView: View {
                 .padding(14)
                 .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-                if nativeSupported {
+                if canOpenInstallation {
                     Button {
                         showInstallation = true
                     } label: {
@@ -102,7 +104,7 @@ struct WFKFacePreviewView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.large)
                 } else {
-                    Label("Listenify in-app design. Native installation needs a validated .watchface template for this preset.", systemImage: "info.circle")
+                    Label("Connect an Apple Watch in Listenify Connect to add a native face. You can still use this design in Watch Face Mode.", systemImage: "info.circle")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)

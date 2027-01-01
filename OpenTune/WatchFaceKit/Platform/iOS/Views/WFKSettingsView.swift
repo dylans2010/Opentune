@@ -5,8 +5,10 @@ import WatchFaceKitCore
 /// WatchFaceKit; nothing is stored for appearance alone.
 struct WFKSettingsView: View {
     @ObservedObject private var manager = WFKManager.shared
+    @ObservedObject private var templateDistribution = WFKTemplateDistributionManager.shared
 
     @State private var cacheBytes: Int64 = 0
+    @State private var templateCacheBytes: Int64 = 0
     @State private var statusMessage: String?
     @State private var isClearing = false
 
@@ -80,6 +82,7 @@ struct WFKSettingsView: View {
 
             Section {
                 LabeledContent("Watch Face Cache", value: ByteCountFormatter.string(fromByteCount: cacheBytes, countStyle: .file))
+                LabeledContent("Downloaded Watch Face Templates", value: ByteCountFormatter.string(fromByteCount: templateCacheBytes, countStyle: .file))
                 Button {
                     Task { await clearCache() }
                 } label: {
@@ -98,15 +101,16 @@ struct WFKSettingsView: View {
             } header: {
                 Text("Storage")
             } footer: {
-                Text("Clearing the cache removes cached previews, exports and App Group copies of prepared artwork. Saved designs, their artwork and anything installed on Apple Watch are kept.")
+                Text("Clearing the cache removes cached previews, exports, App Group copies of prepared artwork and downloaded watch face templates. Saved designs, their artwork, imported templates and anything installed on Apple Watch are kept. Templates download again automatically when needed.")
             }
 
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Adding a native watch face").font(.subheadline.weight(.semibold))
-                    Text("1. Export a .watchface file from Apple's Watch app on your iPhone or Apple Watch.\n2. In Listenify, open My Watch Faces, choose a design and select Add to Apple Watch.\n3. If needed, import the .watchface file and match it to the same preset.\n4. Send it to Apple Watch from the same screen, then open Listenify on the watch and tap Add Watch Face.\n5. Apple Watch shows its own confirmation prompt.")
-                    Text("Listenify cannot list, delete, activate or modify installed system watch faces. Presets without a validated .watchface template stay Listenify in-app designs and work in Watch Face Mode and complications, including on Apple Watch SE models without Always-On Display.")
-                    Text("Distribution note: native templates must be legitimate .watchface packages. TestFlight and App Store builds need each template's watch face identity to be permitted by Apple. Listenify does not bypass that requirement and never fabricates watch face files.")
+                    Text("1. Open Create Watch Face, choose a design and save it.\n2. Open My Watch Faces, choose the design and select Add to Apple Watch.\n3. Listenify finds the validated template for this preset, downloads it automatically when needed and verifies its checksum.\n4. Tap Add to Apple Watch, confirm, then confirm Apple's own prompt on your Apple Watch.\n5. Check the Watch Face Gallery or the Watch app to see the added face.")
+                    Text("For artwork-based faces, use Create a Photos Face from This Design on the Add to Apple Watch screen. Listenify prepares a watch-size image and guides you through Apple's Watch app Photos face; Apple does not provide an API to create that system face directly.")
+                    Text("Listenify cannot list, delete, activate or modify installed system watch faces. Presets without a compatible native template stay Listenify in-app designs and work in Watch Face Mode and complications, including on Apple Watch SE models without Always-On Display.")
+                    Text("Distribution note: native templates must be legitimate .watchface packages exported through Apple's Watch app. Faces that include Listenify complications are accepted by Apple only from TestFlight or App Store builds of Listenify. Listenify does not bypass that requirement and never fabricates watch face files.")
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -124,6 +128,7 @@ struct WFKSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task {
             cacheBytes = await manager.cacheUsage()
+            templateCacheBytes = await templateDistribution.cacheUsage()
         }
     }
 
@@ -142,6 +147,7 @@ struct WFKSettingsView: View {
         defer { isClearing = false }
         let freed = await manager.clearCaches()
         cacheBytes = await manager.cacheUsage()
-        statusMessage = "Cleared \(ByteCountFormatter.string(fromByteCount: freed, countStyle: .file)) of preview cache."
+        templateCacheBytes = await templateDistribution.cacheUsage()
+        statusMessage = "Cleared \(ByteCountFormatter.string(fromByteCount: freed, countStyle: .file)) of preview cache and downloaded templates."
     }
 }

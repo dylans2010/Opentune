@@ -79,6 +79,8 @@ public final class WFKAppIntegration {
 
         Task { @MainActor in
             await manager.start(availability: Self.availability)
+            await WFKNativeTemplateManager.shared.start()
+            await WFKNativeTemplateManager.shared.featureStateChanged()
             await self.refreshStatisticsCache()
             WFKWatchConnectivityAdapter.shared.refreshDeviceProfile()
             // If the watch is already reachable, deliver saved faces without
@@ -96,6 +98,7 @@ public final class WFKAppIntegration {
 
     private func featureStateDidChange() async {
         await refreshStatisticsCache()
+        await WFKNativeTemplateManager.shared.featureStateChanged()
         // Sends an explicit disabled state when the flag turns off, and the
         // full state when it turns on.
         await WFKWatchConnectivityAdapter.shared.pushStateToWatch(includeDesigns: true)

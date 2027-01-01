@@ -22,6 +22,9 @@ public enum WFKError: Error, LocalizedError, Equatable, Sendable, Identifiable {
     case importTooLarge(limitBytes: Int, actualBytes: Int)
     case importRejected(String)
     case persistenceFailed(String)
+    case templateUnavailable(String)
+    case templateIntegrityMismatch(String)
+    case templateDownloadFailed(String)
 
     public var id: String {
         switch self {
@@ -43,6 +46,9 @@ public enum WFKError: Error, LocalizedError, Equatable, Sendable, Identifiable {
         case .importTooLarge: return "importTooLarge"
         case .importRejected: return "importRejected"
         case .persistenceFailed: return "persistenceFailed"
+        case .templateUnavailable: return "templateUnavailable"
+        case .templateIntegrityMismatch: return "templateIntegrityMismatch"
+        case .templateDownloadFailed: return "templateDownloadFailed"
         }
     }
 
@@ -66,6 +72,9 @@ public enum WFKError: Error, LocalizedError, Equatable, Sendable, Identifiable {
         case .importTooLarge: return "File Too Large"
         case .importRejected: return "File Not Accepted"
         case .persistenceFailed: return "Design Could Not Be Saved"
+        case .templateUnavailable: return "Watch Face Template Unavailable"
+        case .templateIntegrityMismatch: return "Template Failed Its Safety Check"
+        case .templateDownloadFailed: return "Template Could Not Be Downloaded"
         }
     }
 
@@ -110,6 +119,12 @@ public enum WFKError: Error, LocalizedError, Equatable, Sendable, Identifiable {
             return "This file is not a valid Listenify watch face design."
         case .persistenceFailed:
             return "Listenify could not write this design to storage. Your existing designs are unchanged."
+        case .templateUnavailable:
+            return "A native watch face template for this design is not available right now. Your Listenify design is saved and Watch Face Mode still works."
+        case .templateIntegrityMismatch:
+            return "The watch face template did not pass its safety check, so Listenify did not use it."
+        case .templateDownloadFailed:
+            return "Listenify could not download the watch face template. Check your connection and try again."
         }
     }
 
@@ -119,6 +134,12 @@ public enum WFKError: Error, LocalizedError, Equatable, Sendable, Identifiable {
             return "The com.Listenify.CreateWatchFace.isEnabled feature flag is off."
         case .invalidNativeFacePackage:
             return "Apple does not publish the internal format of .watchface packages, so Listenify cannot verify or build one itself."
+        case .templateUnavailable(let reason):
+            return reason
+        case .templateIntegrityMismatch(let reason):
+            return reason
+        case .templateDownloadFailed(let reason):
+            return reason
         default:
             return nil
         }
@@ -160,6 +181,12 @@ public enum WFKError: Error, LocalizedError, Equatable, Sendable, Identifiable {
             return "Choose a .listenifyface file exported from Listenify."
         case .persistenceFailed:
             return "Free some storage space, then save the design again."
+        case .templateUnavailable:
+            return "Try again later, or use this design in Listenify Watch Face Mode."
+        case .templateIntegrityMismatch:
+            return "Try downloading the template again. Nothing on your Apple Watch changed."
+        case .templateDownloadFailed:
+            return "Check your internet connection, then tap Retry."
         }
     }
 
@@ -182,6 +209,10 @@ public enum WFKError: Error, LocalizedError, Equatable, Sendable, Identifiable {
             return "Sync Now"
         case .unsupportedDistributionConfiguration, .unsupportedOperation, .persistenceFailed:
             return "Learn More"
+        case .templateUnavailable:
+            return "OK"
+        case .templateIntegrityMismatch, .templateDownloadFailed:
+            return "Retry"
         }
     }
 
@@ -224,6 +255,12 @@ public enum WFKError: Error, LocalizedError, Equatable, Sendable, Identifiable {
             return "storage required=\(required) available=\(available)"
         case .importTooLarge(let limit, let actual):
             return "import limit=\(limit) actual=\(actual)"
+        case .templateUnavailable(let reason):
+            return "template unavailable: \(reason)"
+        case .templateIntegrityMismatch(let reason):
+            return "template integrity mismatch: \(reason)"
+        case .templateDownloadFailed(let reason):
+            return "template download failed: \(reason)"
         case .featureDisabled, .unavailablePairedDevice, .installationCancelled:
             return id
         }

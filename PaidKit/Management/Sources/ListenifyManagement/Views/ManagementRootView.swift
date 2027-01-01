@@ -26,6 +26,7 @@ struct ManagementShellView: View {
                 Section("General") {
                     row(.overview)
                     row(.featureFlags)
+                    row(.watchFaceTemplates)
                 }
                 Section("Protection") {
                     row(.deviceLimits)
@@ -99,6 +100,7 @@ struct ManagementShellView: View {
         case .playbackSessions: PlaybackSessionsView()
         case .jobs: JobsView()
         case .atomicRPCs: AtomicRPCsView()
+        case .watchFaceTemplates: WatchFaceTemplatesView()
         }
     }
 }

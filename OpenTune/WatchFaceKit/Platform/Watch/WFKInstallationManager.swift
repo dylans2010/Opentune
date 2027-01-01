@@ -1,4 +1,3 @@
-import ClockKit
 import Foundation
 import WatchFaceKitCore
 
@@ -77,9 +76,13 @@ final class WFKInstallationManager: ObservableObject {
 
         state = .requested(fileName: descriptor.fileName)
         do {
-            try await Self.addWatchFace(at: url)
+            try await WFKClockKitWatchFaceInstaller().addWatchFace(at: url)
             state = .completed(fileName: descriptor.fileName)
             lastMessage = "Apple Watch finished the add watch face request. Look in the Watch Face Gallery or the Watch app to see if the face was added. Listenify cannot confirm or change the active face."
+        } catch let error as WFKNativeSystemInstallError {
+            let failure = error.failure
+            lastMessage = [failure.message, failure.recoverySuggestion].compactMap { $0 }.joined(separator: " ")
+            state = .failed(message: failure.message)
         } catch {
             state = .failed(message: WFKError.installationFailed(error.localizedDescription).errorDescription ?? "")
             lastMessage = WFKError.installationFailed(error.localizedDescription).errorDescription
@@ -96,25 +99,5 @@ final class WFKInstallationManager: ObservableObject {
         state = .failed(message: error.errorDescription ?? "")
         lastMessage = error.errorDescription
         manager.reportError(error)
-    }
-
-    /// Bridges ClockKit's completion-handler API into async/await. ClockKit
-    /// documents that the handler may run on any queue, which is safe for
-    /// resuming the continuation.
-    private static func addWatchFace(at url: URL) async throws {
-        if #available(watchOS 9.0, *) {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                let library = CLKWatchFaceLibrary()
-                library.addWatchFace(at: url) { error in
-                    if let error {
-                        continuation.resume(throwing: error)
-                    } else {
-                        continuation.resume()
-                    }
-                }
-            }
-        } else {
-            throw WFKError.unsupportedWatchOSVersion(required: "9.0", current: "earlier")
-        }
     }
 }

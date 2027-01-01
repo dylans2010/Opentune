@@ -45,6 +45,12 @@ struct WFKFaceEditorView: View {
     @State private var showInstallation = false
     @State private var savedDesign: WFKWatchFace?
 
+    /// Always read the latest template capability from the manager so a
+    /// template that becomes validated updates the badge and notices live.
+    private var currentTemplate: WFKFaceTemplate {
+        manager.template(id: engine.template.id) ?? engine.template
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             previewHeader
@@ -124,7 +130,7 @@ struct WFKFaceEditorView: View {
             }
             HStack(spacing: 8) {
                 WFKStatusBadge(text: "Simulated Preview", systemImage: "eye", tint: .secondary)
-                if engine.template.nativeCapability.isValidated {
+                if currentTemplate.nativeCapability.isValidated {
                     WFKStatusBadge(text: "Native Template Ready", systemImage: "checkmark.seal.fill", tint: .green)
                 }
                 Button {
@@ -157,6 +163,14 @@ struct WFKFaceEditorView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                    .padding(.horizontal)
+            }
+            if let descriptor = manager.templateEngine.nativeDescriptor(for: currentTemplate),
+               let notice = WFKNativeCustomizationCoordinator.designOnlyNotice(for: descriptor, template: currentTemplate) {
+                Label(notice, systemImage: "info.circle")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
                     .padding(.horizontal)
             }
         }
@@ -212,7 +226,7 @@ struct WFKFaceEditorView: View {
                 LabeledContent("Complications", value: "\(engine.draft.complications.count)")
                 LabeledContent(
                     "Mode",
-                    value: engine.template.nativeCapability.isValidated
+                    value: currentTemplate.nativeCapability.isValidated
                         ? "Listenify design + native template available"
                         : "Listenify in-app design"
                 )
@@ -252,7 +266,7 @@ struct WFKFaceEditorView: View {
                     .disabled(engine.isSaving || !engine.validation.isValid)
                 }
             } footer: {
-                Text("Saving adds this design to My Watch Faces and syncs the configuration to your Apple Watch. It does not add a face to Apple Watch. Adding a native face is a separate step that needs a validated .watchface template.")
+                Text("Saving adds this design to My Watch Faces and syncs the configuration to your Apple Watch. It does not add a face to Apple Watch. Adding a native face is a separate step: Listenify prepares and verifies a template automatically when one is available for this preset.")
             }
 
             if !engine.validation.errors.isEmpty {

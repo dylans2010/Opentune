@@ -18,6 +18,11 @@ public final class WFKManager: ObservableObject {
 
     @Published public private(set) var designs: [WFKWatchFace] = []
     @Published public private(set) var nativeTemplates: [WFKNativeTemplateDescriptor] = []
+    /// Native templates whose local resource passed availability, checksum and
+    /// compatibility checks in `WFKNativeTemplateManager`. Presets become
+    /// natively installable only from this validated list; registry entries
+    /// alone never turn on native installation.
+    @Published public private(set) var validatedNativeTemplates: [WFKNativeTemplateDescriptor] = []
     @Published public private(set) var configuration: WFKConfiguration = WFKConfiguration()
     @Published public private(set) var featureEnabled: Bool = false
     @Published public private(set) var isLoaded: Bool = false
@@ -35,6 +40,11 @@ public final class WFKManager: ObservableObject {
     public var onDesignsChanged: (() -> Void)?
     public var onConfigurationChanged: (() -> Void)?
     public var onFeatureStateChanged: (() -> Void)?
+    /// Called after imported or removed native template metadata changes so
+    /// the native template manager can re-resolve presets.
+    public var onNativeTemplatesChanged: (() -> Void)?
+    /// Called by `clearCaches()` so downloaded template files are removed too.
+    public var onClearTemplateCache: (@MainActor () async -> Void)?
 
     private var started = false
 
@@ -88,7 +98,16 @@ public final class WFKManager: ObservableObject {
     // MARK: Catalogue
 
     public var templateEngine: WFKTemplateEngine {
-        WFKTemplateEngine(nativeTemplates: nativeTemplates)
+        WFKTemplateEngine(nativeTemplates: validatedNativeTemplates)
+    }
+
+    /// Replaces the validated native template list computed by
+    /// `WFKNativeTemplateManager`. When the feature is off, no template is
+    /// offered for native installation.
+    public func setValidatedNativeTemplates(_ templates: [WFKNativeTemplateDescriptor]) {
+        let list = featureEnabled ? templates : []
+        guard list != validatedNativeTemplates else { return }
+        validatedNativeTemplates = list
     }
 
     public var templates: [WFKFaceTemplate] {
@@ -406,11 +425,12 @@ public final class WFKManager: ObservableObject {
         guard await storage.nativeTemplateExists(fileName: descriptor.fileName) else {
             throw WFKError.invalidNativeFacePackage("The watch face package is missing.")
         }
-        var updated = nativeTemplates.filter { $0.id != descriptor.id && $0.presetID != descriptor.presetID }
+        var updated = nativeTemplates.filter { $0.id != descriptor.id }
         updated.append(descriptor)
         updated.sort { $0.id < $1.id }
         try await persist(designs: designs, templates: updated)
         nativeTemplates = updated
+        onNativeTemplatesChanged?()
         onDesignsChanged?()
     }
 
@@ -424,6 +444,7 @@ public final class WFKManager: ObservableObject {
         }
         nativeTemplates = updated
         await storage.removeNativeTemplate(fileName: descriptor.fileName)
+        onNativeTemplatesChanged?()
         onDesignsChanged?()
     }
 
@@ -431,6 +452,7 @@ public final class WFKManager: ObservableObject {
 
     public func clearCaches() async -> Int64 {
         await cache.removeAll()
+        await onClearTemplateCache?()
         let freed = await storage.clearCaches()
         return freed
     }
