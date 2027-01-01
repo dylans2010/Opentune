@@ -13,6 +13,14 @@ struct PKPatreonSectionView: View {
     @State private var authTaskRunning = false
 
     var body: some View {
+        if manager.hasKeyActivatedPlan {
+            EmptyView()
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
         Section {
             if !authManager.isAuthenticated {
                 Text("Sign in to your Listenify account to connect Patreon.")

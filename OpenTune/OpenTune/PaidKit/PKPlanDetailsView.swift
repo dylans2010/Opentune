@@ -94,6 +94,9 @@ struct PKPlanDetailsView: View {
             NavigationStack {
                 PKActivatePlanView()
             }
+            .presentationDetents([.fraction(0.68), .large])
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(34)
         }
     }
 

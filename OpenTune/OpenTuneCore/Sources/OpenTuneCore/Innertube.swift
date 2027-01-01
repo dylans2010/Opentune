@@ -283,6 +283,33 @@ public actor Innertube {
         return raw.isEmpty ? nil : raw
     }
 
+    public func alternateDownloadableStream(_ videoId: String, excluding current: Stream) async throws -> Stream {
+        var candidates: [Stream] = []
+        for client in Self.allPlayerClients {
+            let response = try? await postPlayer(videoId, client)
+            guard let response else { continue }
+            if let picked = Self.pickDownloadableAudioStream(response, client: client), picked.url != current.url {
+                candidates.append(picked)
+            }
+        }
+        if let match = candidates.first(where: { candidate in
+            candidate.mimeType != current.mimeType && (candidate.bitrate ?? 0) > 0
+        }) {
+            return match
+        }
+        if let differentEncoding = candidates.first(where: { $0.mimeType != current.mimeType }) {
+            return differentEncoding
+        }
+        if let lowerBitrate = candidates.first(where: { stream in
+            guard let currentBitrate = current.bitrate, let candidateBitrate = stream.bitrate else { return false }
+            return candidateBitrate < currentBitrate
+        }) {
+            return lowerBitrate
+        }
+        guard let fallback = candidates.first else { throw Failure.noStream }
+        return fallback
+    }
+
     public func stream(_ videoId: String, forceRefresh: Bool = false, preferDirectFile: Bool = false) async throws -> Stream {
         if !forceRefresh, let cached = cachedStream(videoId, requireDownloadable: preferDirectFile) {
             return cached
@@ -639,6 +666,39 @@ public actor Innertube {
             return stream
         }
         return pickHLS(response, client: client)
+    }
+
+    static func pickDownloadableAudioStream(_ response: JSON, client: PlayerClient) -> Stream? {
+        let data = response.o("streamingData")
+        let loudness = response.o("playerConfig").o("audioConfig")?["loudnessDb"]?.doubleValue
+        let durationMs = response.o("videoDetails").s("lengthSeconds").flatMap { Int64($0) }.map { $0 * 1000 }
+        let headers = ["User-Agent": client.userAgent]
+        let audio = (data.a("adaptiveFormats") ?? []).filter { format in
+            guard let mime = Optional(format).s("mimeType") else { return false }
+            return (mime.hasPrefix("audio/mp4") || mime.hasPrefix("audio/webm")) && Optional(format).s("url") != nil
+        }
+        let ordered = audio.sorted {
+            let lhs = (Optional($0).s("mimeType") ?? "").hasPrefix("audio/mp4") ? 1 : 0
+            let rhs = (Optional($1).s("mimeType") ?? "").hasPrefix("audio/mp4") ? 1 : 0
+            if lhs != rhs { return lhs > rhs }
+            return ($0["bitrate"]?.doubleValue ?? 0) > ($1["bitrate"]?.doubleValue ?? 0)
+        }
+        for candidate in ordered {
+            guard let raw = Optional(candidate).s("url"), let url = URL(string: raw) else { continue }
+            var stream = Stream(
+                url: url,
+                headers: headers,
+                isHLS: false,
+                mimeType: Optional(candidate).s("mimeType"),
+                bitrate: candidate["bitrate"]?.doubleValue.map { Int($0) },
+                loudnessDb: loudness,
+                durationMs: durationMs,
+                contentLength: Optional(candidate).s("contentLength").flatMap { Int64($0) }
+            )
+            stream.clientName = client.tag
+            return stream
+        }
+        return nil
     }
 
     static func pickHLS(_ response: JSON, client: PlayerClient) -> Stream? {

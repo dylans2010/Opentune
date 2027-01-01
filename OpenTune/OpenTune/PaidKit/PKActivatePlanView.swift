@@ -109,118 +109,136 @@ struct PKActivatePlanView: View {
 
     private var activationForm: some View {
         ScrollView {
-            VStack(spacing: 22) {
-                hero
-
-                VStack(spacing: 12) {
-                    HStack(spacing: 10) {
-                        TextField("LSTN-XXXX-XXXX-XXXX-XXXX", text: $keyInput)
-                            .textFieldStyle(.plain)
-                            .font(.system(.body, design: .monospaced))
-                            .focused($fieldFocused)
-                            .submitLabel(.done)
-                            .onSubmit { submit() }
-                            .disabled(isValidating)
-                            .autocorrectionDisabled()
-                            #if os(iOS)
-                            .textInputAutocapitalization(.characters)
-                            .keyboardType(.asciiCapable)
-                            #endif
-                            .padding(12)
-                            .background(AppTheme.secondaryBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .strokeBorder(borderColor, lineWidth: 1)
-                            }
-                            .accessibilityLabel("Activation key")
-                            .accessibilityIdentifier("pk-activation-key-field")
-
-                        Button {
-                            pasteFromClipboard()
-                        } label: {
-                            Label("Paste", systemImage: "doc.on.clipboard")
-                                .labelStyle(.iconOnly)
-                                .frame(width: 42, height: 42)
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(isValidating)
-                        .accessibilityLabel("Paste activation key")
-                        .accessibilityIdentifier("pk-activation-paste")
-                    }
-
-                    if let failure = state.error {
-                        errorBanner(failure)
-                            .transition(.opacity.combined(with: .move(edge: .top)))
-                    }
-
-                    Button {
-                        submit()
-                    } label: {
-                        HStack(spacing: 8) {
-                            if isValidating {
-                                ProgressView()
-                                    .controlSize(.small)
-                                    .tint(.white)
-                            }
-                            Text(isValidating ? "Validating…" : "Activate Plan")
-                                .fontWeight(.semibold)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 6)
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .tint(AppTheme.accent)
-                    .disabled(!canSubmit || isValidating)
-                    .accessibilityIdentifier("pk-activation-submit")
+            VStack(spacing: 18) {
+                header
+                keyCard
+                if let failure = state.error {
+                    errorBanner(failure)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                 }
-
                 if manager.membershipStatus == .active, let current = manager.currentEntitlement {
                     currentMembershipNote(current)
                 }
-
-                Text("Activation keys are redeemed on Listenify's secure servers. You can manage your plan any time in Settings.")
+                Text("Keys are redeemed securely and only work once.")
                     .font(.caption)
                     .foregroundStyle(AppTheme.subtle)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 8)
+                    .padding(.top, 2)
             }
-            .padding(20)
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
             .frame(maxWidth: 460)
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
+        .background(
+            LinearGradient(
+                colors: [AppTheme.accent.opacity(0.10), Color.clear],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+        )
     }
 
-    private var hero: some View {
-        VStack(spacing: 12) {
+    private var header: some View {
+        HStack(spacing: 14) {
             ZStack {
-                Circle()
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .fill(
                         LinearGradient(
-                            colors: [AppTheme.accent.opacity(0.28), AppTheme.accent.opacity(0.08)],
+                            colors: [AppTheme.accent, AppTheme.accent.opacity(0.65)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
                     )
-                    .frame(width: 88, height: 88)
+                    .frame(width: 58, height: 58)
                 Image(systemName: "key.horizontal.fill")
-                    .font(.system(size: 38, weight: .semibold))
-                    .foregroundStyle(AppTheme.accent)
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(.white)
                     .symbolRenderingMode(.hierarchical)
             }
-            .padding(.top, 8)
             .accessibilityHidden(true)
 
-            Text("Activate a Plan")
-                .font(.title.bold())
-                .multilineTextAlignment(.center)
-            Text("Enter your Listenify activation key to add a plan to your account. Hyphens and letter case are handled automatically.")
-                .font(.subheadline)
-                .foregroundStyle(AppTheme.subtle)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 360)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Activate a Plan")
+                    .font(.title3.bold())
+                    .foregroundStyle(AppTheme.primaryText)
+                Text("Enter your activation key to unlock your membership.")
+                    .font(.subheadline)
+                    .foregroundStyle(AppTheme.subtle)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
         }
+        .padding(.top, 6)
+    }
+
+    private var keyCard: some View {
+        VStack(spacing: 14) {
+            TextField("LSTN-XXXX-XXXX-XXXX-XXXX", text: $keyInput)
+                .textFieldStyle(.plain)
+                .font(.system(size: 17, weight: .semibold, design: .monospaced))
+                .multilineTextAlignment(.center)
+                .focused($fieldFocused)
+                .submitLabel(.done)
+                .onSubmit { submit() }
+                .disabled(isValidating)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.characters)
+                .keyboardType(.asciiCapable)
+                #endif
+                .padding(.horizontal, 14)
+                .frame(height: 54)
+                .liquidGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(borderColor, lineWidth: fieldFocused ? 1.5 : 1)
+                }
+                .accessibilityLabel("Activation key")
+                .accessibilityIdentifier("pk-activation-key-field")
+
+            HStack(spacing: 10) {
+                Button {
+                    pasteFromClipboard()
+                } label: {
+                    Label("Paste", systemImage: "doc.on.clipboard")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                }
+                .liquidGlassButton()
+                .disabled(isValidating)
+                .accessibilityLabel("Paste activation key")
+                .accessibilityIdentifier("pk-activation-paste")
+
+                Button {
+                    submit()
+                } label: {
+                    HStack(spacing: 8) {
+                        if isValidating {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(.white)
+                        }
+                        Text(isValidating ? "Validating…" : "Activate")
+                            .fontWeight(.semibold)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                }
+                .liquidGlassButton(prominent: true, tint: AppTheme.accent)
+                .disabled(!canSubmit || isValidating)
+                .accessibilityIdentifier("pk-activation-submit")
+            }
+        }
+        .padding(16)
+        .liquidGlass(
+            in: RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous),
+            tint: AppTheme.accent.opacity(0.06)
+        )
     }
 
     private var borderColor: Color {
@@ -244,7 +262,7 @@ struct PKActivatePlanView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous), tint: Color.red.opacity(0.12))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("pk-activation-error")
     }
@@ -254,16 +272,17 @@ struct PKActivatePlanView: View {
             Image(systemName: "checkmark.seal.fill")
                 .foregroundStyle(PKAppearance.planColor(manager.currentPlan))
             VStack(alignment: .leading, spacing: 2) {
-                Text("Current membership: \(manager.currentPlan.name)")
+                Text("Current plan: \(manager.currentPlan.name)")
                     .font(.footnote.weight(.semibold))
-                Text("Redeeming another key applies Listenify's existing-membership policy on the server.")
+                    .foregroundStyle(AppTheme.primaryText)
+                Text("A new key follows your current membership rules.")
                     .font(.caption)
                     .foregroundStyle(AppTheme.subtle)
             }
             Spacer(minLength: 0)
         }
         .padding(12)
-        .background(AppTheme.secondaryBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 

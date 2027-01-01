@@ -476,6 +476,7 @@ public enum SongDownloader {
         progress: @Sendable (Double) -> Void = { _ in },
         transferProgress: (@Sendable (TransferProgress) -> Void)? = nil,
         resolveFreshStream: (@Sendable () async throws -> Innertube.Stream)? = nil,
+        resolveAlternateStream: (@Sendable () async throws -> Innertube.Stream)? = nil,
         cancellation: Cancellation = Cancellation()
     ) async throws -> Int64 {
         guard !stream.isHLS else { throw Failure.notAFile }
@@ -503,6 +504,7 @@ public enum SongDownloader {
         }
 
         var reResolutions = 0
+        var alternateAttempts = 0
         do {
             let handle = try FileHandle(forWritingTo: partial)
             var handleClosed = false
@@ -540,10 +542,17 @@ public enum SongDownloader {
                     do {
                         (data, response) = try await getWithRetry(stream.url, stream.headers, session, byteRange: range)
                     } catch let error as Failure where error.isExpiredOrForbidden {
-                        guard let resolveFreshStream, reResolutions < maxStreamReResolutions else { throw error }
-                        reResolutions += 1
-                        try await adoptFreshStream(resolveFreshStream())
-                        continue
+                        if reResolutions < maxStreamReResolutions, let resolveFreshStream {
+                            reResolutions += 1
+                            try await adoptFreshStream(resolveFreshStream())
+                            continue
+                        }
+                        if alternateAttempts < 1, let resolveAlternateStream {
+                            alternateAttempts += 1
+                            try await adoptFreshStream(resolveAlternateStream())
+                            continue
+                        }
+                        throw error
                     } catch let error as Failure where error.isRangeNotSatisfiable {
                         try handle.truncate(atOffset: 0)
                         try handle.seek(toOffset: 0)
@@ -584,10 +593,17 @@ public enum SongDownloader {
                             byteRange: written...end
                         )
                     } catch let error as Failure where error.isExpiredOrForbidden {
-                        guard let resolveFreshStream, reResolutions < maxStreamReResolutions else { throw error }
-                        reResolutions += 1
-                        try await adoptFreshStream(resolveFreshStream())
-                        continue
+                        if reResolutions < maxStreamReResolutions, let resolveFreshStream {
+                            reResolutions += 1
+                            try await adoptFreshStream(resolveFreshStream())
+                            continue
+                        }
+                        if alternateAttempts < 1, let resolveAlternateStream {
+                            alternateAttempts += 1
+                            try await adoptFreshStream(resolveAlternateStream())
+                            continue
+                        }
+                        throw error
                     } catch let error as Failure where error.isRangeNotSatisfiable {
                         if written > 0 { break }
                         throw error
@@ -650,6 +666,111 @@ public enum SongDownloader {
                 return verifiedBytes
             case let .failure(validationError):
                 try? FileManager.default.removeItem(at: partial)
+                if alternateAttempts < 1, let resolveAlternateStream {
+                    alternateAttempts += 1
+                    do {
+                        stream = try await resolveAlternateStream()
+                        guard !stream.isHLS else { throw Failure.notAFile }
+                        total = resolvedContentLength(for: stream)
+                        written = 0
+                        emitProgress()
+                        let retryHandle = try FileHandle(forWritingTo: partial)
+                        var retryClosed = false
+                        defer {
+                            if !retryClosed { try? retryHandle.close() }
+                        }
+                        if total != nil {
+                            while let currentTotal = total, written < currentTotal {
+                                try Task.checkCancellation()
+                                let end = min(written + pieceSize, currentTotal) - 1
+                                let data: Data
+                                let response: URLResponse
+                                do {
+                                    (data, response) = try await getWithRetry(stream.url, stream.headers, session, byteRange: written...end)
+                                } catch let error as Failure where error.isRangeNotSatisfiable {
+                                    try retryHandle.truncate(atOffset: 0)
+                                    try retryHandle.seek(toOffset: 0)
+                                    written = 0
+                                    continue
+                                }
+                                if data.isEmpty { break }
+                                if let http = response as? HTTPURLResponse, http.statusCode == 200, written > 0 {
+                                    try retryHandle.truncate(atOffset: 0)
+                                    try retryHandle.seek(toOffset: 0)
+                                    written = 0
+                                    total = Int64(data.count)
+                                }
+                                if written == 0, DownloadValidator.looksLikeErrorPayload(data) {
+                                    throw Failure.notAudio
+                                }
+                                try retryHandle.write(contentsOf: data)
+                                written += Int64(data.count)
+                                emitProgress()
+                            }
+                        } else {
+                            while true {
+                                try Task.checkCancellation()
+                                let end = written + pieceSize - 1
+                                let data: Data
+                                let response: URLResponse
+                                do {
+                                    (data, response) = try await getWithRetry(stream.url, stream.headers, session, byteRange: written...end)
+                                } catch let error as Failure where error.isRangeNotSatisfiable {
+                                    if written > 0 { break }
+                                    throw error
+                                }
+                                let http = response as? HTTPURLResponse
+                                let statusCode = http?.statusCode ?? 200
+                                if statusCode == 206, let contentRange = http?.value(forHTTPHeaderField: "Content-Range"), let parsedTotal = parseContentRangeTotal(contentRange) {
+                                    total = parsedTotal
+                                }
+                                if statusCode == 200 {
+                                    if written > 0 {
+                                        try retryHandle.truncate(atOffset: 0)
+                                        try retryHandle.seek(toOffset: 0)
+                                        written = 0
+                                    }
+                                    if DownloadValidator.looksLikeErrorPayload(data) { throw Failure.notAudio }
+                                    try retryHandle.write(contentsOf: data)
+                                    written = Int64(data.count)
+                                    total = written > 0 ? written : nil
+                                    emitProgress()
+                                    break
+                                }
+                                if data.isEmpty { break }
+                                if written == 0, DownloadValidator.looksLikeErrorPayload(data) { throw Failure.notAudio }
+                                try retryHandle.write(contentsOf: data)
+                                written += Int64(data.count)
+                                emitProgress()
+                                if let knownTotal = total {
+                                    if written >= knownTotal { break }
+                                } else if Int64(data.count) < pieceSize {
+                                    total = written
+                                    emitProgress()
+                                    break
+                                }
+                            }
+                        }
+                        try retryHandle.synchronize()
+                        try retryHandle.close()
+                        retryClosed = true
+                        switch await DownloadValidator.validateAudioFile(at: partial, expectedBytes: total) {
+                        case let .success(verifiedBytes):
+                            try? FileManager.default.removeItem(at: file)
+                            try FileManager.default.moveItem(at: partial, to: file)
+                            return verifiedBytes
+                        case let .failure(secondError):
+                            try? FileManager.default.removeItem(at: partial)
+                            throw secondError
+                        }
+                    } catch is CancellationError {
+                        try? FileManager.default.removeItem(at: partial)
+                        throw CancellationError()
+                    } catch {
+                        try? FileManager.default.removeItem(at: partial)
+                        throw error
+                    }
+                }
                 throw validationError
             }
         } catch is CancellationError {

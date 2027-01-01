@@ -104,10 +104,29 @@ final class LockScreenLyricsManager: ObservableObject {
             let index = lines.activeIndex(Int64((position * 1_000).rounded()))
             guard lines.indices.contains(index) else { return nil }
             let text = clean(lines[index].text)
-            return text.isEmpty ? nil : text
+            return text.isEmpty ? nil : conciseLine(text)
         case let .plain(text, _):
-            return clean(text).components(separatedBy: .newlines).first { !$0.isEmpty }
+            guard let first = clean(text).components(separatedBy: .newlines).first, !first.isEmpty else { return nil }
+            return conciseLine(first)
         }
+    }
+
+    /// Lock Screen lines must stay on two short lines. Long synced lines
+    /// are shortened by whole words without changing their timing.
+    private func conciseLine(_ text: String, maxCharacters: Int = 42) -> String {
+        let collapsed = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard collapsed.count > maxCharacters else { return collapsed }
+        var result = ""
+        for word in collapsed.split(separator: " ") {
+            let candidate = result.isEmpty ? String(word) : "\(result) \(word)"
+            if candidate.count > maxCharacters { break }
+            result = candidate
+        }
+        guard !result.isEmpty else { return String(collapsed.prefix(maxCharacters - 1)) + "…" }
+        if result.count < collapsed.count {
+            result = result.trimmingCharacters(in: .whitespacesAndNewlines) + "…"
+        }
+        return result
     }
 
     private func lyricsFor(_ song: Song) -> Lyrics? {

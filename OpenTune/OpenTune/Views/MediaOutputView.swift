@@ -28,6 +28,7 @@ struct MediaOutputView: View {
                         nowPlayingCard(song)
                             .listRowInsets(EdgeInsets(top: AppSpacing.xs, leading: AppSpacing.md, bottom: AppSpacing.xs, trailing: AppSpacing.md))
                             .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
                     }
                 }
 
@@ -36,24 +37,38 @@ struct MediaOutputView: View {
                         transferGlassCard(card)
                             .listRowInsets(EdgeInsets(top: AppSpacing.xs, leading: AppSpacing.md, bottom: AppSpacing.xs, trailing: AppSpacing.md))
                             .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
                     }
                 }
 
                 if watchEngine.isPaired, let watch = watchEngine.pairedWatch {
                     watchTransferSection(watch)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
                 }
 
                 if !localSync.availableMacs.isEmpty, let song = player.current {
                     macTransferSection(song)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
                 }
 
                 Section {
                     if route.outputs.isEmpty {
                         Label("This iPhone", systemImage: "iphone")
                             .foregroundStyle(AppTheme.primaryText)
+                            .padding(.horizontal, AppSpacing.md)
+                            .padding(.vertical, 12)
+                            .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+                            .listRowInsets(EdgeInsets(top: AppSpacing.xs, leading: AppSpacing.md, bottom: AppSpacing.xs, trailing: AppSpacing.md))
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
                     } else {
                         ForEach(route.outputs) { output in
                             outputRow(output)
+                                .listRowInsets(EdgeInsets(top: AppSpacing.xs, leading: AppSpacing.md, bottom: AppSpacing.xs, trailing: AppSpacing.md))
+                                .listRowSeparator(.hidden)
+                                .listRowBackground(Color.clear)
                         }
                     }
                 } header: {
@@ -112,6 +127,7 @@ struct MediaOutputView: View {
                     AirPlayRouteButton()
                         .listRowInsets(EdgeInsets(top: AppSpacing.xs, leading: AppSpacing.md, bottom: AppSpacing.xs, trailing: AppSpacing.md))
                         .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 } header: {
                     Text("Other Devices")
                 } footer: {
@@ -124,6 +140,8 @@ struct MediaOutputView: View {
                     Section {
                         ForEach(discovery.devices, id: \.self) { device in
                             nearbyRow(device)
+                                .listRowInsets(EdgeInsets(top: AppSpacing.xs, leading: AppSpacing.md, bottom: AppSpacing.xs, trailing: AppSpacing.md))
+                                .listRowBackground(Color.clear)
                         }
                     } header: {
                         Text("Nearby Devices (\(discovery.devices.count))")
@@ -133,6 +151,16 @@ struct MediaOutputView: View {
                 }
 
             }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(
+                LinearGradient(
+                    colors: [AppTheme.accent.opacity(0.10), Color.clear],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea()
+            )
             .navigationTitle("Speakers & AirPlay")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -151,6 +179,7 @@ struct MediaOutputView: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .presentationCornerRadius(34)
         .animation(transferAnimation, value: visibleTransferCard)
     }
 
@@ -480,7 +509,13 @@ struct MediaOutputView: View {
                 .opacity(0.02)
                 .accessibilityHidden(true)
         }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.vertical, 12)
         .contentShape(Rectangle())
+        .liquidGlass(
+            in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous),
+            tint: AppTheme.accent.opacity(0.10)
+        )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(output.name), \(output.detail)")
         .accessibilityValue(Text("Playing here"))
@@ -522,7 +557,13 @@ struct MediaOutputView: View {
                 .opacity(0.02)
                 .accessibilityHidden(true)
         }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.vertical, 12)
         .contentShape(Rectangle())
+        .liquidGlass(
+            in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous),
+            tint: playingHere ? AppTheme.accent.opacity(0.10) : nil
+        )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(device)
         .accessibilityValue(playingHere ? Text("Playing here") : Text("AirPlay device"))
@@ -578,6 +619,12 @@ struct MediaOutputView: View {
                 .accessibilityValue("\(Self.clock(progress.position)) of \(Self.clock(progress.duration))")
             }
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .liquidGlass(
+            in: RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous),
+            tint: AppTheme.accent.opacity(0.08)
+        )
     }
 
     private func transportButton(
@@ -671,7 +718,11 @@ struct AirPlayRouteButton: View {
             .padding(.horizontal, AppSpacing.md)
             .padding(.vertical, 14)
             .frame(maxWidth: .infinity)
-            .background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+            .liquidGlass(
+                in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous),
+                tint: AppTheme.accent.opacity(0.08),
+                interactive: true
+            )
 
             AirPlayRoutePicker()
                 .opacity(0.02)

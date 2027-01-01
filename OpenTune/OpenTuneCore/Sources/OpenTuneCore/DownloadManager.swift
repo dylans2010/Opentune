@@ -1067,6 +1067,9 @@ public actor DownloadManager {
                         await Innertube.shared.reportStreamBlocked(videoId)
                         return try await Innertube.shared.stream(videoId, forceRefresh: true, preferDirectFile: true)
                     },
+                    resolveAlternateStream: {
+                        try await Innertube.shared.alternateDownloadableStream(videoId, excluding: stream)
+                    },
                     cancellation: cancellation
                 )
 
@@ -1156,6 +1159,22 @@ public actor DownloadManager {
                 if info.isRetryable, job.attempts < Self.maxAttemptsPerJob {
                     await updateJob(job)
                     await backoff(forAttempt: job.attempts, retryAfter: info.retryAfter)
+                    continue
+                }
+                if job.failureCategory == .corruptedAudio || job.failureCategory == .unknown || job.failureCategory == .unsupportedStream {
+                    await Innertube.shared.reportStreamBlocked(videoId)
+                    do {
+                        _ = try await Innertube.shared.alternateDownloadableStream(videoId, excluding: stream)
+                    } catch {
+                        job.state = .failed
+                        await updateJob(job, immediate: true)
+                        return
+                    }
+                    try? FileManager.default.removeItem(at: destination)
+                    job.attempts = max(0, job.attempts - 1)
+                    job.state = .queued
+                    job.lastError = info.message
+                    await updateJob(job)
                     continue
                 }
                 job.state = .failed
@@ -1643,6 +1662,33 @@ public actor DownloadManager {
                 job.state = .queued
                 job.verificationState = .pending
                 await updateJob(job)
+            } else if info.category == .corruptedAudio || info.category == .unknown || info.category == .unsupportedStream {
+                if let currentURL = job.sourceURL, let current = URL(string: currentURL) {
+                    let previous = Innertube.Stream(
+                        url: current,
+                        headers: [:],
+                        isHLS: false,
+                        mimeType: nil,
+                        bitrate: nil,
+                        loudnessDb: nil,
+                        durationMs: nil
+                    )
+                    if (try? await Innertube.shared.alternateDownloadableStream(videoId, excluding: previous)) != nil {
+                        await Innertube.shared.reportStreamBlocked(videoId)
+                        job.attempts = max(0, job.attempts - 1)
+                        job.state = .queued
+                        job.verificationState = .pending
+                        job.failureCategory = nil
+                        job.lastError = nil
+                        await updateJob(job)
+                    } else {
+                        job.state = .failed
+                        await updateJob(job, immediate: true)
+                    }
+                } else {
+                    job.state = .failed
+                    await updateJob(job, immediate: true)
+                }
             } else {
                 job.state = .failed
                 await updateJob(job, immediate: true)
@@ -1676,6 +1722,32 @@ public actor DownloadManager {
         } else if info.isRetryable, job.attempts < Self.maxAttemptsPerJob {
             job.state = .queued
             await updateJob(job)
+        } else if info.category == .corruptedAudio || info.category == .unknown || info.category == .unsupportedStream {
+            if let currentURL = job.sourceURL, let current = URL(string: currentURL) {
+                let previous = Innertube.Stream(
+                    url: current,
+                    headers: [:],
+                    isHLS: false,
+                    mimeType: nil,
+                    bitrate: nil,
+                    loudnessDb: nil,
+                    durationMs: nil
+                )
+                if (try? await Innertube.shared.alternateDownloadableStream(videoId, excluding: previous)) != nil {
+                    await Innertube.shared.reportStreamBlocked(videoId)
+                    job.attempts = max(0, job.attempts - 1)
+                    job.state = .queued
+                    job.failureCategory = nil
+                    job.lastError = nil
+                    await updateJob(job)
+                } else {
+                    job.state = .failed
+                    await updateJob(job, immediate: true)
+                }
+            } else {
+                job.state = .failed
+                await updateJob(job, immediate: true)
+            }
         } else {
             job.state = .failed
             await updateJob(job, immediate: true)

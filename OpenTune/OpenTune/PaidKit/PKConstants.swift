@@ -11,6 +11,7 @@ enum PKConstants {
     static let defaultOfflineValidityHours = 168
     static let refreshDebounceSeconds: TimeInterval = 15
     static let foregroundRefreshInterval: TimeInterval = 300
+    static let accountCacheDuration: TimeInterval = 86_400
 
     enum Functions {
         static let getPlans = "pk-get-plans"

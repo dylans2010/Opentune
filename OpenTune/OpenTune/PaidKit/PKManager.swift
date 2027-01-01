@@ -115,8 +115,12 @@ final class PKManager {
             }
         }
         if isEnabled {
+            cache.purgeExpiredAccountCache()
             accountDidChange(accountID: resolver.accountID)
-            Task { await loadCatalogIfNeeded() }
+            Task {
+                await loadCatalogIfNeeded()
+                await checkUserSubscriptionPlan()
+            }
         }
     }
 
@@ -150,7 +154,9 @@ final class PKManager {
             patreonError = nil
             patreonNotice = nil
             isLoadingPatreon = false
-            if let offlineMembership = entitlementManager.cachedOfflineMembership(accountID: newID, catalog: planCatalog) {
+            if let cached = cache.loadFreshState(accountID: newID) {
+                applyServerState(cached)
+            } else if let offlineMembership = entitlementManager.cachedOfflineMembership(accountID: newID, catalog: planCatalog) {
                 applyMembership(offlineMembership, source: .offline)
             } else {
                 resetMembershipToFree()
@@ -159,8 +165,7 @@ final class PKManager {
             if isEnabled {
                 Task {
                     await loadCatalogIfNeeded()
-                    await refreshEntitlements(force: true)
-                    await loadPatreonStatus()
+                    await checkUserSubscriptionPlan()
                 }
             }
         } else {
@@ -221,13 +226,9 @@ final class PKManager {
             return
         }
         guard current != nil else { return }
-        if let lastRefresh, Date().timeIntervalSince(lastRefresh) < PKConstants.refreshDebounceSeconds {
-            return
-        }
         Task {
             await loadCatalogIfNeeded()
-            await refreshEntitlements(force: false)
-            await loadPatreonStatus()
+            await checkUserSubscriptionPlan()
         }
     }
 
@@ -253,6 +254,25 @@ final class PKManager {
 
     // MARK: - Entitlements
 
+    /// App-start and foreground subscription check. A fresh cached answer is
+    /// shown immediately without a network call; after 24 hours the old cache
+    /// is deleted and the account status and subscription are fetched again.
+    func checkUserSubscriptionPlan(force: Bool = false) async {
+        guard isEnabled else { return }
+        guard let requestedAccount = accountID ?? resolver.accountID else { return }
+        if accountID == nil { accountDidChange(accountID: requestedAccount) }
+        if !force {
+            if let cached = cache.loadFreshState(accountID: requestedAccount) {
+                if currentEntitlement == nil || membershipSource != .server {
+                    applyServerState(cached)
+                }
+                lastError = nil
+                return
+            }
+        }
+        await refreshEntitlements(force: true)
+    }
+
     func refreshEntitlements(force: Bool = true) async {
         guard isEnabled else { return }
         guard let requestedAccount = accountID ?? resolver.accountID else { return }
@@ -275,7 +295,7 @@ final class PKManager {
         }
     }
 
-    private func applyServerState(_ state: PKEntitlementStateResponse) {
+    private func applyServerState(_ state: PKEntitlementStateResponse, fetchedAt: Date = Date()) {
         guard state.accountID == accountID else { return }
         allEntitlements = state.entitlements ?? []
         redemptionHistory = state.history ?? []
@@ -290,9 +310,9 @@ final class PKManager {
                 offlineValidUntil = validUntil
             }
         }
-        cache.saveState(state)
-        lastUpdated = Date()
-        lastRefresh = Date()
+        cache.saveState(state, fetchedAt: fetchedAt)
+        lastUpdated = fetchedAt
+        lastRefresh = fetchedAt
         lastError = nil
         let expiry = (membership.entitlement?.isLifetime == true) ? nil : membership.entitlement?.expiresAt
         expirationManager.schedule(expiresAt: expiry) { [weak self] in
@@ -610,6 +630,18 @@ final class PKManager {
         guard let entitlement = currentEntitlement else { return false }
         if revocationManager.isRevoked(entitlement) { return false }
         return entitlement.isActive()
+    }
+
+    /// True when the active membership came from an activation key rather
+    /// than from Patreon.
+    var hasKeyActivatedPlan: Bool {
+        guard membershipStatus == .active, let entitlement = currentEntitlement else { return false }
+        let normalized = entitlement.source.lowercased()
+        if normalized.contains("patreon") { return false }
+        if normalized.contains("key") || normalized.contains("redemption") || normalized.contains("license") {
+            return true
+        }
+        return entitlement.licenseKeyID != nil || entitlement.redemptionID != nil
     }
 
     var isLifetimeMembership: Bool {

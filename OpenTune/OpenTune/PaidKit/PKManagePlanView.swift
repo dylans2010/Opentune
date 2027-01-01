@@ -36,6 +36,9 @@ struct PKManagePlanView: View {
             NavigationStack {
                 PKActivatePlanView()
             }
+            .presentationDetents([.fraction(0.68), .large])
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(34)
         }
         .sheet(isPresented: $showComparison) {
             NavigationStack {
@@ -68,7 +71,9 @@ struct PKManagePlanView: View {
                 }
             }
 
-            PKPatreonSectionView()
+            if !manager.hasKeyActivatedPlan {
+                PKPatreonSectionView()
+            }
 
             if manager.membershipStatus == .active {
                 if !manager.features.isEmpty {
@@ -85,21 +90,6 @@ struct PKManagePlanView: View {
                 Section("Membership") {
                     Button {
                         Haptics.selection()
-                        Task { await manager.refreshEntitlements(force: true) }
-                    } label: {
-                        HStack(spacing: 10) {
-                            Label("Refresh Membership", systemImage: "arrow.clockwise")
-                            if manager.isRefreshing {
-                                Spacer()
-                                ProgressView().controlSize(.small)
-                            }
-                        }
-                    }
-                    .disabled(manager.isRefreshing)
-                    .accessibilityIdentifier("pk-refresh-membership")
-
-                    Button {
-                        Haptics.selection()
                         showActivation = true
                     } label: {
                         Label("Redeem Another Key", systemImage: "key.horizontal.fill")
@@ -113,15 +103,6 @@ struct PKManagePlanView: View {
                         Label("Redemption History", systemImage: "clock.arrow.circlepath")
                     }
                     .accessibilityIdentifier("pk-redemption-history")
-                }
-                if let updated = manager.lastUpdated {
-                    Section {
-                        Text("Last refreshed \(updated.formatted(date: .abbreviated, time: .shortened)).")
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.subtle)
-                    } footer: {
-                        Text("Memberships sync across devices when you sign in. If you are offline, PaidKit uses the last verified membership snapshot until it expires. Immediate remote revocation cannot be guaranteed while a device is offline.")
-                    }
                 }
             } else {
                 if !authManager.isAuthenticated {
@@ -181,7 +162,6 @@ struct PKManagePlanView: View {
                 }
             }
 
-            PKManagementPlanSection()
         }
         .refreshable {
             await manager.refreshEntitlements(force: true)

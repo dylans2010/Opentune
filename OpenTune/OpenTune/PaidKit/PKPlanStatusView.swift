@@ -45,12 +45,6 @@ struct PKPlanStatusView: View {
                     } else if let expiresAt = entitlement.expiresAt {
                         statusRow("Expires", dateText(expiresAt))
                     }
-                    if let days = manager.remainingMembershipDays, manager.membershipStatus == .active {
-                        statusRow("Remaining", "\(days) day\(days == 1 ? "" : "s")")
-                    }
-                    if let account = manager.accountID {
-                        statusRow("Account", account)
-                    }
                     if manager.membershipStatus == .active {
                         statusRow("Devices", manager.currentPlan.deviceAllowanceText)
                     }

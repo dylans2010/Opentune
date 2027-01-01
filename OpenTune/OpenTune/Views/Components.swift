@@ -698,54 +698,46 @@ struct PlaylistPicker: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    HStack(spacing: AppSpacing.md) {
-                        Artwork(url: song.thumbnailUrl, size: Art.card)
-                            .frame(width: 68, height: 68)
-                        VStack(alignment: .leading, spacing: AppSpacing.xxs) {
-                            Text(song.title)
-                                .font(.headline.weight(.semibold))
-                                .foregroundStyle(AppTheme.primaryText)
-                                .lineLimit(2)
-                            Text(song.artist)
-                                .font(.subheadline)
-                                .foregroundStyle(AppTheme.subtle)
-                                .lineLimit(2)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(AppSpacing.sm)
-                    .background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
-                    .listRowInsets(EdgeInsets(top: AppSpacing.xs, leading: 0, bottom: AppSpacing.xs, trailing: 0))
-                    .listRowBackground(Color.clear)
-                } header: {
-                    Text("Add this Song to:")
-                        .font(.title3.weight(.bold))
-                        .textCase(nil)
-                }
-
-                if !playlistsContainingSong.isEmpty {
-                    Section("Currently in:") {
-                        ForEach(playlistsContainingSong) { playlist in
-                            playlistRow(playlist, alreadyContainsSong: true)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    songCard
+                    if !playlistsContainingSong.isEmpty {
+                        sectionHeader("Currently in:")
+                        VStack(spacing: 10) {
+                            ForEach(playlistsContainingSong) { playlist in
+                                playlistRow(playlist, alreadyContainsSong: true)
+                            }
                         }
                     }
-                }
-
-                Section(playlistsContainingSong.isEmpty ? "Playlists" : "Other Playlists") {
+                    sectionHeader(playlistsContainingSong.isEmpty ? "Playlists" : "Other Playlists")
                     if otherPlaylists.isEmpty {
                         Text(playlistsContainingSong.isEmpty ? "Create a playlist to add this song." : "This song is already in every playlist.")
                             .font(.subheadline)
                             .foregroundStyle(AppTheme.subtle)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(16)
+                            .liquidGlass(in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
                     } else {
-                        ForEach(otherPlaylists) { playlist in
-                            playlistRow(playlist, alreadyContainsSong: false)
+                        VStack(spacing: 10) {
+                            ForEach(otherPlaylists) { playlist in
+                                playlistRow(playlist, alreadyContainsSong: false)
+                            }
                         }
                     }
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
             }
-            .listStyle(.insetGrouped)
+            .scrollIndicators(.hidden)
+            .background(
+                LinearGradient(
+                    colors: [AppTheme.accent.opacity(0.10), Color.clear],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea()
+            )
             .navigationTitle("Add to Playlist")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -767,6 +759,36 @@ struct PlaylistPicker: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+    }
+
+    private var songCard: some View {
+        HStack(spacing: AppSpacing.md) {
+            Artwork(url: song.thumbnailUrl, size: Art.card)
+                .frame(width: 68, height: 68)
+            VStack(alignment: .leading, spacing: AppSpacing.xxs) {
+                Text(song.title)
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(AppTheme.primaryText)
+                    .lineLimit(2)
+                Text(song.artist)
+                    .font(.subheadline)
+                    .foregroundStyle(AppTheme.subtle)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(AppSpacing.sm)
+        .liquidGlass(
+            in: RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous),
+            tint: AppTheme.accent.opacity(0.08)
+        )
+    }
+
+    private func sectionHeader(_ title: String) -> some View {
+        Text(LocalizedStringKey(title))
+            .font(.title3.weight(.bold))
+            .foregroundStyle(AppTheme.primaryText)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func playlistRow(_ playlist: LocalPlaylist, alreadyContainsSong: Bool) -> some View {
@@ -796,11 +818,30 @@ struct PlaylistPicker: View {
                         .foregroundStyle(AppTheme.textAccent)
                 }
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
+            .liquidGlass(
+                in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous),
+                tint: alreadyContainsSong ? AppTheme.accent.opacity(0.12) : nil,
+                interactive: !alreadyContainsSong
+            )
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            if alreadyContainsSong {
+                Button(role: .destructive) {
+                    Haptics.impact(.medium)
+                    library.remove(song.videoId, from: playlist.id)
+                } label: {
+                    Label("Remove from Playlist", systemImage: "trash")
+                }
+            }
+        }
         .disabled(alreadyContainsSong)
         .accessibilityValue(alreadyContainsSong ? Text("Already contains this song") : Text(""))
+        .accessibilityHint(alreadyContainsSong ? "Press and hold to remove from this playlist" : "")
     }
 }
 
