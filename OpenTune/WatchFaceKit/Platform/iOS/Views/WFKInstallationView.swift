@@ -22,6 +22,7 @@ struct WFKInstallationView: View {
     @State private var artwork: UIImage?
     @State private var templatePreview: UIImage?
     @State private var showPhotoGuide = false
+    @State private var showExportGuide = false
     @State private var showAdvanced = false
     @State private var showFileImporter = false
     @State private var showDiagnostics = false
@@ -92,6 +93,9 @@ struct WFKInstallationView: View {
                 WFKPhotoFaceGuideView(design: design)
             }
         }
+        .sheet(isPresented: $showExportGuide) {
+            WFKExportFaceGuideView(design: design)
+        }
         .confirmationDialog(
             "Add “\(design.name)” to Apple Watch?",
             isPresented: awaitingBinding,
@@ -133,6 +137,7 @@ struct WFKInstallationView: View {
                     alternativesCard
                 }
                 photoWorkflowCard
+                exportGuideCard
                 watchFaceModeCard
                 advancedCard
                 #if DEBUG
@@ -412,6 +417,26 @@ struct WFKInstallationView: View {
                 showPhotoGuide = true
             } label: {
                 Label("Create a Photos Face from This Design…", systemImage: "photo.on.rectangle")
+                    .font(.subheadline)
+            }
+            .buttonStyle(.bordered)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private var exportGuideCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Export Your Own Face")
+                .font(.subheadline.weight(.semibold))
+            Text("Make the face in Apple's Watch app, share it as a .watchface file, then import it back here.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Button {
+                showExportGuide = true
+            } label: {
+                Label("Export Your Own Face…", systemImage: "square.and.arrow.up.on.square")
                     .font(.subheadline)
             }
             .buttonStyle(.bordered)

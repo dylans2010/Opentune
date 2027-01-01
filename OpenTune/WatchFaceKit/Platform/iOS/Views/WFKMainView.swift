@@ -22,6 +22,7 @@ struct WFKMainView: View {
         case importPreview(WFKImportPreview)
         case importedEditor(WFKImportPreview)
         case settings
+        case exportGuide
         case collection(WFKFaceCollection)
 
         var id: String {
@@ -33,6 +34,7 @@ struct WFKMainView: View {
             case .importPreview(let preview): return "import-\(preview.id.uuidString)"
             case .importedEditor(let preview): return "import-editor-\(preview.id.uuidString)"
             case .settings: return "settings"
+            case .exportGuide: return "export-guide"
             case .collection(let collection): return "collection-\(collection.id)"
             }
         }
@@ -59,6 +61,7 @@ struct WFKMainView: View {
                     recentlyCreatedSection
                 }
                 collectionsSection
+                exportGuideSection
                 importAndSettingsSection
             }
         }
@@ -78,7 +81,7 @@ struct WFKMainView: View {
         .onChange(of: manager.configuration.preferences) { _, _ in reloadRecommendations() }
         .onChange(of: manager.featureEnabled) { _, _ in reloadRecommendations() }
         .onChange(of: importManager.pendingPreview?.id) { _, _ in
-            if let preview = importManager.pendingPreview, destination == nil {
+            if let preview = importManager.pendingPreview, destination == nil || destination?.id == "export-guide" {
                 destination = .importPreview(preview)
             }
         }
@@ -141,6 +144,8 @@ struct WFKMainView: View {
                         }
                     }
             }
+        case .exportGuide:
+            WFKExportFaceGuideView(design: guideDesign)
         case .collection(let collection):
             NavigationStack {
                 WFKFaceGalleryView(title: collection.title, initialCollectionID: collection.id)
@@ -301,6 +306,42 @@ struct WFKMainView: View {
                 }
             }
         }
+    }
+
+    private var exportGuideSection: some View {
+        Section {
+            Button {
+                destination = .exportGuide
+            } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Export Your Own Face").foregroundStyle(.primary)
+                        Text("Make a face in Apple's Watch app, share it as a .watchface file, then import it back.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(systemName: "square.and.arrow.up.on.square")
+                }
+            }
+        }
+    }
+
+    /// The design the guide refers to: the most recent saved design, or the
+    /// current design draft used only for its name and template.
+    private var guideDesign: WFKWatchFace {
+        if let latest = manager.designs.max(by: { $0.modifiedAt < $1.modifiedAt }) {
+            return latest
+        }
+        let template = manager.templates.first ?? manager.templateEngine.templates.first
+        return WFKWatchFace(
+            name: "New Watch Face",
+            templateID: template?.id ?? WFKPresetCatalog.all[0].id,
+            style: WFKFaceStyle(),
+            complications: [],
+            compatibility: WFKCompatibilityMetadata(),
+            templateName: template?.displayName
+        )
     }
 
     private var importAndSettingsSection: some View {
