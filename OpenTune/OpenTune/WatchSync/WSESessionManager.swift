@@ -705,8 +705,26 @@ final class WSESessionManager: NSObject, WCSessionDelegate {
     }
 
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
-        replyHandler([:])
         receive(message)
+        replyHandler(replyFor(message))
+    }
+
+    /// A direct reply for immediate request/response messages so the Watch
+    /// does not need to wait for a second outbound message.
+    private nonisolated func replyFor(_ message: [String: Any]) -> [String: Any] {
+        guard let envelopeData = message[LCWProtocol.envelopeKey] as? Data,
+              let envelope = try? LCWCodec.envelope(from: [LCWProtocol.envelopeKey: envelopeData]),
+              envelope.type == .playbackCommand || envelope.type == .streamRequest,
+              let reply = Optional(LCWEnvelope(
+                  type: .pong,
+                  originInstallationID: WSEKeychain.installationID,
+                  destinationInstallationID: envelope.originInstallationID,
+                  accountScope: envelope.accountScope,
+                  correlationID: envelope.messageID
+              )),
+              let replyDictionary = try? LCWCodec.dictionary(for: reply),
+              let data = replyDictionary[LCWProtocol.envelopeKey] as? Data else { return [:] }
+        return [LCWProtocol.envelopeKey: data]
     }
 
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {

@@ -85,6 +85,7 @@ final class WPEPlaybackEngine: ObservableObject {
     // starts immediately instead of waiting for another round trip.
     private var prefetchedStreams: [String: WPEStreamResource] = [:]
     private var prefetchTasks: [String: Task<Void, Never>] = [:]
+    private var streamRetries: [String: Int] = [:]
 
     /// Resolves a stream URL for a library song (the paired iPhone supplies
     /// it). Called only when a queue item has no local audio file.
@@ -300,6 +301,7 @@ final class WPEPlaybackEngine: ObservableObject {
                     self.handleStreamFailure(item.songID)
                     return
                 }
+                self.streamRetries[item.songID] = nil
                 if !self.startItem(url: resource.url, headers: resource.headers, item: item) {
                     self.handleStreamFailure(item.songID)
                 }
@@ -316,9 +318,9 @@ final class WPEPlaybackEngine: ObservableObject {
             asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
         }
         let playerItem = AVPlayerItem(asset: asset)
-        if !headers.isEmpty {
-            playerItem.preferredForwardBufferDuration = 4
-        }
+        // A small buffer keeps startup quick while still keeping a few seconds
+        // ahead of playback for a dropped local connection.
+        playerItem.preferredForwardBufferDuration = headers.isEmpty ? 1.5 : 4
         endObserver = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime,
             object: playerItem,
@@ -350,11 +352,11 @@ final class WPEPlaybackEngine: ObservableObject {
         return true
     }
 
-    /// Resolves stream URLs for the next two queue items in the background.
+    /// Resolves stream URLs for the next few queue items in the background.
     /// The current song never waits for this work.
     private func prefetchUpcomingStreams() {
         guard isActive, streamResolver != nil else { return }
-        let upcoming = order.dropFirst(cursor + 1).prefix(2)
+        let upcoming = order.dropFirst(cursor + 1).prefix(4)
         for index in upcoming {
             guard queue.indices.contains(index), case .stream(nil) = queue[index].source else { continue }
             let songID = queue[index].songID
@@ -377,10 +379,36 @@ final class WPEPlaybackEngine: ObservableObject {
         prefetchedStreams.removeAll()
     }
 
-    /// A stream could not be resolved or failed while playing: report it and
-    /// move on when another queue item exists.
+    /// A stream could not be resolved or failed while playing: retry the same
+    /// song once, then report it and move on when another queue item exists.
     private func handleStreamFailure(_ songID: String) {
         guard currentItem?.songID == songID else { return }
+        let attempt = streamRetries[songID] ?? 0
+        if attempt == 0 {
+            streamRetries[songID] = 1
+            isPlaying = false
+            player.pause()
+            if let index = currentQueueIndex, queue.indices.contains(index) {
+                let item = queue[index]
+                let token = loadToken
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    let resource = await self.streamResolver?(songID)
+                    guard self.loadToken == token,
+                          self.isActive,
+                          self.currentItem?.songID == songID else { return }
+                    guard let resource else {
+                        self.handleStreamFailure(songID)
+                        return
+                    }
+                    if !self.startItem(url: resource.url, headers: resource.headers, item: item) {
+                        self.handleStreamFailure(songID)
+                    }
+                }
+            }
+            return
+        }
+        streamRetries[songID] = nil
         isPlaying = false
         onStreamFailed?(songID)
         player.pause()

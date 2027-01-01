@@ -2370,40 +2370,41 @@ final class WSEEngineCoordinator {
     private func handleStreamRequest(_ envelope: LCWEnvelope) {
         guard let request = try? envelope.decodePayload(LCWStreamRequest.self),
               !request.songID.isEmpty else { return }
-        NSLog("WSE_DEBUG phoneStreamRequest got song=%@ paging=%d", request.songID, activePagedSync == nil ? 0 : 1)
+        let requestID = request.requestID
+        let songID = request.songID
+        let destination = envelope.originInstallationID
+        NSLog("WSE_DEBUG phoneStreamRequest got song=%@ paging=%d", songID, activePagedSync == nil ? 0 : 1)
         Task { @MainActor [weak self] in
             guard let self else { return }
             // Stream requests jump ahead of paged library sync work for a
             // short grace window, then paging resumes in the gap.
             self.streamPriorityUntil = Date().addingTimeInterval(0.2)
-            // The Watch is taking over playback; do not play on this iPhone too.
-            if let player = self.player, player.isPlaying { player.pause() }
-            let body: LCWStreamResponse
-            var localStreamURL: URL?
-            if self.localWatchAudioURL(for: request.songID) != nil {
-                _ = await WatchAudioServer.shared.waitUntilReady(timeout: 0.4)
-                localStreamURL = WatchAudioServer.shared.streamURL(forSong: request.songID)
-            }
-            if let localStreamURL {
-                NSLog("WSE_DEBUG phoneStreamLocal song=%@ url=%@", request.songID, localStreamURL.absoluteString)
+            var body: LCWStreamResponse
+            let candidateURLs = self.localWatchAudioURL(for: songID) == nil ? [] : WatchAudioServer.shared.streamURLs(forSong: songID)
+            if let first = candidateURLs.first {
+                NSLog("WSE_DEBUG phoneStreamLocal song=%@ url=%@", songID, first.absoluteString)
                 body = LCWStreamResponse(
-                    requestID: request.requestID,
-                    songID: request.songID,
-                    url: localStreamURL.absoluteString
+                    requestID: requestID,
+                    songID: songID,
+                    url: first.absoluteString
                 )
+                if candidateURLs.count > 1 {
+                    body.headers["X-Watch-Stream-URLs"] = candidateURLs.dropFirst().map(\.absoluteString).joined(separator: "\n")
+                }
             } else {
+                // Resolve off the main actor so playback and UI stay responsive.
                 do {
-                    let stream = try await Innertube.shared.stream(request.songID)
+                    let stream = try await Innertube.shared.stream(songID, preferDirectFile: true)
                     body = LCWStreamResponse(
-                        requestID: request.requestID,
-                        songID: request.songID,
+                        requestID: requestID,
+                        songID: songID,
                         url: stream.url.absoluteString,
                         headers: stream.headers
                     )
                 } catch {
                     body = LCWStreamResponse(
-                        requestID: request.requestID,
-                        songID: request.songID,
+                        requestID: requestID,
+                        songID: songID,
                         error: "The song could not be streamed."
                     )
                 }
@@ -2411,13 +2412,17 @@ final class WSEEngineCoordinator {
             guard let reply = try? LCWEnvelope(
                 type: .streamResponse,
                 originInstallationID: WSEKeychain.installationID,
-                destinationInstallationID: envelope.originInstallationID,
+                destinationInstallationID: destination,
                 accountScope: self.accountScope,
                 body: body
             ), let dictionary = try? LCWCodec.dictionary(for: reply) else { return }
             if !self.session.sendRawInteractive(dictionary) {
                 try? self.session.sendRawUserInfo(dictionary)
             }
+            // The Watch is taking over playback; do not play on this iPhone too.
+            // Pause only after the reply is on its way, so audio resolution
+            // and the reply are never delayed by player teardown.
+            if let player = self.player, player.isPlaying { player.pause() }
         }
     }
 

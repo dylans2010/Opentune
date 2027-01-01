@@ -28,6 +28,8 @@ final class WatchAudioServer: @unchecked Sendable {
     private var listener: NWListener?
     private var port: UInt16?
     private var isReady = false
+    private var candidates: [URL] = []
+
     private let token = UUID().uuidString
     private var provider: (@Sendable (String) async -> WatchAudioSource?)?
 
@@ -51,10 +53,14 @@ final class WatchAudioServer: @unchecked Sendable {
                     self.lock.lock()
                     self.port = value
                     self.isReady = value > 0
+                    self.candidates = self.makeStreamURLs(port: value)
                     self.lock.unlock()
+                    self.signalReady()
                 case .failed, .cancelled:
                     self.lock.lock()
                     self.isReady = false
+                    self.port = nil
+                    self.candidates = []
                     self.lock.unlock()
                 default:
                     break
@@ -75,28 +81,110 @@ final class WatchAudioServer: @unchecked Sendable {
     }
 
     func waitUntilReady(timeout: TimeInterval) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if ready { return true }
-            try? await Task.sleep(for: .milliseconds(40))
+        if ready { return true }
+        return await withCheckedContinuation { continuation in
+            let box = ReadyBox(continuation)
+            lock.lock()
+            if isReady {
+                lock.unlock()
+                continuation.resume(returning: true)
+                return
+            }
+            let token = UUID()
+            readyBoxes[token] = box
+            lock.unlock()
+            Task { [weak self, box] in
+                try? await Task.sleep(for: .milliseconds(Int(max(0.01, timeout) * 1000)))
+                guard let self, !box.finished else { return }
+                let ready = self.removeReadyBox(token).0
+                box.resume(ready)
+            }
         }
-        return ready
+    }
+
+    private var readyBoxes: [UUID: ReadyBox] = [:]
+
+    private final class ReadyBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<Bool, Never>?
+        init(_ continuation: CheckedContinuation<Bool, Never>) { self.continuation = continuation }
+        var finished: Bool {
+            lock.lock(); defer { lock.unlock() }
+            return continuation == nil
+        }
+        func resume(_ value: Bool) {
+            lock.lock()
+            let pending = continuation
+            continuation = nil
+            lock.unlock()
+            pending?.resume(returning: value)
+        }
+    }
+
+    private func signalReady() {
+        lock.lock()
+        let boxes = Array(readyBoxes.values)
+        readyBoxes.removeAll()
+        lock.unlock()
+        for box in boxes { box.resume(true) }
+    }
+
+    private func removeReadyBox(_ token: UUID) -> (Bool, Bool) {
+        lock.lock()
+        readyBoxes.removeValue(forKey: token)
+        let value = isReady
+        lock.unlock()
+        return (value, true)
     }
 
     func streamURL(forSong songID: String) -> URL? {
+        streamURLs(forSong: songID).first
+    }
+
+    func streamURLs(forSong songID: String) -> [URL] {
         lock.lock()
         let ready = isReady
         let port = self.port
+        let baseURLs = candidates
         lock.unlock()
-        guard ready, let port, port > 0,
-              let host = Self.localIPv4Address(),
-              let encoded = songID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return nil }
-        var components = URLComponents()
-        components.scheme = "http"
-        components.host = host
-        components.port = Int(port)
-        components.path = "/audio/\(token)/\(encoded)"
-        return components.url
+        guard ready, let port, port > 0 else { return [] }
+        let hosts = Self.localIPv4Addresses()
+        var urls: [URL] = []
+        if !baseURLs.isEmpty {
+            for base in baseURLs {
+                if let url = replacingSong(base, songID: songID) { urls.append(url) }
+            }
+        }
+        guard let encoded = songID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return urls }
+        for host in hosts {
+            var components = URLComponents()
+            components.scheme = "http"
+            components.host = host
+            components.port = Int(port)
+            components.path = "/audio/\(token)/\(encoded)"
+            if let url = components.url, !urls.contains(url) { urls.append(url) }
+        }
+        return urls
+    }
+
+    private func replacingSong(_ base: URL, songID: String) -> URL? {
+        guard let encoded = songID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return nil }
+        var components = URLComponents(url: base, resolvingAgainstBaseURL: false)
+        components?.path = "/audio/\(token)/\(encoded)"
+        return components?.url
+    }
+
+    private func makeStreamURLs(port: UInt16) -> [URL] {
+        var urls: [URL] = []
+        for host in Self.localIPv4Addresses() {
+            var components = URLComponents()
+            components.scheme = "http"
+            components.host = host
+            components.port = Int(port)
+            components.path = "/audio/\(token)\0"
+            if let url = components.url, !urls.contains(url) { urls.append(url) }
+        }
+        return urls
     }
 
     // MARK: Connections
@@ -218,7 +306,7 @@ final class WatchAudioServer: @unchecked Sendable {
         header += "Accept-Ranges: bytes\r\n"
         header += "Content-Length: \(length)\r\n"
         if partial { header += "Content-Range: bytes \(start)-\(end)/\(total)\r\n" }
-        header += "Cache-Control: no-store\r\n"
+        header += "Cache-Control: public, max-age=3600\r\n"
         header += "Connection: close\r\n\r\n"
         connection.send(content: Data(header.utf8), completion: .contentProcessed { [weak self] error in
             guard error == nil else { connection.cancel(); return }
@@ -236,7 +324,7 @@ final class WatchAudioServer: @unchecked Sendable {
 
     private func sendChunk(handle: FileHandle, offset: UInt64, end: UInt64, on connection: NWConnection) {
         let remaining = end - offset + 1
-        let length = Int(min(UInt64(128 * 1024), remaining))
+        let length = Int(min(UInt64(512 * 1024), remaining))
         do {
             try handle.seek(toOffset: offset)
             guard let data = try handle.read(upToCount: length), !data.isEmpty else {
@@ -282,11 +370,13 @@ final class WatchAudioServer: @unchecked Sendable {
 
     // MARK: Address
 
-    private static func localIPv4Address() -> String? {
+    private static func localIPv4Addresses() -> [String] {
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return nil }
+        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return [] }
         defer { freeifaddrs(ifaddr) }
-        var fallback: String?
+        var primary: [String] = []
+        var secondary: [String] = []
+        var seen = Set<String>()
         var pointer: UnsafeMutablePointer<ifaddrs>? = first
         while let current = pointer {
             defer { pointer = current.pointee.ifa_next }
@@ -299,9 +389,11 @@ final class WatchAudioServer: @unchecked Sendable {
             var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             guard getnameinfo(address, socklen_t(address.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
             let ip = String(decoding: host.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-            if name == "en0" { return ip }
-            if fallback == nil { fallback = ip }
+            guard seen.insert(ip).inserted else { continue }
+            if name == "en0" { primary.append(ip) } else { secondary.append(ip) }
         }
-        return fallback
+        return primary + secondary
     }
+
+    private static func localIPv4Address() -> String? { localIPv4Addresses().first }
 }

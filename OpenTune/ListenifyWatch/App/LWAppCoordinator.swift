@@ -846,7 +846,9 @@ final class LWAppCoordinator: ObservableObject {
     }
 
     /// Resolves a playable stream URL for `songID`. The paired iPhone is the
-    /// first choice: it serves downloaded files over the local network.
+    /// first choice: it serves downloaded files over the local network. The
+    /// Watch tries its own server in parallel when the first LAN candidate
+    /// stalls, so a failed reply never adds seconds of silence.
     func requestStreamResource(songID: String) async -> WPEStreamResource? {
         if isPaired {
             let requestID = UUID().uuidString
@@ -857,19 +859,27 @@ final class LWAppCoordinator: ObservableObject {
                 destinationInstallationID: engine.peerDeviceID,
                 accountScope: accountScope,
                 expiresAt: Date().addingTimeInterval(15),
-                revision: nextRevision(),
+                revision: 0,
                 body: body
             ) {
                 NSLog("WSE_DEBUG streamRequestSend song=%@ reachable=%d", songID, isReachable ? 1 : 0)
-                let resource = await withCheckedContinuation { (continuation: CheckedContinuation<WPEStreamResource?, Never>) in
-                    streamRequests[requestID] = continuation
-                    sendLCW(envelope, mode: .interactive)
-                    Task { [weak self] in
-                        try? await Task.sleep(for: .seconds(4))
-                        guard let self, let pending = self.streamRequests.removeValue(forKey: requestID) else { return }
-                        NSLog("WSE_DEBUG streamRequestTimeout song=%@", songID)
-                        pending.resume(returning: nil)
+                let resource = await withTaskGroup(of: WPEStreamResource?.self, returning: WPEStreamResource?.self) { group in
+                    group.addTask { [weak self] in
+                        await self?.awaitStreamResponse(requestID: requestID, songID: songID, envelope: envelope)
                     }
+                    if serverStreamEnabled {
+                        group.addTask {
+                            // Give the iPhone a short head start, then race the
+                            // server fallback instead of waiting for a full
+                            // WatchConnectivity round trip timeout.
+                            try? await Task.sleep(for: .milliseconds(220))
+                            guard !Task.isCancelled else { return nil }
+                            return await LWServerStreamClient.shared.streamResource(songID: songID)
+                        }
+                    }
+                    let first = await group.next() ?? nil
+                    group.cancelAll()
+                    return first
                 }
                 NSLog("WSE_DEBUG streamRequestResult song=%@ ok=%d", songID, resource == nil ? 0 : 1)
                 if let resource { return resource }
@@ -877,6 +887,30 @@ final class LWAppCoordinator: ObservableObject {
         }
         guard serverStreamEnabled else { return nil }
         return await LWServerStreamClient.shared.streamResource(songID: songID)
+    }
+
+    private func awaitStreamResponse(requestID: String, songID: String, envelope: LCWEnvelope) async -> WPEStreamResource? {
+        await withCheckedContinuation { (continuation: CheckedContinuation<WPEStreamResource?, Never>) in
+            streamRequests[requestID] = continuation
+            let sent = sendStreamRequest(envelope)
+            if !sent {
+                streamRequests.removeValue(forKey: requestID)
+                continuation.resume(returning: nil)
+                return
+            }
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(700))
+                guard let self, let pending = self.streamRequests.removeValue(forKey: requestID) else { return }
+                NSLog("WSE_DEBUG streamRequestTimeout song=%@", songID)
+                pending.resume(returning: nil)
+            }
+        }
+    }
+
+    private func sendStreamRequest(_ envelope: LCWEnvelope) -> Bool {
+        guard let dictionary = try? LCWCodec.dictionary(for: envelope) else { return false }
+        LWDiagnostics.shared.record(.outbound, type: envelope.type, bytes: envelope.payload.count)
+        return session.sendRawInteractive(dictionary)
     }
 
     /// Plays a song sent from the iPhone on the watch, using downloaded audio
