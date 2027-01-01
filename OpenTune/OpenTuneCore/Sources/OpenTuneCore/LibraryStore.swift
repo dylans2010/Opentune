@@ -494,6 +494,7 @@ public final class LibraryStore: @unchecked Sendable {
     }
 
     public func deletePlaylist(_ id: String) {
+        guard id != LocalPlaylist.likedSongsID else { return }
         queue.sync {
             doc.playlists.removeAll { $0.id == id }
             save()
@@ -522,7 +523,15 @@ public final class LibraryStore: @unchecked Sendable {
 
     @discardableResult
     public func addToPlaylist(_ id: String, _ song: Song) -> Bool {
-        queue.sync {
+        if id == LocalPlaylist.likedSongsID {
+            return queue.sync {
+                guard !doc.liked.contains(where: { $0.videoId == song.videoId }) else { return false }
+                doc.liked.append(song)
+                scheduleSaveLocked()
+                return true
+            }
+        }
+        return queue.sync {
             guard let i = doc.playlists.firstIndex(where: { $0.id == id }) else { return false }
             guard !doc.playlists[i].songs.contains(where: { $0.videoId == song.videoId }) else { return false }
             doc.playlists[i].songs.append(song)
@@ -535,7 +544,19 @@ public final class LibraryStore: @unchecked Sendable {
 
     @discardableResult
     public func addToPlaylist(_ id: String, songs: [Song]) -> Int {
-        queue.sync {
+        if id == LocalPlaylist.likedSongsID {
+            return queue.sync {
+                var present = Set(doc.liked.map(\.videoId))
+                var added = 0
+                for song in songs where present.insert(song.videoId).inserted {
+                    doc.liked.append(song)
+                    added += 1
+                }
+                if added > 0 { scheduleSaveLocked() }
+                return added
+            }
+        }
+        return queue.sync {
             guard let i = doc.playlists.firstIndex(where: { $0.id == id }) else { return 0 }
             var present = Set(doc.playlists[i].songs.map(\.videoId))
             var added = 0
@@ -553,7 +574,7 @@ public final class LibraryStore: @unchecked Sendable {
     }
 
     public func removeFromPlaylist(_ id: String, videoIds: Set<String>) {
-        guard !videoIds.isEmpty else { return }
+        guard !videoIds.isEmpty, id != LocalPlaylist.likedSongsID else { return }
         editPlaylist(id) { $0.songs.removeAll { videoIds.contains($0.videoId) } }
     }
 
@@ -572,6 +593,7 @@ public final class LibraryStore: @unchecked Sendable {
     }
 
     public func removeFromPlaylist(_ id: String, videoId: String) {
+        guard id != LocalPlaylist.likedSongsID else { return }
         editPlaylist(id) { $0.songs.removeAll { $0.videoId == videoId } }
     }
 
@@ -579,6 +601,16 @@ public final class LibraryStore: @unchecked Sendable {
         editPlaylist(id) { p in
             guard Set(songs.map(\.videoId)) == Set(p.songs.map(\.videoId)), songs.count == p.songs.count else { return }
             p.songs = songs
+        }
+    }
+
+    /// Reorders the built-in Liked Songs playlist without changing membership.
+    public func reorderLikedSongs(_ songs: [Song]) {
+        queue.sync {
+            guard songs.count == doc.liked.count,
+                  Set(songs.map(\.videoId)) == Set(doc.liked.map(\.videoId)) else { return }
+            doc.liked = songs
+            scheduleSaveLocked()
         }
     }
 

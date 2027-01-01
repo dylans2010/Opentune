@@ -55,6 +55,9 @@ public enum PlaylistIdentity {
 }
 
 public struct LocalPlaylist: Codable, Hashable, Identifiable, Sendable {
+    /// Reserved ID for the built-in Liked Songs playlist. It is never stored
+    /// as a normal playlist and cannot be deleted or edited like one.
+    public static let likedSongsID = "liked-songs"
     public var id: String
     public var name: String
     public var songs: [Song]
@@ -66,6 +69,8 @@ public struct LocalPlaylist: Codable, Hashable, Identifiable, Sendable {
     public var transferID: String?
     public var isPinned: Bool
     public var playlistKey: String
+
+    public var isLikedSongs: Bool { id == Self.likedSongsID }
 
     public init(
         id: String,

@@ -12,6 +12,8 @@ final class Library: ObservableObject {
     @Published private(set) var recent: [Song] = []
     @Published private(set) var historyCount = 0
     @Published private(set) var playlists: [LocalPlaylist] = []
+    /// Built-in Liked Songs playlist, exposed beside user playlists.
+    @Published private(set) var likedPlaylist: LocalPlaylist = LocalPlaylist(id: LocalPlaylist.likedSongsID, name: "Liked Songs", songs: [], createdAt: .distantPast, playlistKey: "liked-songs")
     @Published private(set) var saved: [SavedCollection] = []
     @Published private(set) var savedArtists: [SavedArtist] = []
     @Published private(set) var downloads: [DownloadedSong] = []
@@ -225,6 +227,7 @@ final class Library: ObservableObject {
     }
 
     func deletePlaylist(_ id: String) {
+        guard id != LocalPlaylist.likedSongsID else { return }
         let artwork = playlist(id)?.customArtworkPath
         store.deletePlaylist(id)
         removePlaylistArtworkIfUnused(artwork)
@@ -315,16 +318,31 @@ final class Library: ObservableObject {
     }
 
     func remove(_ videoId: String, from playlist: String) {
+        guard playlist != LocalPlaylist.likedSongsID else { return }
         store.removeFromPlaylist(playlist, videoId: videoId)
         refresh()
     }
 
     func reorder(_ playlist: String, _ songs: [Song]) {
-        store.reorderPlaylist(playlist, songs)
+        if playlist == LocalPlaylist.likedSongsID {
+            store.reorderLikedSongs(songs)
+        } else {
+            store.reorderPlaylist(playlist, songs)
+        }
         refresh()
     }
 
-    func playlist(_ id: String) -> LocalPlaylist? { playlistsById[id] }
+    /// Reorders Liked Songs without changing which songs are liked.
+    func reorderLiked(_ songs: [Song]) {
+        store.reorderLikedSongs(songs)
+        refresh()
+    }
+
+    func playlist(_ id: String) -> LocalPlaylist? {
+        if id == LocalPlaylist.likedSongsID { return likedPlaylist }
+        return playlistsById[id]
+    }
+
 
     @discardableResult
     func add(_ songs: [Song], to playlist: String) -> Int {
@@ -343,6 +361,7 @@ final class Library: ObservableObject {
     }
 
     func remove(_ videoIds: some Sequence<String>, from playlist: String) {
+        guard playlist != LocalPlaylist.likedSongsID else { return }
         store.removeFromPlaylist(playlist, videoIds: Set(videoIds))
         refresh()
     }
@@ -1275,6 +1294,14 @@ final class Library: ObservableObject {
         revision &+= 1
 
         if liked != snap.liked { liked = snap.liked }
+        let nextLikedPlaylist = LocalPlaylist(
+            id: LocalPlaylist.likedSongsID,
+            name: String(localized: "Liked Songs"),
+            songs: snap.liked,
+            createdAt: .distantPast,
+            playlistKey: "liked-songs"
+        )
+        if likedPlaylist != nextLikedPlaylist { likedPlaylist = nextLikedPlaylist }
         if savedSongs != snap.savedSongs { savedSongs = snap.savedSongs }
         if recent != snap.recent { recent = snap.recent }
         if historyCount != snap.history.count { historyCount = snap.history.count }

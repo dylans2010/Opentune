@@ -897,7 +897,11 @@ struct PlaylistCover: View {
         let covers = playlist.covers
         let custom = Library.customArtworkURL(for: playlist)
         Group {
-            if let custom {
+            if playlist.id == LocalPlaylist.likedSongsID {
+                Image("LikedSongs")
+                    .resizable()
+                    .scaledToFill()
+            } else if let custom {
                 Artwork(url: custom.absoluteString, size: Art.card, corner: 0)
             } else if covers.count >= 4 {
                 MosaicGridLayout {
@@ -1538,7 +1542,7 @@ struct RoutedStack<Content: View>: View {
                     switch destination {
                     case .collections: LibraryView.CollectionsListView()
                     case .imported: LibraryView.ImportedListView()
-                    case .likedSongs: LikedSongsView()
+                    case .likedSongs: LocalPlaylistView(id: LocalPlaylist.likedSongsID).siriOnscreenEntity(.playlist(id: LocalPlaylist.likedSongsID))
                     case let .playlist(id): LocalPlaylistView(id: id).siriOnscreenEntity(.playlist(id: id))
                     case let .automaticCollection(collection): AutomaticCollectionDetailView(collection: collection)
                     case let .localCollection(title, subtitle, songs):

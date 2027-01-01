@@ -555,22 +555,7 @@ public actor DownloadManager {
 
     public func retryFailedAutomatic() async {
         let failed = await jobStore.all().filter { $0.isAutomatic && $0.state == .failed }
-        guard !failed.isEmpty else { return }
-        let now = Date()
-        var updated: [DownloadJob] = []
-        for var job in failed {
-            job.state = .queued
-            job.attempts = 0
-            job.resetTransferState()
-            job.lastError = nil
-            job.failureCategory = nil
-            job.pausedByUser = false
-            job.updatedAt = now
-            updated.append(job)
-        }
-        await jobStore.upsertAll(updated)
-        for job in updated { emit(job) }
-        await start()
+        await retryJobs(failed)
     }
 
     public func cancelAutomatic() async {
@@ -835,26 +820,32 @@ public actor DownloadManager {
     }
 
     public func retry(_ videoId: String) async {
-        guard var job = await jobStore.job(id: videoId), job.state == .failed || job.state == .cancelled else { return }
-        job.state = .queued
-        job.attempts = 0
-        job.resetTransferState()
-        job.lastError = nil
-        job.failureCategory = nil
-        job.pausedByUser = false
-        await updateJob(job, immediate: true)
-        await start()
+        guard let job = await jobStore.job(id: videoId), job.state == .failed || job.state == .cancelled else { return }
+        await retryJobs([job])
     }
 
     public func retryFailed() async {
-        let failed = await jobStore.all().filter { $0.state == .failed && $0.failureCategory?.isPermanent != true }
+        let failed = await jobStore.all().filter { $0.state == .failed }
+        await retryJobs(failed)
+    }
+
+    private func retryJobs(_ failed: [DownloadJob]) async {
         guard !failed.isEmpty else { return }
         let now = Date()
         var updated: [DownloadJob] = []
         for var job in failed {
+            cancellationBoxes[job.videoId]?.deletePartialOnCancel = true
+            activeTasks[job.videoId]?.cancel()
+            activeTasks[job.videoId] = nil
+            await cancelBackgroundTransfer(for: job.videoId, captureResumeData: false)
+            removeTransferScratch(for: job)
             job.state = .queued
             job.attempts = 0
-            job.resetTransferState()
+            job.progress = 0
+            job.bytesWritten = 0
+            job.expectedBytes = nil
+            job.verificationState = .pending
+            job.resumeData = nil
             job.lastError = nil
             job.failureCategory = nil
             job.pausedByUser = false
@@ -1156,15 +1147,16 @@ public actor DownloadManager {
                     await updateJob(job, immediate: true)
                     return
                 }
-                if info.isRetryable, job.attempts < Self.maxAttemptsPerJob {
+                if job.attempts < Self.maxAttemptsPerJob {
                     await updateJob(job)
                     await backoff(forAttempt: job.attempts, retryAfter: info.retryAfter)
                     continue
                 }
-                if job.failureCategory == .corruptedAudio || job.failureCategory == .unknown || job.failureCategory == .unsupportedStream {
+                if job.failureCategory == .corruptedAudio || job.failureCategory == .unknown || job.failureCategory == .unsupportedStream || job.failureCategory == .expiredStream || job.failureCategory == .expiredAuthorization || job.failureCategory == .serverError {
                     await Innertube.shared.reportStreamBlocked(videoId)
                     do {
-                        _ = try await Innertube.shared.alternateDownloadableStream(videoId, excluding: stream)
+                        let alternate = try await Innertube.shared.alternateDownloadableStream(videoId, excluding: stream)
+                        _ = alternate
                     } catch {
                         job.state = .failed
                         await updateJob(job, immediate: true)
@@ -1662,7 +1654,7 @@ public actor DownloadManager {
                 job.state = .queued
                 job.verificationState = .pending
                 await updateJob(job)
-            } else if info.category == .corruptedAudio || info.category == .unknown || info.category == .unsupportedStream {
+            } else if [.corruptedAudio, .unknown, .unsupportedStream, .expiredStream, .expiredAuthorization, .serverError].contains(info.category) {
                 if let currentURL = job.sourceURL, let current = URL(string: currentURL) {
                     let previous = Innertube.Stream(
                         url: current,
@@ -1680,6 +1672,7 @@ public actor DownloadManager {
                         job.verificationState = .pending
                         job.failureCategory = nil
                         job.lastError = nil
+                        job.sourceURL = nil
                         await updateJob(job)
                     } else {
                         job.state = .failed
@@ -1739,6 +1732,7 @@ public actor DownloadManager {
                     job.state = .queued
                     job.failureCategory = nil
                     job.lastError = nil
+                    job.sourceURL = nil
                     await updateJob(job)
                 } else {
                     job.state = .failed

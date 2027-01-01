@@ -403,6 +403,19 @@ public enum SongDownloader {
             return false
         }
 
+        var isRecoverableStreamFailure: Bool {
+            switch self {
+            case .notAudio, .notAFile:
+                return true
+            case let .badResponse(code):
+                return code == 403 || code == 410 || (500..<600).contains(code)
+            case .rateLimited:
+                return true
+            case .empty, .incomplete:
+                return true
+            }
+        }
+
         var isRangeNotSatisfiable: Bool {
             if case .badResponse(416) = self { return true }
             return false
@@ -541,7 +554,7 @@ public enum SongDownloader {
                     let response: URLResponse
                     do {
                         (data, response) = try await getWithRetry(stream.url, stream.headers, session, byteRange: range)
-                    } catch let error as Failure where error.isExpiredOrForbidden {
+                    } catch let error as Failure where error.isRecoverableStreamFailure {
                         if reResolutions < maxStreamReResolutions, let resolveFreshStream {
                             reResolutions += 1
                             try await adoptFreshStream(resolveFreshStream())
@@ -592,7 +605,7 @@ public enum SongDownloader {
                             session,
                             byteRange: written...end
                         )
-                    } catch let error as Failure where error.isExpiredOrForbidden {
+                    } catch let error as Failure where error.isRecoverableStreamFailure {
                         if reResolutions < maxStreamReResolutions, let resolveFreshStream {
                             reResolutions += 1
                             try await adoptFreshStream(resolveFreshStream())
@@ -669,8 +682,23 @@ public enum SongDownloader {
                 if alternateAttempts < 1, let resolveAlternateStream {
                     alternateAttempts += 1
                     do {
-                        stream = try await resolveAlternateStream()
-                        guard !stream.isHLS else { throw Failure.notAFile }
+                        var alternate = try await resolveAlternateStream()
+                        guard !alternate.isHLS else { throw Failure.notAFile }
+                        if alternateAttempts < 2 {
+                            let rejected = alternate
+                            alternateAttempts += 1
+                            do {
+                                let second = try await resolveAlternateStream()
+                                if !second.isHLS { alternate = second }
+                            } catch {
+                                alternate = rejected
+                            }
+                        }
+                        stream = alternate
+                        try? FileManager.default.removeItem(at: partial)
+                        guard FileManager.default.createFile(atPath: partial.path, contents: nil) else {
+                            throw CocoaError(.fileWriteUnknown)
+                        }
                         total = resolvedContentLength(for: stream)
                         written = 0
                         emitProgress()
@@ -687,6 +715,13 @@ public enum SongDownloader {
                                 let response: URLResponse
                                 do {
                                     (data, response) = try await getWithRetry(stream.url, stream.headers, session, byteRange: written...end)
+                                } catch let error as Failure where error.isRecoverableStreamFailure {
+                                    if reResolutions < maxStreamReResolutions, let resolveFreshStream {
+                                        reResolutions += 1
+                                        try await adoptFreshStream(resolveFreshStream())
+                                        continue
+                                    }
+                                    throw error
                                 } catch let error as Failure where error.isRangeNotSatisfiable {
                                     try retryHandle.truncate(atOffset: 0)
                                     try retryHandle.seek(toOffset: 0)
@@ -715,6 +750,13 @@ public enum SongDownloader {
                                 let response: URLResponse
                                 do {
                                     (data, response) = try await getWithRetry(stream.url, stream.headers, session, byteRange: written...end)
+                                } catch let error as Failure where error.isRecoverableStreamFailure {
+                                    if reResolutions < maxStreamReResolutions, let resolveFreshStream {
+                                        reResolutions += 1
+                                        try await adoptFreshStream(resolveFreshStream())
+                                        continue
+                                    }
+                                    throw error
                                 } catch let error as Failure where error.isRangeNotSatisfiable {
                                     if written > 0 { break }
                                     throw error

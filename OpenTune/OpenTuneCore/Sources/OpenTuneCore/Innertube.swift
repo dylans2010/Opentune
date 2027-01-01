@@ -288,8 +288,11 @@ public actor Innertube {
         for client in Self.allPlayerClients {
             let response = try? await postPlayer(videoId, client)
             guard let response else { continue }
-            if let picked = Self.pickDownloadableAudioStream(response, client: client), picked.url != current.url {
-                candidates.append(picked)
+            let responseStreams = Self.pickDownloadableAudioStreams(response, client: client)
+            for picked in responseStreams where picked.url != current.url {
+                if !candidates.contains(where: { $0.url == picked.url }) {
+                    candidates.append(picked)
+                }
             }
         }
         if let match = candidates.first(where: { candidate in
@@ -311,15 +314,14 @@ public actor Innertube {
     }
 
     public func stream(_ videoId: String, forceRefresh: Bool = false, preferDirectFile: Bool = false) async throws -> Stream {
-        if !forceRefresh, let cached = cachedStream(videoId, requireDownloadable: preferDirectFile) {
+        if forceRefresh || preferDirectFile {
+            invalidateStream(videoId)
+        } else if let cached = cachedStream(videoId, requireDownloadable: false) {
             return cached
         }
         let dedupKey = "\(videoId)|\(preferDirectFile ? "file" : "any")|\(forceRefresh ? "fresh" : "std")"
         return try await Self.streamRequests.execute(key: dedupKey) { [self] in
-            if !forceRefresh, let cached = await self.cachedStream(videoId, requireDownloadable: preferDirectFile) {
-                return cached
-            }
-            return try await self.resolveStream(videoId, preferDirectFile: preferDirectFile)
+            try await self.resolveStream(videoId, preferDirectFile: preferDirectFile)
         }
     }
 
@@ -669,6 +671,10 @@ public actor Innertube {
     }
 
     static func pickDownloadableAudioStream(_ response: JSON, client: PlayerClient) -> Stream? {
+        pickDownloadableAudioStreams(response, client: client).first
+    }
+
+    static func pickDownloadableAudioStreams(_ response: JSON, client: PlayerClient) -> [Stream] {
         let data = response.o("streamingData")
         let loudness = response.o("playerConfig").o("audioConfig")?["loudnessDb"]?.doubleValue
         let durationMs = response.o("videoDetails").s("lengthSeconds").flatMap { Int64($0) }.map { $0 * 1000 }
@@ -683,8 +689,8 @@ public actor Innertube {
             if lhs != rhs { return lhs > rhs }
             return ($0["bitrate"]?.doubleValue ?? 0) > ($1["bitrate"]?.doubleValue ?? 0)
         }
-        for candidate in ordered {
-            guard let raw = Optional(candidate).s("url"), let url = URL(string: raw) else { continue }
+        return ordered.compactMap { candidate in
+            guard let raw = Optional(candidate).s("url"), let url = URL(string: raw) else { return nil }
             var stream = Stream(
                 url: url,
                 headers: headers,
@@ -698,7 +704,6 @@ public actor Innertube {
             stream.clientName = client.tag
             return stream
         }
-        return nil
     }
 
     static func pickHLS(_ response: JSON, client: PlayerClient) -> Stream? {

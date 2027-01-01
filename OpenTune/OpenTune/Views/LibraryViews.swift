@@ -170,7 +170,7 @@ struct LibraryView: View {
         var id: String { rawValue }
 
         static var displayedTabs: [Tab] {
-            [.all, .playlists, .liked, .songs, .albums, .artists, .downloads, .offline, .recents, .statistics]
+            [.all, .playlists, .songs, .albums, .artists, .downloads, .offline, .recents, .statistics]
         }
 
         var title: String {
@@ -204,7 +204,7 @@ struct LibraryView: View {
 
         var supportsSongSelection: Bool {
             switch self {
-            case .liked, .songs, .favorites, .downloads, .recents, .recentlyPlayed:
+            case .songs, .favorites, .downloads, .recents, .recentlyPlayed:
                 return true
             default:
                 return false
@@ -263,7 +263,7 @@ struct LibraryView: View {
     private var currentTab: Tab {
         let storedTab = Tab(rawValue: tabRaw) ?? .playlists
         switch storedTab {
-        case .favorites: return .liked
+        case .liked, .favorites: return .playlists
         case .recentlyPlayed: return .recents
         default: return storedTab
         }
@@ -309,7 +309,10 @@ struct LibraryView: View {
             if !appliedInitialSection, let initialSection {
                 appliedInitialSection = true
                 if initialSection == .favorites {
-                    tabRaw = Tab.liked.rawValue
+                    tabRaw = Tab.playlists.rawValue
+                    openRoute?(.playlist(id: LocalPlaylist.likedSongsID))
+                } else if initialSection == .liked {
+                    tabRaw = Tab.playlists.rawValue
                 } else if initialSection == .recentlyPlayed {
                     tabRaw = Tab.recents.rawValue
                 } else {
@@ -630,9 +633,10 @@ struct LibraryView: View {
 
     private var allEntries: [AllEntry] {
         let liked = library.likedIds
-        var entries: [AllEntry] = library.allLibrarySongs
+        var entries: [AllEntry] = [AllEntry.playlist(library.likedPlaylist)]
+        entries.append(contentsOf: library.allLibrarySongs
             .filter { !liked.contains($0.videoId) }
-            .map { AllEntry.song($0, library.dateAdded(for: $0.videoId) ?? .distantPast) }
+            .map { AllEntry.song($0, library.dateAdded(for: $0.videoId) ?? .distantPast) })
         entries.append(contentsOf: library.playlists.map(AllEntry.playlist))
         return entries.sorted { lhs, rhs in
             lhs.date == rhs.date ? lhs.id < rhs.id : lhs.date > rhs.date
@@ -826,9 +830,10 @@ struct LibraryView: View {
 
     private var playlistsView: some View {
         let filteredPlaylists = self.filteredPlaylists
-        let pinnedPlaylists = filteredPlaylists.filter(\.isPinned)
+        let pinnedPlaylists = filteredPlaylists.filter { $0.isPinned && !$0.isLikedSongs }
+        let likedPlaylist = filteredPlaylists.first(where: \.isLikedSongs)
         let rootPlaylists = filteredPlaylists.filter { playlist in
-            !playlist.isPinned && (playlist.folderId == nil || !library.folders.contains(where: { $0.id == playlist.folderId }))
+            !playlist.isPinned && !playlist.isLikedSongs && (playlist.folderId == nil || !library.folders.contains(where: { $0.id == playlist.folderId }))
         }
         let visibleFolders = library.folders.filter { folder in
             searchText.isEmpty
@@ -840,12 +845,16 @@ struct LibraryView: View {
             if isGrid {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: AppSpacing.md) {
+                        if let likedPlaylist {
+                            playlistGridSection("Liked Songs", playlists: [likedPlaylist])
+                        }
+
                         if !pinnedPlaylists.isEmpty {
                             playlistGridSection("Pinned", playlists: pinnedPlaylists)
                         }
 
                         ForEach(visibleFolders) { folder in
-                            let folderPlaylists = filteredPlaylists.filter { $0.folderId == folder.id && !$0.isPinned }
+                            let folderPlaylists = filteredPlaylists.filter { $0.folderId == folder.id && !$0.isPinned && !$0.isLikedSongs }
                             DisclosureGroup {
                                 if folderPlaylists.isEmpty {
                                     Text("No unpinned playlists in this folder")
@@ -894,6 +903,12 @@ struct LibraryView: View {
                 .bottomScrollClearance()
             } else {
                 List {
+                    if let likedPlaylist {
+                        Section {
+                            playlistRow(likedPlaylist)
+                        }
+                    }
+
                     if !pinnedPlaylists.isEmpty {
                         Section {
                             ForEach(pinnedPlaylists) { playlist in
@@ -907,7 +922,7 @@ struct LibraryView: View {
                     if !visibleFolders.isEmpty {
                         Section {
                             ForEach(visibleFolders) { folder in
-                                let folderPlaylists = filteredPlaylists.filter { $0.folderId == folder.id && !$0.isPinned }
+                                let folderPlaylists = filteredPlaylists.filter { $0.folderId == folder.id && !$0.isPinned && !$0.isLikedSongs }
                                 DisclosureGroup {
                                     if folderPlaylists.isEmpty {
                                         Text("No unpinned playlists in this folder")
@@ -1058,7 +1073,7 @@ struct LibraryView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .contextMenu { playlistContextMenu(playlist) }
+        .contextMenu { if !playlist.isLikedSongs { playlistContextMenu(playlist) } }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(playlist.name), \(songCount(playlist.songs.count))\(playlist.isPinned ? ", pinned" : "")")
     }
@@ -1113,24 +1128,27 @@ struct LibraryView: View {
         }
         .buttonStyle(.plain)
         .listRowBackground(Color.clear)
-        .contextMenu { playlistContextMenu(playlist) }
+        .contextMenu { if !playlist.isLikedSongs { playlistContextMenu(playlist) } }
         .swipeActions {
-            Button {
-                requestPlaylistDeletion(playlist)
-            } label: {
-                Label(playlist.isPinned ? "Unpin" : "Pin", systemImage: playlist.isPinned ? "pin.slash" : "pin.fill")
-            }
-            .tint(AppTheme.accent)
-            Button(role: .destructive) {
-                library.deletePlaylist(playlist.id)
-            } label: {
-                Label("Delete", systemImage: "trash")
+            if !playlist.isLikedSongs {
+                Button {
+                    requestPlaylistDeletion(playlist)
+                } label: {
+                    Label(playlist.isPinned ? "Unpin" : "Pin", systemImage: playlist.isPinned ? "pin.slash" : "pin.fill")
+                }
+                .tint(AppTheme.accent)
+                Button(role: .destructive) {
+                    library.deletePlaylist(playlist.id)
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
             }
         }
     }
 
     @ViewBuilder
     private func playlistContextMenu(_ playlist: LocalPlaylist) -> some View {
+        if !playlist.isLikedSongs {
         Button {
             togglePlaylistPin(playlist)
         } label: {
@@ -1164,6 +1182,7 @@ struct LibraryView: View {
             requestPlaylistDeletion(playlist)
         } label: {
             Label("Delete", systemImage: "trash")
+        }
         }
     }
 
@@ -2368,7 +2387,7 @@ struct ImportedListView: View {
     }
 
     private var filteredPlaylists: [LocalPlaylist] {
-        library.playlists
+        ([library.likedPlaylist] + library.playlists)
             .filter { searchText.isEmpty || FuzzyMatcher.matches(query: searchText, in: [$0.name]) }
             .sorted { $0.updatedAt != $1.updatedAt ? $0.updatedAt > $1.updatedAt : $0.id < $1.id }
     }
@@ -2846,7 +2865,7 @@ private struct LocalPlaylistBackdropModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background { PlaylistBackdropBoost(tint: artworkColors ? tint.map(PlaylistHeroHeader.pageTint) : nil) }
+            .background { PlaylistBackdropBoost(tint: artworkColors ? (playlist?.isLikedSongs == true ? Color(red: 0.95, green: 0.24, blue: 0.42) : tint.map(PlaylistHeroHeader.pageTint)) : nil) }
             .artworkBackdrop(playlist.flatMap { Library.customArtworkURL(for: $0)?.absoluteString })
             .task(id: key) {
                 guard let playlist else { return }
@@ -3309,6 +3328,7 @@ struct LocalCollectionDetailView: View {
 struct PlaylistHeroHeader: View {
     let playlist: LocalPlaylist
     var artworkURL: String?
+    var coverImageName: String? = nil
     var heroHeight: CGFloat
     var creatorName: String?
     var allDownloaded = false
@@ -3341,6 +3361,7 @@ struct PlaylistHeroHeader: View {
     }
 
     static func artworkURL(for playlist: LocalPlaylist) -> String? {
+        if playlist.isLikedSongs { return nil }
         if let custom = Library.customArtworkURL(for: playlist) { return custom.absoluteString }
         return playlist.covers.first
     }
@@ -3360,7 +3381,15 @@ struct PlaylistHeroHeader: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Color.clear
+            if let coverImageName {
+                Image(coverImageName)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(maxWidth: .infinity)
+                    .clipped()
+            } else {
+                Color.clear
+            }
             metadata
         }
         .frame(height: heroHeight + 54)
@@ -3648,6 +3677,7 @@ struct PlaylistSongRow: View {
     let song: Song
     var inPlaylist: String?
     var isSelected: Bool?
+    var allowsSongManagement = true
     var onTap: () -> Void
 
     private var isPlaying: Bool {
@@ -3708,7 +3738,7 @@ struct PlaylistSongRow: View {
                 .accessibilityHint(isSelected != nil ? "Double tap to toggle selection" : "Double tap to play")
                 .accessibilityAddTraits(isSelected == true ? [.isSelected] : [])
 
-                if isSelected == nil {
+                if isSelected == nil && allowsSongManagement {
                     SongMenu(song: song, inPlaylist: inPlaylist)
                         .foregroundStyle(AppTheme.subtle)
                 }
@@ -3852,18 +3882,71 @@ struct LocalPlaylistView: View {
     var body: some View {
         Group {
             if let p = library.playlist(id) {
-                let duplicates = library.duplicateTracks(in: id)
-                let visibleSongs = filteredSongs(p.songs)
-                let creatorName: String? = {
-                    if authManager.isAuthenticated, let name = socialCenter.currentUser?.displayName, !name.isEmpty { return name }
-                    if let description = p.description, !description.isEmpty { return description }
-                    return "You"
-                }()
-                ScrollViewReader { proxy in
+                playlistContent(p)
+            } else {
+                EmptyState(
+                    systemImage: "music.note.list",
+                    title: "Playlist deleted",
+                    message: "This playlist is no longer in your library."
+                )
+            }
+        }
+        .localPlaylistBackdrop(library.playlist(id))
+        .screenshotShareContext(library.playlist(id).map { p in
+            .playlist(
+                title: p.name,
+                owner: authManager.isAuthenticated ? (socialCenter.currentUser?.displayName.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "You")) : String(localized: "You"),
+                coverURL: PlaylistBackdrop.automaticCoverTiles(for: p).first,
+                customCover: Library.customArtworkURL(for: p),
+                songs: p.songs
+            )
+        })
+        .sheet(item: $activeSheet) { sheet in
+            if library.playlist(id)?.isLikedSongs == true {
+                EmptyView()
+            } else {
+                switch sheet {
+                case .export:
+                    NavigationStack { TransferExportView(preselected: [id], showsDoneButton: true) }
+                case .edit:
+                    if let p = library.playlist(id) { PlaylistEditSheet(playlist: p) }
+                case .bulkPicker:
+                    if let p = library.playlist(id) {
+                        BulkPlaylistPicker(songs: p.songs.filter { selectedIds.contains($0.videoId) }) {
+                            isSelecting = false
+                            selectedIds.removeAll()
+                        }
+                    }
+                case .duplicates:
+                    LibraryDuplicatesSheet()
+                }
+            }
+        }
+        .confirmationDialog("Delete this playlist?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                library.deletePlaylist(id)
+                dismiss()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func playlistContent(_ p: LocalPlaylist) -> some View {
+        let isLiked = p.isLikedSongs
+        let source: PlaybackSource = isLiked ? .named(String(localized: "Liked Songs"), icon: "heart.fill") : .route(title: p.name, icon: "music.note.list", route: .playlist(id: id))
+        let duplicates = isLiked ? [] : library.duplicateTracks(in: id)
+        let visibleSongs = filteredSongs(p.songs)
+        let creatorName: String? = {
+            if authManager.isAuthenticated, let name = socialCenter.currentUser?.displayName, !name.isEmpty { return name }
+            if let description = p.description, !description.isEmpty { return description }
+            return "You"
+        }()
+        ScrollViewReader { proxy in
                 List {
                     PlaylistHeroHeader(
                         playlist: p,
-                        artworkURL: PlaylistHeroHeader.artworkURL(for: p),
+                        artworkURL: isLiked ? nil : PlaylistHeroHeader.artworkURL(for: p),
+                        coverImageName: isLiked ? "LikedSongs" : nil,
                         heroHeight: pageWidth * 4 / 3,
                         creatorName: creatorName,
                         allDownloaded: !p.songs.isEmpty && p.songs.allSatisfy { library.isDownloaded($0) },
@@ -3871,16 +3954,16 @@ struct LocalPlaylistView: View {
                         onScroll: { offset in
                             if abs(offset - scrollOffset) > 0.5 { scrollOffset = offset }
                         },
-                        onPlay: { player.play(p.songs, source: .route(title: p.name, icon: "music.note.list", route: .playlist(id: id))) },
-                        onShuffle: { ShuffleModePresenter.shared.activate(for: player, songs: p.songs, source: .route(title: p.name, icon: "music.note.list", route: .playlist(id: id))) },
-                        onDownload: { library.downloadPlaylist(p) },
-                        onRemoveDownloads: { library.removeDownloads(forPlaylist: p.id, excluding: player.current.map { [$0.videoId] } ?? []) }
+                        onPlay: { player.play(p.songs, source: source) },
+                        onShuffle: { ShuffleModePresenter.shared.activate(for: player, songs: p.songs, source: source) },
+                        onDownload: isLiked ? nil : { library.downloadPlaylist(p) },
+                        onRemoveDownloads: isLiked ? nil : { library.removeDownloads(forPlaylist: p.id, excluding: player.current.map { [$0.videoId] } ?? []) }
                     )
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
 
-                    if !duplicates.isEmpty {
+                    if !isLiked && !duplicates.isEmpty {
                         Button {
                             activeSheet = .duplicates
                         } label: {
@@ -3925,7 +4008,7 @@ struct LocalPlaylistView: View {
                     ForEach(visibleSongs.indexed) { entry in
                         let i = entry.index
                         let song = entry.song
-                        PlaylistSongRow(song: song, inPlaylist: id, isSelected: isSelecting ? selectedIds.contains(song.videoId) : nil) {
+                        PlaylistSongRow(song: song, inPlaylist: isLiked ? nil : id, isSelected: isSelecting ? selectedIds.contains(song.videoId) : nil, allowsSongManagement: !isLiked) {
                             if isSelecting {
                                 Haptics.selection()
                                 if selectedIds.contains(song.videoId) {
@@ -3934,7 +4017,7 @@ struct LocalPlaylistView: View {
                                     selectedIds.insert(song.videoId)
                                 }
                             } else {
-                                player.play(visibleSongs, from: i, source: .route(title: p.name, icon: "music.note.list", route: .playlist(id: id)))
+                                player.play(visibleSongs, from: i, source: source)
                             }
                         }
                         .background {
@@ -3956,6 +4039,7 @@ struct LocalPlaylistView: View {
                         .id(song.videoId)
                     }
                     .onDelete { offsets in
+                        guard !isLiked else { return }
                         library.remove(offsets.map { visibleSongs[$0].videoId }, from: id)
                     }
                     .onMove(perform: searchText.isEmpty ? { from, to in
@@ -3964,15 +4048,15 @@ struct LocalPlaylistView: View {
                         library.reorder(id, songs)
                     } : nil)
 
-                    if !p.songs.isEmpty {
+                    if !p.songs.isEmpty && !isLiked {
                         PlaylistExpansionSection(playlistId: id)
                     }
 
                     if p.songs.isEmpty {
                         EmptyState(
-                            systemImage: "music.note",
-                            title: "Playlist is empty",
-                            message: "Add songs from any song's menu: Add to playlist."
+                            systemImage: isLiked ? "heart" : "music.note",
+                            title: isLiked ? "No liked songs yet" : "Playlist is empty",
+                            message: isLiked ? "Tap the heart in the player to keep a song here." : "Add songs from any song's menu: Add to playlist."
                         )
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
@@ -4017,10 +4101,19 @@ struct LocalPlaylistView: View {
                         .accessibilityHidden(!showsSearchField)
                         .animation(.easeOut(duration: 0.2), value: showsSearchField)
                 }
-                .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
+                .environment(\.editMode, .constant(isLiked || isSelecting ? .active : .inactive))
                 .navigationTitle("")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
+                    if isLiked {
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            EditButton()
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(AppTheme.primaryText)
+                                .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
+                        }
+                    }
+                    if !isLiked {
                     ToolbarItem(placement: .navigationBarTrailing) {
                         Menu {
                             Button {
@@ -4130,9 +4223,10 @@ struct LocalPlaylistView: View {
                         }
                         .accessibilityLabel("Playlist options")
                     }
+                    }
                 }
                 .safeAreaInset(edge: .bottom) {
-                    if isSelecting {
+                    if isSelecting && !isLiked {
                         BulkActionBar(selectedCount: selectedIds.count) {
                             activeSheet = .bulkPicker
                         } onRemove: {
@@ -4142,56 +4236,11 @@ struct LocalPlaylistView: View {
                         }
                     }
                 }
-                .onAppear { focusAddedSongIfNeeded(using: proxy) }
+                .onAppear { if !isLiked { focusAddedSongIfNeeded(using: proxy) } }
                 .onChange(of: addToastCenter.highlightedSongID) { _, _ in focusAddedSongIfNeeded(using: proxy) }
                 .onChange(of: addToastCenter.highlightPlaylistID) { _, _ in focusAddedSongIfNeeded(using: proxy) }
                 .onChange(of: library.playlist(id)?.songs.count) { _, _ in focusAddedSongIfNeeded(using: proxy) }
                 }
-            } else {
-                EmptyState(
-                    systemImage: "music.note.list",
-                    title: "Playlist deleted",
-                    message: "This playlist is no longer in your library."
-                )
-            }
-        }
-        .localPlaylistBackdrop(library.playlist(id))
-        .screenshotShareContext(library.playlist(id).map { p in
-            .playlist(
-                title: p.name,
-                owner: authManager.isAuthenticated ? (socialCenter.currentUser?.displayName.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "You")) : String(localized: "You"),
-                coverURL: PlaylistBackdrop.automaticCoverTiles(for: p).first,
-                customCover: Library.customArtworkURL(for: p),
-                songs: p.songs
-            )
-        })
-        .sheet(item: $activeSheet) { sheet in
-            switch sheet {
-            case .export:
-                NavigationStack {
-                    TransferExportView(preselected: [id], showsDoneButton: true)
-                }
-            case .edit:
-                if let p = library.playlist(id) {
-                    PlaylistEditSheet(playlist: p)
-                }
-            case .bulkPicker:
-                if let p = library.playlist(id) {
-                    BulkPlaylistPicker(songs: p.songs.filter { selectedIds.contains($0.videoId) }) {
-                        isSelecting = false
-                        selectedIds.removeAll()
-                    }
-                }
-            case .duplicates:
-                LibraryDuplicatesSheet()
-            }
-        }
-        .confirmationDialog("Delete this playlist?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) {
-                library.deletePlaylist(id)
-                dismiss()
-            }
-        }
     }
 
     private func filteredSongs(_ songs: [Song]) -> [Song] {
