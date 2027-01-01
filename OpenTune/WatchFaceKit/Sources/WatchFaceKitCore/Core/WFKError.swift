@@ -118,7 +118,7 @@ public enum WFKError: Error, LocalizedError, Equatable, Sendable, Identifiable {
             return "This build cannot install watch faces from Listenify because its distribution configuration is not supported."
         case .unsupportedOperation:
             return "This Apple Watch or watchOS version cannot run that operation."
-        case .importTooLarge(let limitBytes, let actualBytes):
+        case .importTooLarge(let limitBytes, _):
             let limit = ByteCountFormatter.string(fromByteCount: Int64(max(0, limitBytes)), countStyle: .file)
             return "This file is larger than the \(limit) limit for shared Listenify watch face designs."
         case .importRejected:

@@ -2,7 +2,7 @@
 
 This document records the audit, the root cause of the native installation readiness failure, the new template and distribution architecture, the native installation flow, customization classification, test status, and the remaining blockers.
 
-Status date: 2027-01-01. All new code in this change is **uncompiled** in this workspace: the Linux VM has no Swift, Xcode, xcodegen or Deno toolchain. No genuine `.watchface` file exists in the repository, no backend migration or Edge Function has been deployed, and no physical-device installation has been performed. Native installation is therefore **not production-ready yet**.
+Status date: 2027-01-01. Compilation, automated tests and backend deployment status are recorded in section 11 (updated after the macOS build session). No genuine `.watchface` file exists in the repository and no physical-device installation has been performed. Native installation is therefore **not production-ready yet**.
 
 ## 1. Root cause of the original readiness failure
 
@@ -32,7 +32,7 @@ Ruled out during the audit:
 Documented behavior used by this implementation (no private APIs, no invented file format):
 
 - **Installation.** `CLKWatchFaceLibrary().addWatchFace(at:completionHandler:)` (ClockKit, watchOS 9+/iOS 14+ on iPhone) accepts a local URL to a `.watchface` package exported by Apple's Watch app. The system shows its own confirmation UI; completion reports only whether the request was accepted. There is no documented API to list, activate, edit or delete watch faces, and success does **not** mean the face is active.
-- **Errors.** The completion error uses `CLKWatchFaceLibraryErrorDomain` with `CLKWatchFaceLibrary.ErrorCode`: 0 not a file URL, 1 invalid file, 2 permission denied, 3 face not available. `WFKClockKitWatchFaceInstaller` maps these codes to `WFKNativeSystemInstallError` and `WFKNativeInstallationFailure`; `WFKNativeInstallationDiagnostics` records the raw domain and code. The exact Swift symbol spellings could not be compiler-verified on this Linux host and must be confirmed at first Xcode build.
+- **Errors.** The completion error uses `CLKWatchFaceLibrary.ErrorDomain` (string value `CLKWatchFaceLibraryErrorDomain`) with `CLKWatchFaceLibrary.ErrorCode` as declared in the installed SDK (`iPhoneOS27.3.sdk` / `WatchOS27.3.sdk`, `CLKWatchFaceLibrary.h`): 1 not a file URL, 2 invalid file, 3 permission denied, 4 face not available, 5 no URL. `WFKClockKitWatchFaceInstaller` maps these codes to `WFKNativeSystemInstallError` and `WFKNativeInstallationFailure` (`noURL` maps to `.notFileURL`); `WFKNativeInstallationDiagnostics` records the raw domain and code. The Swift symbol names were typechecked against both SDKs on macOS on 2027-01-01.
 - **Customization.** There is no documented API to programmatically author or customize a `.watchface` file. A developer must configure the face in Apple's Watch app, add the app's own WidgetKit complications, and export the face through Apple's sharing sheet. Colors, typography, clock style, background photo selection and complication placement are native face properties that cannot be set by Listenify after export.
 - **Complications.** Exported faces can reference the app's own WidgetKit complication kinds. Apple's documented distribution rules mean complications from the app generally appear only on faces shared from TestFlight/App Store builds; development-signed builds are limited (in practice, faces using only Apple's own complications are the safe development-build case). Listenify never fabricates extension bundle identifiers to work around this.
 - **User interaction.** Installation always requires an explicit user tap in Listenify and then Apple's own confirmation. WatchConnectivity is not required for installation; it remains for design sync and Watch Face Mode.
@@ -152,9 +152,50 @@ New XCTest files (Foundation-only Core, injected mock installer/preparer):
 - `WFKNativeInstallationCoordinatorTests.swift` — state transitions, explicit confirmation, duplicate prevention, generation/cancellation, retry, failure mapping (ClockKit domain codes, `WFKError`, `URLError`), feature-flag blocking, re-validation before install, diagnostics output.
 - `WFKNativeCustomizationAndDiagnosticsTests.swift` — customization classification/issues/design-only notices, diagnostics snapshot fields and sanitization.
 
-**Test results: not run.** This workspace has no `swift`, `xcodebuild`, `xcodegen` or Deno. No Swift file was compiled and no XCTest suite ran. A mock installation success is not physical acceptance.
+### macOS build and test results (2027-01-01)
 
-Static checks actually run on 2027-01-01:
+Mac: macOS 27.4, Xcode 27.3, Swift 6, xcodegen 2.49.0.
+
+- `cd OpenTune && xcodegen generate` — passed; regenerated `OpenTune.xcodeproj` (19 files changed by the first-pass fixes below).
+- `cd OpenTune/WatchFaceKit && swift build` — passed with no warnings.
+- `swift test --package-path OpenTune/WatchFaceKit` — **63 tests, 0 failures** (WFKPresetCatalogTests, WFKRecommendationTimelineTests, WFKPackageAndCodecTests, WFKNativeTemplateInfrastructureTests, WFKNativeTemplateResolverTests, WFKNativeInstallationCoordinatorTests, WFKNativeCustomizationAndDiagnosticsTests, and existing Core suites). These use a mock installer; passing tests do not prove physical installation.
+- `xcodebuild -project OpenTune.xcodeproj -scheme OpenTune -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO` — **BUILD SUCCEEDED** (builds the app, widgets, share extension and watch targets). Do not add `-sdk iphonesimulator`: that overrides the watch targets' SDK and breaks the watch-only widget files.
+- `xcodebuild -project OpenTune.xcodeproj -scheme ListenifyWatch -sdk watchsimulator -destination 'generic/platform=watchOS Simulator' build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO` — **BUILD SUCCEEDED** (watch app + `ListenifyWatchWidgets` extension).
+- `cd PaidKit/Management && swift build` — **Build complete**, no errors or warnings in the new Watch Face Templates manager, view or API client.
+- ClockKit symbol check: a temporary Swift file using `CLKWatchFaceLibrary.ErrorDomain`, `CLKWatchFaceLibrary.ErrorCode` cases (`.notFileURL`, `.invalidFile`, `.permissionDenied`, `.faceNotAvailable`, `.noURL`) and `addWatchFace(at:completionHandler:)` typechecked against `iPhoneOS27.3.sdk` (iOS 17 target) and `WatchOS27.3.sdk` (watchOS 9 target).
+
+Compiler fixes made during this pass:
+
+- `WFKNativeTemplateRegistry`: `public var supports(model:)` → `func` (syntax error).
+- `WFKTemplateIntegrityValidator.verify`: local `fingerprint` shadowed the `fingerprint(at:)` method; renamed to `resourceFingerprint` and called `Self.fingerprint(at:)`.
+- `WFKNativeTemplateValidator`: fixed `guard let size` used in its own `else` branch.
+- `WFKNativeInstallationState`: `URLError.Code(rawValue:)` is non-failable; exhaustively mapped the new `WFKError.importUnsafePath` / `.importUnreadable` cases.
+- Removed warnings in `WFKColorPalette`, `WFKRecommendationEngine` and `WFKError`.
+- `WFKClockKitWatchFaceInstaller`: real SDK domain `CLKWatchFaceLibrary.ErrorDomain` and codes 1–5 (`noURL = 5` mapped to `.notFileURL`).
+- `WFKTemplateDownloadManager`: moved `[weak self]` into the progress closure to satisfy Swift 6 sendability.
+- `WFKNativeTemplateManager`: `WFKTemplateResolver` → `WFKNativeTemplateResolver`; `refreshManifest(forceRefresh:)` label; replaced nonexistent `Bundle.builtInPlugIns` with the app's `PlugIns` directory.
+- Real behavior bugs fixed after test failures: artwork filename no longer leaks when privacy is `.initialsOnly` (`WFKTimelinePlanner`); the resolver now prefers a published local template over a deprecated local copy (`WFKNativeTemplateResolver.select`); diagnostics report the actual resource file name from the resolved URL (`WFKNativeInstallationDiagnostics`).
+- Test fixtures updated to real complication family names (`.circular`, `.inline`), real ClockKit error code 4, a `@MainActor` test helper, and a validated descriptor for the ready resolution fixture.
+
+Backend deployment (2027-01-01):
+
+- Linked project: ListenifyPro (`hgsnppteyotryzcslzvt`, production).
+- `cd PaidKit/supabase && supabase db push --remote --yes` — applied migration `20270101000000_watch_face_templates.sql` (table + private storage bucket).
+- `supabase functions deploy watch-face-templates --yes` — deployed function `watch-face-templates`.
+- Live route checks with the app's publishable key:
+  - `GET /functions/v1/watch-face-templates/v1/catalog?channel=production` → HTTP 200, `templates: []` (no draft, disabled, revoked or unpublished template is served).
+  - `GET …/v1/templates/com.listenify.template.modular/v1/download` → HTTP 404 `TEMPLATE_NOT_FOUND`.
+  - `POST …/v1/admin/templates` without an admin session → HTTP 401 `ADMIN_AUTH_REQUIRED`.
+- No `service_role` / `SERVICE_ROLE` key or reference exists in the iOS app, watch app, widget extension or Management sources (grep over `OpenTune/WatchFaceKit`, `OpenTune/OpenTune`, `OpenTune/ListenifyWatch`, `OpenTune/OpenTuneWidgets`, `PaidKit/Management/Sources`; only documentation text mentions the role).
+- Admin routes with a real admin session were not exercised (no admin test account was used in this pass).
+
+Genuine templates and physical verification (2027-01-01):
+
+- `python3 OpenTune/tools/register_watchface_templates.py --dry-run`, without flags, and `--check --strict`: **0 of 5 templates present**; all 5 reported `MISSING`; `--check` passes (manifest matches the empty disk state), `--check --strict` exits 1 as designed. `bundled-templates.json` contains `templates: []`.
+- Missing files: `NativeTemplates/modular/Listenify-Modular.watchface`, `NativeTemplates/modular/Listenify-Modular-Minimal.watchface`, `NativeTemplates/photos/Listenify-Photos.watchface`, `NativeTemplates/analog/Listenify-Analog.watchface`, `NativeTemplates/other/Listenify-Digital.watchface`.
+- Physical device: `xcrun devicectl list devices` shows Dylan's iPhone (`00008150-001A39AE2293401C`) available and Dylan's Apple Watch SE (`00008301-889779AE34D3C02E`, Watch6,11) paired but **unavailable** (not connected). No `.watchface` file exists, so no native installation was attempted or verified on hardware. The installation success path remains mock-tested only.
+
+Static checks actually run on 2027-01-01 (before macOS):
 
 - `python3 -m py_compile OpenTune/tools/register_watchface_templates.py` — passed.
 - `python3 OpenTune/tools/register_watchface_templates.py --dry-run` — passed; reported **0 of 5** templates present and listed all 5 as `MISSING`; wrote nothing.
@@ -168,8 +209,7 @@ Static checks actually run on 2027-01-01:
 ## 12. Remaining blockers
 
 1. **No genuine `.watchface` files.** Native installation stays unavailable for every preset until a developer exports the 5 templates from Apple's Watch app, places them in `Resources/NativeTemplates/`, runs the registration tool, and tests on hardware. This is the main blocker and is reported as such by the tool and UI.
-2. **No Swift/Xcode toolchain here.** Nothing compiled; `OpenTune.xcodeproj` was not regenerated. First Mac build should fix any compiler issues (notably `WFKClockKitWatchFaceInstaller` ClockKit constant names, Swift 6 concurrency warnings, and the new Management Swift files).
-3. **Backend not deployed.** Migration and Edge Function exist only as files; bucket, table, admin flow and distribution endpoints are untested against the live Supabase project.
-4. **Physical-device validation not done.** No template is marked validated on hardware. Only the developer can perform the workflow in section 10.
-5. **Complication distribution.** Templates referencing Listenify complications require a TestFlight/App Store build; local development builds cannot verify that path.
-6. **Management app and watch target builds not verified.**
+2. **Physical-device validation not done.** No template is marked validated on hardware. The paired Apple Watch was unavailable during this pass, and no genuine template exists. Only the developer can perform the workflow in section 10.
+3. **Admin backend flow not exercised with a real admin session.** Public catalog/download and unauthenticated admin rejection were verified live; upload, register, publish, deprecate, disable, revoke, preview and mark-physical were not run against the live project because no genuine template or admin test session was used.
+4. **Complication distribution.** Templates referencing Listenify complications require a TestFlight/App Store build; local development builds cannot verify that path.
+5. **Device build/install status.** See the delivery result in the final report; the simulator builds of the app, widget extension and watch app all succeeded on macOS with Xcode 27.3.

@@ -171,7 +171,7 @@ public enum WFKNativeInstallationDiagnosticsBuilder {
             selectedPresetID: presetID,
             resolvedTemplateID: template?.id,
             templateSource: resolution?.source?.rawValue ?? template?.distributionSource.rawValue,
-            resourceFileName: template?.fileName,
+            resourceFileName: fileURL?.lastPathComponent ?? template?.fileName,
             resourceURL: WFKNativeInstallationDiagnosticsSnapshot.sanitizedLocation(fileURL: fileURL, fileName: template?.fileName),
             resourceAvailable: resolution?.isInstallable ?? false,
             integrityStatus: integration,

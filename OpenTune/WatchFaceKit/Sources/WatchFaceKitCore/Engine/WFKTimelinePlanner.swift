@@ -182,7 +182,7 @@ public enum WFKTimelinePlanner {
                 subtitle: present(playback?.artist, privacy: privacy, fallback: "Open Listenify"),
                 hasData: playback?.artworkID?.isEmpty == false
             )
-            if content.hasData, privacy != .hidden {
+            if content.hasData, privacy == .showDetails {
                 content.artworkFileName = WFKSharedArtwork.currentArtworkFileName
             }
             return content

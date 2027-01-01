@@ -265,7 +265,7 @@ public struct WFKNativeTemplateDescriptor: Codable, Hashable, Sendable, Identifi
         WFKTemplateIntegrityValidator.normalizeChecksum(sha256) != nil
     }
 
-    public var supports(model: WFKWatchModel) -> Bool {
+    public func supports(model: WFKWatchModel) -> Bool {
         guard let supportedModels, !supportedModels.isEmpty else { return true }
         if model == .unknown { return true }
         return supportedModels.contains(model)

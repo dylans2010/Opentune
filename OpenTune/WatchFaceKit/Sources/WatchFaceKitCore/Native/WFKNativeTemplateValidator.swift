@@ -157,30 +157,31 @@ public enum WFKNativeTemplateValidator {
             expectedSizeBytes: descriptor.fileSizeBytes > 0 ? descriptor.fileSizeBytes : nil
         )
         if integrity.isValid {
-            guard let size = integrity.actualSizeBytes, size > 0,
-                  size <= Int64(WFKConstants.maxNativeFaceBytes) else {
+            if let size = integrity.actualSizeBytes, size > 0,
+               size <= Int64(WFKConstants.maxNativeFaceBytes) {
                 return WFKNativeTemplateValidationReport(
                     descriptorID: descriptor.id,
                     fileName: descriptor.fileName,
-                    status: .invalidResource,
+                    status: .validated,
                     resourceAvailable: true,
                     expectedSHA256: integrity.expectedSHA256,
                     actualSHA256: integrity.actualSHA256,
-                    expectedSizeBytes: descriptor.fileSizeBytes,
+                    expectedSizeBytes: descriptor.fileSizeBytes > 0 ? descriptor.fileSizeBytes : nil,
                     actualSizeBytes: integrity.actualSizeBytes,
-                    issues: [size == 0 ? .emptyResource : .tooLarge]
+                    issues: []
                 )
             }
+            let actualBytes = integrity.actualSizeBytes ?? 0
             return WFKNativeTemplateValidationReport(
                 descriptorID: descriptor.id,
                 fileName: descriptor.fileName,
-                status: .validated,
+                status: .invalidResource,
                 resourceAvailable: true,
                 expectedSHA256: integrity.expectedSHA256,
                 actualSHA256: integrity.actualSHA256,
-                expectedSizeBytes: descriptor.fileSizeBytes > 0 ? descriptor.fileSizeBytes : nil,
+                expectedSizeBytes: descriptor.fileSizeBytes,
                 actualSizeBytes: integrity.actualSizeBytes,
-                issues: []
+                issues: [actualBytes == 0 ? .emptyResource : .tooLarge]
             )
         }
 

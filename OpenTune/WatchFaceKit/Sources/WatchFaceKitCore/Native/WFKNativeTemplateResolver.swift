@@ -373,16 +373,26 @@ public enum WFKNativeTemplateResolver {
         presetID: String,
         remoteDownloadAllowed: Bool
     ) -> WFKNativeTemplateCandidateEvaluation? {
-        let bundled = best(evaluations.filter { $0.source == .bundled && isLocalSelectable($0) })
-        if let bundled { return bundled }
-        let cached = best(evaluations.filter { $0.source == .cached && isLocalSelectable($0) })
-        if let cached { return cached }
+        let local = evaluations.filter { isLocalSelectable($0) }
+        let publishedLocal = local.filter { $0.availability == .ready }
+        let deprecatedLocal = local.filter { $0.availability == .deprecated }
+        // A published local template always beats an outdated (deprecated) copy.
+        if let bundled = best(publishedLocal.filter { $0.source == .bundled }) { return bundled }
+        if let cached = best(publishedLocal.filter { $0.source == .cached }) { return cached }
+        if let imported = best(publishedLocal.filter { $0.source == .userImported }), !deprecatedLocal.isEmpty {
+            return imported
+        }
+        // An outdated local copy stays usable (with an update notice) before a
+        // remote download or an imported copy.
+        if let outdated = best(deprecatedLocal.filter { $0.source == .bundled || $0.source == .cached }) {
+            return outdated
+        }
         if remoteDownloadAllowed {
             let remote = best(evaluations.filter { $0.source == .remote && $0.availability == .downloadRequired })
             if let remote { return remote }
         }
-        let imported = best(evaluations.filter { $0.source == .userImported && isLocalSelectable($0) })
-        if let imported { return imported }
+        if let imported = best(publishedLocal.filter { $0.source == .userImported }) { return imported }
+        if let outdated = best(deprecatedLocal) { return outdated }
         return nil
     }
 

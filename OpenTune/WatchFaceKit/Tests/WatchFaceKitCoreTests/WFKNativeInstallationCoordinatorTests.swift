@@ -102,6 +102,7 @@ final class WFKNativeInstallationCoordinatorTests: XCTestCase {
         return ReadyFixture(descriptor: descriptor, url: url, resolution: resolution)
     }
 
+    @MainActor
     private func makeCoordinator(
         preparer: MockNativePreparer,
         installer: MockNativeInstaller,
@@ -197,8 +198,8 @@ final class WFKNativeInstallationCoordinatorTests: XCTestCase {
         let installer = MockNativeInstaller()
         installer.error = WFKNativeSystemInstallError(failure: WFKNativeInstallationFailure(
             kind: .faceNotAvailable,
-            detail: "ClockKit error 3",
-            systemError: WFKNativeInstallationDiagnosticError(domain: "CLKWatchFaceLibraryErrorDomain", code: 3)
+            detail: "ClockKit error 4",
+            systemError: WFKNativeInstallationDiagnosticError(domain: "CLKWatchFaceLibraryErrorDomain", code: 4)
         ))
         let coordinator = makeCoordinator(preparer: preparer, installer: installer)
 
@@ -210,7 +211,7 @@ final class WFKNativeInstallationCoordinatorTests: XCTestCase {
         }
         XCTAssertEqual(failure.kind, .faceNotAvailable)
         XCTAssertEqual(failure.systemError?.domain, "CLKWatchFaceLibraryErrorDomain")
-        XCTAssertEqual(failure.systemError?.code, 3)
+        XCTAssertEqual(failure.systemError?.code, 4)
         XCTAssertTrue(failure.isRetryable)
         XCTAssertEqual(coordinator.lastFailure, failure)
         XCTAssertFalse(coordinator.state.title.isEmpty)

@@ -25,6 +25,7 @@ final class WFKNativeCustomizationAndDiagnosticsTests: XCTestCase {
             distributionSource: .userImported,
             sha256: String(repeating: "a", count: 64),
             customizationCapabilities: capabilities,
+            validationStatus: .validated,
             restrictions: restrictions
         )
     }
@@ -62,7 +63,7 @@ final class WFKNativeCustomizationAndDiagnosticsTests: XCTestCase {
                 WFKNativeCustomizationCapability(option: .primaryColor, support: .nativeConfiguration, detail: "Fixed Listenify accent color."),
                 WFKNativeCustomizationCapability(option: .typographyPresets, support: .templateVariant, detail: "Use the Serif variant template."),
             ],
-            complications: [.accessoryCircular, .accessoryInline],
+            complications: [.circular, .inline],
             restrictions: WFKNativeTemplateRestrictions(
                 requiresAppStoreDistribution: true,
                 requiresPhysicalDeviceValidation: true,
@@ -123,7 +124,7 @@ final class WFKNativeCustomizationAndDiagnosticsTests: XCTestCase {
     }
 
     func testDiagnosticsBuilderReportsResolutionStateAndSystemError() throws {
-        let descriptor = descriptor(family: .modular, complications: [.accessoryCircular])
+        let descriptor = descriptor(family: .modular, complications: [.circular])
         let fileURL = URL(fileURLWithPath: "/var/mobile/Containers/Data/Application/SECRET/Documents/OpenTune/WatchFaces/native/Listenify-Modular.watchface")
         let resolution = WFKNativeTemplateResolution(
             presetID: preset,
@@ -176,8 +177,8 @@ final class WFKNativeCustomizationAndDiagnosticsTests: XCTestCase {
 
         let failure = WFKNativeInstallationFailure(
             kind: .faceNotAvailable,
-            detail: "ClockKit error 3",
-            systemError: WFKNativeInstallationDiagnosticError(domain: "CLKWatchFaceLibraryErrorDomain", code: 3),
+            detail: "ClockKit error 4",
+            systemError: WFKNativeInstallationDiagnosticError(domain: "CLKWatchFaceLibraryErrorDomain", code: 4),
             occurredAt: Date(timeIntervalSince1970: 1_800_000_000)
         )
         let failedSnapshot = WFKNativeInstallationDiagnosticsBuilder.snapshot(
@@ -191,7 +192,7 @@ final class WFKNativeCustomizationAndDiagnosticsTests: XCTestCase {
         )
         XCTAssertEqual(failedSnapshot.installationState, "failed(faceNotAvailable)")
         XCTAssertEqual(failedSnapshot.systemErrorDomain, "CLKWatchFaceLibraryErrorDomain")
-        XCTAssertEqual(failedSnapshot.systemErrorCode, 3)
+        XCTAssertEqual(failedSnapshot.systemErrorCode, 4)
         XCTAssertTrue(failedSnapshot.notes.contains("watch=none"))
         XCTAssertFalse(failedSnapshot.resourceAvailable)
     }

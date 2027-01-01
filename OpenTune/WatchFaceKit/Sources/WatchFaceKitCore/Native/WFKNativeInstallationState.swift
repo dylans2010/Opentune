@@ -232,8 +232,8 @@ extension WFKNativeInstallationFailure {
             return from(urlError: urlError, at: date)
         }
         let nsError = error as NSError
-        if nsError.domain == NSURLErrorDomain, let code = URLError.Code(rawValue: nsError.code) {
-            return from(urlError: URLError(code), at: date)
+        if nsError.domain == NSURLErrorDomain {
+            return from(urlError: URLError(URLError.Code(rawValue: nsError.code)), at: date)
         }
         return WFKNativeInstallationFailure(
             kind: .system,
@@ -253,7 +253,8 @@ extension WFKNativeInstallationFailure {
         case .unsupportedFaceTemplate:
             kind = .noCompatibleTemplate
         case .invalidComplicationAssignment, .missingArtwork, .corruptedConfiguration,
-             .invalidNativeFacePackage, .importTooLarge, .importRejected:
+             .invalidNativeFacePackage, .importTooLarge, .importRejected,
+             .importUnsafePath, .importUnreadable:
             kind = .invalidTemplate
         case .unavailablePairedDevice:
             kind = .noPairedWatch

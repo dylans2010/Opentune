@@ -295,9 +295,9 @@ public enum WFKTemplateIntegrityValidator {
                 issue: .missingFile
             )
         }
-        let fingerprint: WFKTemplateFingerprint
+        let resourceFingerprint: WFKTemplateFingerprint
         do {
-            fingerprint = try fingerprint(at: url)
+            resourceFingerprint = try Self.fingerprint(at: url)
         } catch let error as WFKError {
             let issue: WFKTemplateIntegrityIssue
             switch error {
@@ -328,9 +328,9 @@ public enum WFKTemplateIntegrityValidator {
             return WFKTemplateIntegrityResult(
                 isValid: false,
                 expectedSHA256: nil,
-                actualSHA256: fingerprint.sha256,
+                actualSHA256: resourceFingerprint.sha256,
                 expectedSizeBytes: expectedSizeBytes,
-                actualSizeBytes: fingerprint.sizeBytes,
+                actualSizeBytes: resourceFingerprint.sizeBytes,
                 issue: .checksumMissing
             )
         }
@@ -338,38 +338,38 @@ public enum WFKTemplateIntegrityValidator {
             return WFKTemplateIntegrityResult(
                 isValid: false,
                 expectedSHA256: raw,
-                actualSHA256: fingerprint.sha256,
+                actualSHA256: resourceFingerprint.sha256,
                 expectedSizeBytes: expectedSizeBytes,
-                actualSizeBytes: fingerprint.sizeBytes,
+                actualSizeBytes: resourceFingerprint.sizeBytes,
                 issue: .checksumMalformed
             )
         }
-        if let expectedSizeBytes, expectedSizeBytes > 0, fingerprint.sizeBytes != expectedSizeBytes {
+        if let expectedSizeBytes, expectedSizeBytes > 0, resourceFingerprint.sizeBytes != expectedSizeBytes {
             return WFKTemplateIntegrityResult(
                 isValid: false,
                 expectedSHA256: expected,
-                actualSHA256: fingerprint.sha256,
+                actualSHA256: resourceFingerprint.sha256,
                 expectedSizeBytes: expectedSizeBytes,
-                actualSizeBytes: fingerprint.sizeBytes,
+                actualSizeBytes: resourceFingerprint.sizeBytes,
                 issue: .sizeMismatch
             )
         }
-        guard fingerprint.sha256 == expected else {
+        guard resourceFingerprint.sha256 == expected else {
             return WFKTemplateIntegrityResult(
                 isValid: false,
                 expectedSHA256: expected,
-                actualSHA256: fingerprint.sha256,
+                actualSHA256: resourceFingerprint.sha256,
                 expectedSizeBytes: expectedSizeBytes,
-                actualSizeBytes: fingerprint.sizeBytes,
+                actualSizeBytes: resourceFingerprint.sizeBytes,
                 issue: .checksumMismatch
             )
         }
         return WFKTemplateIntegrityResult(
             isValid: true,
             expectedSHA256: expected,
-            actualSHA256: fingerprint.sha256,
+            actualSHA256: resourceFingerprint.sha256,
             expectedSizeBytes: expectedSizeBytes,
-            actualSizeBytes: fingerprint.sizeBytes,
+            actualSizeBytes: resourceFingerprint.sizeBytes,
             issue: nil
         )
     }

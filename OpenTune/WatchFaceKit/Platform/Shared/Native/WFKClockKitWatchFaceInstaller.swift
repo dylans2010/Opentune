@@ -45,11 +45,12 @@ public struct WFKClockKitWatchFaceInstaller: WFKNativeFaceInstalling {
         }
     }
 
-    /// Maps a ClockKit error to structured failure information. The documented
-    /// domain is `CLKWatchFaceLibraryErrorDomain` with these codes:
-    /// 0 notFileURL, 1 invalidFile, 2 permissionDenied, 3 faceNotAvailable.
-    /// Unknown codes are preserved as `.system` with their raw domain/code for
-    /// diagnostics; no undocumented meaning is invented.
+    /// Maps a ClockKit error to structured failure information. The installed
+    /// SDK (`CLKWatchFaceLibrary.h`) declares the domain
+    /// `CLKWatchFaceLibrary.ErrorDomain` and these codes:
+    /// 1 notFileURL, 2 invalidFile, 3 permissionDenied, 4 faceNotAvailable,
+    /// 5 noURL. Unknown codes are preserved as `.system` with their raw
+    /// domain/code for diagnostics; no undocumented meaning is invented.
     public static func map(error: Error) -> WFKNativeInstallationFailure {
         let nsError = error as NSError
         let diagnostic = WFKNativeInstallationDiagnosticError(
@@ -57,7 +58,7 @@ public struct WFKClockKitWatchFaceInstaller: WFKNativeFaceInstalling {
             code: nsError.code,
             message: nil
         )
-        guard nsError.domain == CLKWatchFaceLibraryErrorDomain,
+        guard nsError.domain == CLKWatchFaceLibrary.ErrorDomain,
               let code = CLKWatchFaceLibrary.ErrorCode(rawValue: nsError.code) else {
             return WFKNativeInstallationFailure(
                 kind: .system,
@@ -75,6 +76,8 @@ public struct WFKClockKitWatchFaceInstaller: WFKNativeFaceInstalling {
             kind = .permissionDenied
         case .faceNotAvailable:
             kind = .faceNotAvailable
+        case .noURL:
+            kind = .notFileURL
         @unknown default:
             kind = .system
         }

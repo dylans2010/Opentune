@@ -191,7 +191,7 @@ public final class WFKNativeTemplateManager: ObservableObject, WFKNativeTemplate
                 }
                 // Offline or failed download: use a validated local copy of any
                 // source (bundled, cached or imported) when one exists.
-                let fallback = WFKTemplateResolver.resolve(
+                let fallback = WFKNativeTemplateResolver.resolve(
                     presetID: presetID,
                     device: device,
                     descriptors: snapshot.descriptors,
@@ -340,7 +340,11 @@ public final class WFKNativeTemplateManager: ObservableObject, WFKNativeTemplate
 
     public static func complicationRegistrationStatus(bundle: Bundle) -> String {
         let fm = FileManager.default
-        var candidates: [URL] = bundle.builtInPlugIns ?? []
+        var candidates: [URL] = []
+        let ownPlugIns = bundle.bundleURL.appendingPathComponent("PlugIns", isDirectory: true)
+        if let inner = try? fm.contentsOfDirectory(at: ownPlugIns, includingPropertiesForKeys: nil) {
+            candidates.append(contentsOf: inner)
+        }
         let watchDirectory = bundle.bundleURL.appendingPathComponent("Watch", isDirectory: true)
         if let watchApps = try? fm.contentsOfDirectory(at: watchDirectory, includingPropertiesForKeys: nil) {
             for app in watchApps where app.pathExtension == "app" {
@@ -386,7 +390,7 @@ public final class WFKNativeTemplateManager: ObservableObject, WFKNativeTemplate
         let bundled = bundledDescriptors()
         let cached = await distribution.refreshCachedTemplates()
         if fetchRemoteManifest, distribution.isConfigured {
-            _ = await distribution.refreshManifest(forceRemote: forceRemote)
+            _ = await distribution.refreshManifest(forceRefresh: forceRemote)
         }
         let remote = distribution.manifestTemplates
         let imported = await importedDescriptorsWithBackfill()

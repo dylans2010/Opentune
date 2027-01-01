@@ -311,7 +311,7 @@ public enum WFKRecommendationEngine {
         }
 
         // 5. Preferred appearance from saved faces and settings.
-        if let palette = input.preferredPalette {
+        if input.preferredPalette != nil {
             add(
                 templateSlug: "gradient",
                 key: "palette",

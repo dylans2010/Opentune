@@ -83,14 +83,14 @@ public actor WFKTemplateDownloadManager {
         let cacheManager = self.cacheManager
         let session = self.session
         let maxRetries = self.maxRetries
-        let task = Task<WFKNativeTemplateDescriptor, Error> { [weak self] in
+        let task = Task<WFKNativeTemplateDescriptor, Error> {
             try await WFKTemplateDownloadManager.performDownload(
                 descriptor: descriptor,
                 configuration: configuration,
                 cacheManager: cacheManager,
                 session: session,
                 maxRetries: maxRetries,
-                onProgress: { progress in
+                onProgress: { [weak self] progress in
                     Task { await self?.report(progress: progress, for: key) }
                 }
             )

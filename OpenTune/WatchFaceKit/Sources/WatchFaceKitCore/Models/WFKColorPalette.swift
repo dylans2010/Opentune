@@ -159,16 +159,14 @@ public struct WFKColorComponents: Codable, Hashable, Sendable {
         if clamped.contrastRatio(with: background) >= minimum { return clamped }
         let backgroundIsLight = background.relativeLuminance > 0.45
         let target: WFKColorComponents = backgroundIsLight ? .black : .white
-        var candidate = clamped
         for step in 1...10 {
             let fraction = Double(step) / 10
             let mixed = clamped.mixed(with: target, fraction: fraction)
             if mixed.contrastRatio(with: background) >= minimum {
                 return mixed
             }
-            candidate = mixed
         }
-        return target == .black ? .black : .white
+        return target
     }
 }
 
