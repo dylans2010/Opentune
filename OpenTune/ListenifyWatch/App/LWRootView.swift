@@ -20,7 +20,7 @@ struct LWRootView: View {
                 LWSetupRecoveryView()
             }
         }
-        .lkSolarium(tint: LKSolarium.defaultTint)
+        .lkSolarium(tint: app.watchFaceLook.accentColor)
         .overlay(alignment: .bottom) {
             if let notice = app.playbackNotice, !notice.isEmpty {
                 Text(notice)

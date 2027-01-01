@@ -145,7 +145,7 @@ public enum WFKPresetCatalog {
                 "artwork", "Listenify Artwork",
                 "Album artwork takes the whole face, with colors extracted from the cover.",
                 category: .artwork, preview: .artwork,
-                style: style(palette(.listenifyDefault), artworkSource: .nowPlaying, gradient: .linearVertical, overlay: .bottomScrim, dynamicArtwork: true),
+                style: style(WFKColorPalette.listenifyDefault, artworkSource: .nowPlaying, gradient: .linearVertical, overlay: .bottomScrim, dynamicArtwork: true),
                 needsArtwork: true, options: artworkAndColorOptions, slots: allSlots, artwork: fullArtwork,
                 restrictions: [inAppNote], keywords: ["album", "cover", "artwork", "now playing"]
             ),

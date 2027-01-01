@@ -1280,7 +1280,10 @@ final class Library: ObservableObject {
         if historyCount != snap.history.count { historyCount = snap.history.count }
         if playlists != snap.playlists { playlists = snap.playlists }
         if saved != snap.saved { saved = snap.saved }
-        if savedArtists != snap.savedArtists { savedArtists = snap.savedArtists }
+        if savedArtists != snap.savedArtists {
+            savedArtists = snap.savedArtists
+            for artist in snap.savedArtists { ArtistArtworkRegistry.register(artist.thumbnailUrl) }
+        }
         let offlineChanged = downloads != snap.downloads || importedTracks != snap.importedTracks
         if downloads != snap.downloads { downloads = snap.downloads }
         if searches != snap.searches { searches = snap.searches }

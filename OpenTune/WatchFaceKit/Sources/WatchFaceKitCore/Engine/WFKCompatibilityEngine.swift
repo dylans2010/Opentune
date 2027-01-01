@@ -86,7 +86,7 @@ public enum WFKCompatibilityEngine {
             if current < requiredVersion {
                 issues.append(WFKCompatibilityIssue(
                     kind: .watchOSVersion,
-                    message: "Needs watchOS \(template.minimumWatchOSVersion) or later. This Apple Watch has watchOS \(device.watchOSVersion).",
+                    message: "Needs watchOS \(requiredVersion) or later. This Apple Watch has watchOS \(device.watchOSVersion).",
                     recovery: "Update watchOS or choose another template."
                 ))
             }

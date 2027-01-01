@@ -5,6 +5,7 @@ import WidgetKit
 struct ListenifyWatchEntry: TimelineEntry {
     let date: Date
     let display: LWWidgetDisplay
+    let look: LWWatchFaceLook
     let songCount: Int
     let playlistCount: Int
     let title: String
@@ -12,10 +13,11 @@ struct ListenifyWatchEntry: TimelineEntry {
     let isPlaying: Bool
     let shuffleEnabled: Bool
 
-    static func placeholder(display: LWWidgetDisplay = .nowPlaying) -> ListenifyWatchEntry {
+    static func placeholder(display: LWWidgetDisplay = .nowPlaying, look: LWWatchFaceLook = .aurora) -> ListenifyWatchEntry {
         ListenifyWatchEntry(
             date: Date(),
             display: display,
+            look: look,
             songCount: 0,
             playlistCount: 0,
             title: "",
@@ -27,7 +29,7 @@ struct ListenifyWatchEntry: TimelineEntry {
 
     func subtitle(for display: LWWidgetDisplay) -> String {
         switch display {
-        case .nowPlaying:
+        case .automatic, .nowPlaying:
             if title.isEmpty { return "\(songCount) songs on Watch" }
             return artist.isEmpty ? title : "\(title) · \(artist)"
         case .playPause:
@@ -41,6 +43,14 @@ struct ListenifyWatchEntry: TimelineEntry {
             return songCount == 0 ? "Sync music from your iPhone" : "Shuffle your synced library"
         case .library:
             return "\(playlistCount) playlists on Watch"
+        case .favorites:
+            return "Your liked songs on Watch"
+        case .recent:
+            return "Recently played on Watch"
+        case .lyrics:
+            return "Sing along on Watch"
+        case .radio:
+            return "Radio stations on Watch"
         case .search:
             return "Search Listenify"
         case .downloads:
@@ -49,6 +59,8 @@ struct ListenifyWatchEntry: TimelineEntry {
             return "Up next on Watch"
         case .dj:
             return "Start the DJ on Watch"
+        case .devices:
+            return "Sync and watch settings"
         }
     }
 }
@@ -59,40 +71,52 @@ struct ListenifyWatchTimelineProvider: AppIntentTimelineProvider {
     }
 
     func snapshot(for configuration: LWWatchWidgetConfigurationIntent, in context: Context) async -> ListenifyWatchEntry {
-        makeEntry(display: configuration.display)
+        makeEntry(display: configuration.display, look: configuration.look)
     }
 
     func timeline(for configuration: LWWatchWidgetConfigurationIntent, in context: Context) async -> Timeline<ListenifyWatchEntry> {
         let next = Date().addingTimeInterval(15 * 60)
-        return Timeline(entries: [makeEntry(display: configuration.display)], policy: .after(next))
+        return Timeline(entries: [makeEntry(display: configuration.display, look: configuration.look)], policy: .after(next))
     }
 
     func recommendations() -> [AppIntentRecommendation<LWWatchWidgetConfigurationIntent>] {
         [
             AppIntentRecommendation(
-                intent: LWWatchWidgetConfigurationIntent(display: .nowPlaying),
-                description: "What's playing on Apple Watch"
+                intent: LWWatchWidgetConfigurationIntent(display: .automatic),
+                description: "Follow the Listenify watch face picked in the watch app"
             ),
             AppIntentRecommendation(
-                intent: LWWatchWidgetConfigurationIntent(display: .playPause),
-                description: "Play or pause Listenify"
+                intent: LWWatchWidgetConfigurationIntent(display: .nowPlaying, look: .aurora),
+                description: "What's playing in Aurora colors"
             ),
             AppIntentRecommendation(
-                intent: LWWatchWidgetConfigurationIntent(display: .library),
-                description: "Your synced library"
+                intent: LWWatchWidgetConfigurationIntent(display: .lyrics, look: .ocean),
+                description: "Open Lyrics in Ocean colors"
             ),
             AppIntentRecommendation(
-                intent: LWWatchWidgetConfigurationIntent(display: .shuffleLibrary),
-                description: "Shuffle your synced library"
+                intent: LWWatchWidgetConfigurationIntent(display: .favorites, look: .rose),
+                description: "Open Liked Songs in Rose colors"
+            ),
+            AppIntentRecommendation(
+                intent: LWWatchWidgetConfigurationIntent(display: .playPause, look: .neon),
+                description: "Play or pause in Neon colors"
+            ),
+            AppIntentRecommendation(
+                intent: LWWatchWidgetConfigurationIntent(display: .shuffleLibrary, look: .sunset),
+                description: "Shuffle your library in Sunset colors"
             ),
         ]
     }
 
-    private func makeEntry(display: LWWidgetDisplay) -> ListenifyWatchEntry {
+    private func makeEntry(display: LWWidgetDisplay, look: LWWatchFaceLook) -> ListenifyWatchEntry {
         let snapshot = LWWidgetSharedStore.read()
+        let preset = snapshot.preset
+        let effectiveDisplay: LWWidgetDisplay = display == .automatic ? preset.display : display
+        let effectiveLook: LWWatchFaceLook = look == .matchFace ? preset.look : look
         return ListenifyWatchEntry(
             date: Date(),
-            display: display,
+            display: effectiveDisplay == .automatic ? .nowPlaying : effectiveDisplay,
+            look: effectiveLook == .matchFace ? LWWatchFaceCatalog.defaultLook : effectiveLook,
             songCount: snapshot.songCount,
             playlistCount: snapshot.playlistCount,
             title: snapshot.title,
@@ -112,11 +136,7 @@ struct ListenifyWatchWidgetView: View {
             .widgetURL(entry.display.deepLinkURL)
             .containerBackground(for: .widget) {
                 LinearGradient(
-                    colors: [
-                        Color(red: 0.36, green: 0.24, blue: 0.72),
-                        Color(red: 0.14, green: 0.34, blue: 0.46),
-                        Color(red: 0.07, green: 0.07, blue: 0.12),
-                    ],
+                    colors: entry.look.gradientColors,
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
@@ -218,7 +238,7 @@ struct ListenifyWatchWidgetView: View {
 
     private var circularSymbol: String {
         switch entry.display {
-        case .nowPlaying:
+        case .automatic, .nowPlaying:
             return entry.isPlaying ? "waveform" : "music.note"
         case .playPause:
             return entry.isPlaying ? "pause.fill" : "play.fill"
@@ -248,7 +268,7 @@ struct ListenifyWatchWidgetView: View {
 
     private var inlineText: String {
         switch entry.display {
-        case .nowPlaying:
+        case .automatic, .nowPlaying:
             if !entry.title.isEmpty { return "\(entry.title) · \(entry.artist)" }
             return "\(entry.songCount) songs on Listenify"
         case .playLibrary, .shuffleLibrary:
@@ -267,7 +287,7 @@ struct ListenifyWatchWidget: Widget {
             ListenifyWatchWidgetView(entry: entry)
         }
         .configurationDisplayName("Listenify")
-        .description("Show what's playing or add Watch controls right on your watch face. Tap to configure.")
+        .description("Show a Listenify screen with the colors of your watch face. Tap to configure.")
         .supportedFamilies([.accessoryRectangular, .accessoryCircular, .accessoryInline, .accessoryCorner])
     }
 }

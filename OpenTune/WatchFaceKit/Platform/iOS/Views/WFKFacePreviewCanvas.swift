@@ -130,17 +130,17 @@ struct WFKFaceCanvasView: View {
                 EmptyView()
             case .linearVertical:
                 LinearGradient(
-                    colors: [palette.primary.opacity(0.9), palette.secondary.opacity(0.95)],
+                    colors: [palette.primary.color.opacity(0.9), palette.secondary.color.opacity(0.95)],
                     startPoint: .top, endPoint: .bottom
                 )
             case .linearDiagonal:
                 LinearGradient(
-                    colors: [palette.primary, palette.secondary, palette.accent.opacity(0.85)],
+                    colors: [palette.primary.color, palette.secondary.color, palette.accent.color.opacity(0.85)],
                     startPoint: .topLeading, endPoint: .bottomTrailing
                 )
             case .radial:
                 RadialGradient(
-                    colors: [palette.primary.opacity(0.95), palette.background.color],
+                    colors: [palette.primary.color.opacity(0.95), palette.background.color],
                     center: .center, startRadius: 4, endRadius: 240
                 )
             }
@@ -164,7 +164,7 @@ struct WFKFaceCanvasView: View {
         } else if template.artworkCapabilities.requiresArtwork || template.preview.needsArtwork {
             ZStack {
                 LinearGradient(
-                    colors: [palette.primary.opacity(0.75), palette.secondary.opacity(0.75)],
+                    colors: [palette.primary.color.opacity(0.75), palette.secondary.color.opacity(0.75)],
                     startPoint: .topLeading, endPoint: .bottomTrailing
                 )
                 Image(systemName: "music.note")
@@ -405,7 +405,10 @@ struct WFKAnalogClockView: View {
         GeometryReader { geo in
             let s = min(geo.size.width, geo.size.height)
             let components = Calendar.current.dateComponents([.hour, .minute, .second], from: date)
-            let seconds = Double((components.hour ?? 0) * 3600 + (components.minute ?? 0) * 60 + (components.second ?? 0))
+            let hour = Double(components.hour ?? 0)
+            let minute = Double(components.minute ?? 0)
+            let second = Double(components.second ?? 0)
+            let seconds = hour * 3600 + minute * 60 + second
             ZStack {
                 if showsTickMarks {
                     ForEach(0..<12, id: \.self) { index in

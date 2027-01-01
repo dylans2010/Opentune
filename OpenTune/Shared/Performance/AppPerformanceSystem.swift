@@ -63,6 +63,9 @@ final class AppPerformanceSystem {
     private var started = false
     private var observation: PerformanceObservation?
     private var stabilityTask: Task<Void, Never>?
+    private var backgroundGuardTask: Task<Void, Never>?
+    private var backgroundSampler = CPUUsageSampler()
+    private var backgroundSafeguard = CPUSafeguard()
     private var lastLifecycle: LifecycleCondition = .launching
     private var lastRegressionLog: [PerformanceMetric: TimeInterval] = [:]
     private static let regressionLogInterval: TimeInterval = 600
@@ -211,16 +214,60 @@ final class AppPerformanceSystem {
         lastLifecycle = lifecycle
         switch lifecycle {
         case .backgroundIdle, .backgroundPlayback:
-            cpu.suspendSampling()
             if lifecycle == .backgroundIdle {
                 stabilityTask?.cancel()
                 stability.markLaunchStable()
             }
+            // Foreground sampling pauses in the background. A separate, slow
+            // watchdog still reads CPU every 15 s so runaway background work
+            // is stopped before iOS ends the app.
+            cpu.suspendSampling()
+            startBackgroundCPUGuard()
         case .foregroundInteractive, .foregroundIdle, .foregroundPlayback:
+            stopBackgroundCPUGuard()
             cpu.resumeSampling()
         case .launching:
             break
         }
+    }
+
+    /// Low-frequency CPU safeguard for background execution. It only reads
+    /// process CPU time every 15 s and escalates the shared CPU protection
+    /// level, which pauses optional background lanes and frees caches.
+    private func startBackgroundCPUGuard() {
+        guard backgroundGuardTask == nil else { return }
+        backgroundSampler.reset()
+        backgroundSafeguard.reset()
+        if let cpuTime = ProcessCPUTime.current() {
+            _ = backgroundSampler.sample(cpuTime: cpuTime, wallTime: SystemPerformanceClock().now)
+        }
+        backgroundGuardTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(15), tolerance: .seconds(5))
+                guard !Task.isCancelled, let self else { return }
+                self.sampleBackgroundCPU()
+            }
+        }
+    }
+
+    private func stopBackgroundCPUGuard() {
+        backgroundGuardTask?.cancel()
+        backgroundGuardTask = nil
+        backgroundSampler.reset()
+        backgroundSafeguard.reset()
+    }
+
+    private func sampleBackgroundCPU() {
+        guard let cpuTime = ProcessCPUTime.current() else { return }
+        let now = SystemPerformanceClock().now
+        guard let percent = backgroundSampler.sample(cpuTime: cpuTime, wallTime: now) else { return }
+        let lifecycle = coordinator.state.lifecycle
+        let level = backgroundSafeguard.ingest(percent: percent, lifecycle: lifecycle)
+        guard coordinator.state.context.cpuProtection != level else { return }
+        if level >= .protected {
+            diagnostics.log(.energy, "background cpu guard level \(level.rawValue) at \(Int(percent))%")
+        }
+        coordinator.update { $0.context.cpuProtection = level }
     }
 
     private func reportRegression(_ verdict: RegressionVerdict) {
@@ -296,6 +343,14 @@ final class AppPerformanceSystem {
         }
         lifecycle.onResumeMeasured = { milliseconds in
             monitor.record(.warmLaunch, value: milliseconds, provenance: .estimated)
+        }
+        cpu.onProtectionChange = { [weak self] previous, current, lifecycle in
+            guard let self else { return }
+            self.monitor.event("CPUProtection")
+            self.diagnostics.log(
+                .energy,
+                "cpu guard \(previous.rawValue) -> \(current.rawValue) (\(lifecycle.rawValue))"
+            )
         }
         cpu.onSample = { [weak self] percent, lifecycle in
             guard let self else { return }

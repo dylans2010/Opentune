@@ -283,10 +283,13 @@ final class BackgroundTaskManager: ObservableObject {
             if !cardURLs.isEmpty {
                 await ArtworkCache.shared.prefetch(urlStrings: cardURLs, pixelSize: Art.card)
             }
+            let playlistCards = library.playlists.flatMap { Array($0.covers.prefix(4)) }
+            let libraryCardURLs = Array((playlistCards + library.savedArtists.compactMap(\.thumbnailUrl)).prefix(600))
             await ArtworkCache.shared.pinLibraryArtwork(
                 urlStrings: library.allLibrarySongs.compactMap(\.thumbnailUrl),
                 pixelSizes: [Art.row, Art.card],
-                revision: library.revision
+                revision: library.revision,
+                cardURLStrings: libraryCardURLs
             )
         }
         // Supplementary MusicBrainz metadata: small, bounded verification and enrichment.

@@ -48,6 +48,16 @@ enum AppPerformanceIntegration {
                     from: .decodedMedia
                 )
             }
+            // CPU safeguard: stop speculative warmup and shrink caches when the
+            // app stays hot, so iOS never has to kill it for high CPU use.
+            let cpuGuard = state.context.cpuProtection
+            if cpuGuard >= .protected {
+                Task { await CacheWarmupCoordinator.shared.cancel() }
+                _ = system.memoryResources.reclaim(
+                    through: cpuGuard >= .emergency ? .derivedData : .speculativeWork,
+                    from: .speculativeWork
+                )
+            }
         }
         system.storage.onLevelChange = { level, bytes in
             let megabytes = bytes.map { "\($0 / 1_048_576) MB" } ?? "unavailable"
@@ -89,6 +99,12 @@ enum AppPerformanceIntegration {
         guard budgets != lastBudgets else { return }
         lastBudgets = budgets
         GlobalCacheManager.shared.applyBudgets(budgets)
+    }
+
+    /// True while the CPU safeguard asks optional work, animations and
+    /// background prefetch to stay quiet.
+    static var isCPUGuarded: Bool {
+        AppPerformanceSystem.shared.coordinator.state.context.cpuProtection >= .protected
     }
 
     private static func registerMemoryParticipants(_ system: AppPerformanceSystem) {

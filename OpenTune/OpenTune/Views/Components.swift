@@ -50,6 +50,9 @@ struct Artwork: View {
     var size: Int = Art.row
     var corner: CGFloat = AppRadius.sm
     var circle = false
+    /// Second image tried when the first URL fails to load, so a cover never
+    /// falls back to a placeholder while another source has the image.
+    var fallbackURL: String? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var loadedImage: UIImage?
@@ -59,8 +62,14 @@ struct Artwork: View {
         url.artworkAt(size)
     }
 
+    private var resolvedFallbackURL: URL? {
+        fallbackURL.artworkAt(size)
+    }
+
     var body: some View {
-        let displayed = loadedImage ?? resolvedURL.flatMap { ArtworkImageCache.shared.cachedImage(for: $0, maxPixelSize: size) }
+        let displayed = loadedImage
+            ?? resolvedURL.flatMap { ArtworkImageCache.shared.cachedImage(for: $0, maxPixelSize: size) }
+            ?? resolvedFallbackURL.flatMap { ArtworkImageCache.shared.cachedImage(for: $0, maxPixelSize: size) }
 
         ZStack {
             placeholder
@@ -72,18 +81,21 @@ struct Artwork: View {
             }
         }
         .clipShape(circle ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: corner, style: .continuous)))
-        .task(id: resolvedURL) {
-            guard let resolvedURL else {
+        .task(id: "\(url ?? "")|\(fallbackURL ?? "")") {
+            guard let primary = resolvedURL ?? resolvedFallbackURL else {
                 loadedImage = nil
                 return
             }
-            if let cached = ArtworkImageCache.shared.cachedImage(for: resolvedURL, maxPixelSize: size) {
+            if let cached = ArtworkImageCache.shared.cachedImage(for: primary, maxPixelSize: size) {
                 loadedImage = cached
                 didFadeIn = true
                 return
             }
             didFadeIn = false
-            let fetched = await ArtworkImageCache.shared.image(for: resolvedURL, maxPixelSize: size)
+            var fetched = await ArtworkImageCache.shared.image(for: primary, maxPixelSize: size)
+            if fetched == nil, !Task.isCancelled, primary != resolvedFallbackURL, let fallback = resolvedFallbackURL {
+                fetched = await ArtworkImageCache.shared.image(for: fallback, maxPixelSize: size)
+            }
             guard !Task.isCancelled else { return }
             loadedImage = fetched
             if reduceMotion {

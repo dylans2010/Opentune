@@ -23,6 +23,7 @@ struct LWManageSettingsView: View {
                 }
                 deviceSection
                 playbackAndStorageSection
+                watchFacesSection
                 syncSection
                 unpairSection
             } else {
@@ -201,6 +202,118 @@ struct LWManageSettingsView: View {
         }
     }
 
+    // MARK: - Watch Faces
+
+    private var selectedFaceLook: IOSWatchFaceLook {
+        if let raw = engine.state.preferences.automatic.watchFaceLook,
+           let look = IOSWatchFaceLook(rawValue: raw) {
+            return look
+        }
+        if let preset = engine.state.preferences.automatic.watchFacePreset,
+           let parsed = IOSWatchFaceOption.parse(preset) {
+            return parsed.look
+        }
+        return .aurora
+    }
+
+    private var selectedFaceDisplay: IOSWatchFaceDisplay {
+        if let preset = engine.state.preferences.automatic.watchFacePreset,
+           let parsed = IOSWatchFaceOption.parse(preset) {
+            return parsed.display
+        }
+        return .nowPlaying
+    }
+
+    private var watchFacesSection: some View {
+        let selectedLook = selectedFaceLook
+        let selectedDisplay = selectedFaceDisplay
+        return Section {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Pick a color and a screen for your Listenify watch face complication.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(IOSWatchFaceLook.allCases) { look in
+                            let selected = look == selectedLook
+                            Button {
+                                selectWatchFace(display: selectedDisplay, look: look)
+                            } label: {
+                                VStack(spacing: 5) {
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .fill(LinearGradient(colors: look.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                                        .frame(width: 62, height: 70)
+                                        .overlay {
+                                            Image(systemName: selectedDisplay.symbol)
+                                                .font(.callout.weight(.semibold))
+                                                .foregroundStyle(.white)
+                                        }
+                                        .overlay(alignment: .topTrailing) {
+                                            if selected {
+                                                Image(systemName: "checkmark.circle.fill")
+                                                    .font(.caption)
+                                                    .foregroundStyle(.white)
+                                                    .padding(4)
+                                            }
+                                        }
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                .stroke(AppTheme.accent, lineWidth: selected ? 2.5 : 0)
+                                        )
+                                    Text(look.title)
+                                        .font(.caption2.weight(selected ? .semibold : .regular))
+                                        .foregroundStyle(selected ? AppTheme.primaryText : AppTheme.subtle)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(look.title) watch face")
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+
+                Picker("Complication", selection: Binding(
+                    get: { selectedFaceDisplay },
+                    set: { display in
+                        selectWatchFace(display: display, look: selectedLook)
+                    }
+                )) {
+                    ForEach(IOSWatchFaceDisplay.allCases) { display in
+                        Label(display.title, systemImage: display.symbol).tag(display)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("How to set it up")
+                        .font(.footnote.weight(.semibold))
+                    Text("1. Pick a color and a screen above.\n2. On Apple Watch, touch and hold the watch face, then tap Edit.\n3. Tap Complications, then choose Listenify.\n4. Choose Follow Watch Face. It now uses this style and screen.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(AppTheme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .padding(.vertical, 4)
+        } header: {
+            Text("Watch Faces")
+        } footer: {
+            Text("16 colors and 15 screens give 240 faces. The watch app has the same gallery in its menu, and the choice syncs between iPhone and Apple Watch.")
+        }
+    }
+
+    private func selectWatchFace(display: IOSWatchFaceDisplay, look: IOSWatchFaceLook) {
+        let presetID = "\(display.rawValue)-\(look.rawValue)"
+        update { preferences in
+            preferences.automatic.watchFacePreset = presetID
+            preferences.automatic.watchFaceLook = look.rawValue
+        }
+    }
+
     private var syncSection: some View {
         Section("Sync & Schedule") {
             Button {
@@ -248,6 +361,116 @@ struct LWManageSettingsView: View {
     private func update(_ mutate: @escaping (inout LCWSyncPreferences) -> Void) {
         engine.updatePreferences(mutate)
         WSESyncScheduler.shared.scheduleNextIfNeeded()
+    }
+}
+
+/// Watch face colors shown in Manage Watch. Raw values and colors match the
+/// shared watch catalog so preset IDs are identical on both devices.
+private enum IOSWatchFaceLook: String, CaseIterable, Identifiable {
+    case aurora, midnight, sunset, rose, forest, ocean, gold, ice
+    case lavender, ember, mint, cobalt, crimson, sand, mono, neon
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .aurora: return "Aurora"
+        case .midnight: return "Midnight"
+        case .sunset: return "Sunset"
+        case .rose: return "Rose"
+        case .forest: return "Forest"
+        case .ocean: return "Ocean"
+        case .gold: return "Gold"
+        case .ice: return "Ice"
+        case .lavender: return "Lavender"
+        case .ember: return "Ember"
+        case .mint: return "Mint"
+        case .cobalt: return "Cobalt"
+        case .crimson: return "Crimson"
+        case .sand: return "Sand"
+        case .mono: return "Mono"
+        case .neon: return "Neon"
+        }
+    }
+
+    var colors: [Color] {
+        switch self {
+        case .aurora: return [Color(red: 0.36, green: 0.25, blue: 0.82), Color(red: 0.14, green: 0.48, blue: 0.55), Color(red: 0.07, green: 0.06, blue: 0.14)]
+        case .midnight: return [Color(red: 0.11, green: 0.16, blue: 0.42), Color(red: 0.06, green: 0.11, blue: 0.23), Color(red: 0.03, green: 0.04, blue: 0.08)]
+        case .sunset: return [Color(red: 1.00, green: 0.48, blue: 0.27), Color(red: 0.70, green: 0.23, blue: 0.42), Color(red: 0.16, green: 0.07, blue: 0.19)]
+        case .rose: return [Color(red: 0.96, green: 0.45, blue: 0.71), Color(red: 0.75, green: 0.23, blue: 0.48), Color(red: 0.16, green: 0.05, blue: 0.11)]
+        case .forest: return [Color(red: 0.18, green: 0.55, blue: 0.34), Color(red: 0.08, green: 0.35, blue: 0.29), Color(red: 0.03, green: 0.09, blue: 0.06)]
+        case .ocean: return [Color(red: 0.12, green: 0.56, blue: 1.00), Color(red: 0.04, green: 0.31, blue: 0.54), Color(red: 0.02, green: 0.08, blue: 0.15)]
+        case .gold: return [Color(red: 0.96, green: 0.77, blue: 0.33), Color(red: 0.69, green: 0.48, blue: 0.12), Color(red: 0.14, green: 0.09, blue: 0.02)]
+        case .ice: return [Color(red: 0.61, green: 0.84, blue: 1.00), Color(red: 0.29, green: 0.56, blue: 0.78), Color(red: 0.05, green: 0.11, blue: 0.18)]
+        case .lavender: return [Color(red: 0.77, green: 0.65, blue: 1.00), Color(red: 0.48, green: 0.35, blue: 0.78), Color(red: 0.10, green: 0.07, blue: 0.19)]
+        case .ember: return [Color(red: 1.00, green: 0.35, blue: 0.21), Color(red: 0.64, green: 0.13, blue: 0.09), Color(red: 0.12, green: 0.03, blue: 0.02)]
+        case .mint: return [Color(red: 0.48, green: 0.95, blue: 0.75), Color(red: 0.18, green: 0.65, blue: 0.54), Color(red: 0.03, green: 0.13, blue: 0.10)]
+        case .cobalt: return [Color(red: 0.23, green: 0.42, blue: 1.00), Color(red: 0.11, green: 0.18, blue: 0.66), Color(red: 0.03, green: 0.04, blue: 0.13)]
+        case .crimson: return [Color(red: 0.90, green: 0.22, blue: 0.27), Color(red: 0.55, green: 0.07, blue: 0.13), Color(red: 0.13, green: 0.03, blue: 0.04)]
+        case .sand: return [Color(red: 0.91, green: 0.79, blue: 0.61), Color(red: 0.66, green: 0.51, blue: 0.31), Color(red: 0.14, green: 0.10, blue: 0.05)]
+        case .mono: return [Color(red: 0.83, green: 0.83, blue: 0.85), Color(red: 0.42, green: 0.42, blue: 0.46), Color(red: 0.07, green: 0.07, blue: 0.09)]
+        case .neon: return [Color(red: 0.00, green: 0.90, blue: 1.00), Color(red: 1.00, green: 0.17, blue: 0.84), Color(red: 0.07, green: 0.00, blue: 0.09)]
+        }
+    }
+}
+
+private enum IOSWatchFaceDisplay: String, CaseIterable, Identifiable {
+    case nowPlaying, playPause, shuffle, playLibrary, shuffleLibrary
+    case library, favorites, recent, lyrics, radio, search
+    case downloads, queue, dj, devices
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .nowPlaying: return "Now Playing"
+        case .playPause: return "Play / Pause"
+        case .shuffle: return "Shuffle"
+        case .playLibrary: return "Play Library"
+        case .shuffleLibrary: return "Shuffle Library"
+        case .library: return "Library"
+        case .favorites: return "Liked Songs"
+        case .recent: return "Recently Played"
+        case .lyrics: return "Lyrics"
+        case .radio: return "Radio"
+        case .search: return "Search"
+        case .downloads: return "Downloads"
+        case .queue: return "Queue"
+        case .dj: return "DJ"
+        case .devices: return "Devices"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .nowPlaying: return "music.note"
+        case .playPause: return "playpause.fill"
+        case .shuffle: return "shuffle"
+        case .playLibrary: return "play.circle.fill"
+        case .shuffleLibrary: return "shuffle"
+        case .library: return "music.note.list"
+        case .favorites: return "heart.fill"
+        case .recent: return "clock.arrow.circlepath"
+        case .lyrics: return "quote.bubble"
+        case .radio: return "dot.radiowaves.left.and.right"
+        case .search: return "magnifyingglass"
+        case .downloads: return "arrow.down.circle"
+        case .queue: return "list.bullet"
+        case .dj: return "waveform"
+        case .devices: return "applewatch"
+        }
+    }
+}
+
+private enum IOSWatchFaceOption {
+    static func parse(_ id: String) -> (display: IOSWatchFaceDisplay, look: IOSWatchFaceLook)? {
+        guard let separator = id.lastIndex(of: "-") else { return nil }
+        let displayRaw = String(id[..<separator])
+        let lookRaw = String(id[id.index(after: separator)...])
+        guard let display = IOSWatchFaceDisplay(rawValue: displayRaw),
+              let look = IOSWatchFaceLook(rawValue: lookRaw) else { return nil }
+        return (display, look)
     }
 }
 

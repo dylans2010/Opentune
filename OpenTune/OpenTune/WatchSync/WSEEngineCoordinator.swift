@@ -1835,8 +1835,10 @@ final class WSEEngineCoordinator {
             fullLibraryRequested.removeAll()
         }
         persist()
+        // Always push preferences so watch faces, styles and toggles apply at
+        // once, even while the watch keeps audio downloaded.
+        sendSettings()
         if state.preferences.automatic.downloadNewEligibleMusic || isFullLibrary {
-            sendSettings()
             enqueueOfflineAudioIfNeeded()
         } else {
             cancelAudioTransfersForStreaming()

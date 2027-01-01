@@ -828,6 +828,11 @@ public struct LCWAutoSyncPreferences: Codable, Sendable, Equatable {
     /// Optional so older preferences decode. Nil means on (true). The watch
     /// searches and resolves streams directly from the server.
     public var serverStream: Bool?
+    /// Selected Listenify watch face preset (`<display>-<look>`), picked in
+    /// the watch app or from Manage Watch on iPhone.
+    public var watchFacePreset: String?
+    /// Selected color look for the complication and watch app accent.
+    public var watchFaceLook: String?
     public var preferWiFi: Bool
     public var preferCharging: Bool
     public var allowCellular: Bool
@@ -849,7 +854,9 @@ public struct LCWAutoSyncPreferences: Codable, Sendable, Equatable {
         allowCellular: Bool = false,
         automaticEnabled: Bool = true,
         downloadFullLibrary: Bool? = nil,
-        serverStream: Bool? = nil
+        serverStream: Bool? = nil,
+        watchFacePreset: String? = nil,
+        watchFaceLook: String? = nil
     ) {
         self.syncFavorites = syncFavorites
         self.syncSelectedPlaylists = syncSelectedPlaylists
@@ -867,6 +874,8 @@ public struct LCWAutoSyncPreferences: Codable, Sendable, Equatable {
         self.automaticEnabled = automaticEnabled
         self.downloadFullLibrary = downloadFullLibrary
         self.serverStream = serverStream
+        self.watchFacePreset = watchFacePreset
+        self.watchFaceLook = watchFaceLook
     }
 }
 

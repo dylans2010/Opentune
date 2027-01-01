@@ -148,6 +148,7 @@ public actor Innertube {
 
     private let session: URLSession
     private var visitorData: String?
+    private var visitorTask: Task<Void, Never>?
     private var restrictedClients: [String: Date] = [:]
     private var streamCache: [String: Stream] = [:]
     private var streamOrder: [String] = []
@@ -174,6 +175,12 @@ public actor Innertube {
     public func setLocale(language: String, region: String) {
         self.language = language
         self.region = region
+    }
+
+    /// Fetches and stores the visitor session early (app launch / cache
+    /// warmup) so the first search or stream request does not wait for it.
+    public func prepare() async {
+        await ensureVisitorData()
     }
 
     public func invalidateStream(_ videoId: String) {
@@ -239,15 +246,15 @@ public actor Innertube {
     public func search(_ query: String, params: String? = nil, retry: RetryPolicy = .default) async throws -> JSON {
         var body: [String: Any] = ["query": query]
         if let params { body["params"] = params }
-        return try await postMusic("search", body, retry: retry)
+        return try await postMusic("search", body, retry: retry, interactive: true)
     }
 
     public func searchContinuation(_ token: String, retry: RetryPolicy = .default) async throws -> JSON {
-        try await postMusic("search", [:], query: ["ctoken": token, "continuation": token, "type": "next"], retry: retry)
+        try await postMusic("search", [:], query: ["ctoken": token, "continuation": token, "type": "next"], retry: retry, interactive: true)
     }
 
     public func searchSuggestions(_ input: String) async throws -> JSON {
-        try await postMusic("music/get_search_suggestions", ["input": input])
+        try await postMusic("music/get_search_suggestions", ["input": input], interactive: true)
     }
 
     public func next(_ videoId: String) async throws -> JSON {
@@ -374,10 +381,61 @@ public actor Innertube {
     }
     #endif
 
-    private func resolveStream(_ videoId: String, preferDirectFile: Bool) async throws -> Stream {
-        if visitorData == nil {
-            Task { await self.ensureVisitorData() }
+    private enum ResolveAttempt: Sendable {
+        case direct(Stream, clientTag: String)
+        case partial(Stream, hls: Stream?, clientTag: String)
+        case unprobed(Stream)
+        case hls(Stream)
+        case empty
+        case failed(Failure?)
+        case hedge
+        case hlsGrace
+    }
+
+    /// Runs one player request and validates its stream. Non-primary clients
+    /// must pass the whole-file range probe before their stream is trusted.
+    private func attemptStream(videoId: String, client: PlayerClient) async -> ResolveAttempt {
+        do {
+            let response = try await postPlayer(videoId, client)
+            let status = response.o("playabilityStatus").s("status")
+            if let status, status != "OK" {
+                return .failed(.unplayable(response.o("playabilityStatus").s("reason") ?? status))
+            }
+            guard let picked = Self.pickStream(response, client: client) else {
+                return .empty
+            }
+            if picked.isHLS {
+                return .hls(picked)
+            }
+            if client.tag == Self.primaryPlayerClient.tag {
+                // Measured reliable on every tested song: VISIONOS returns a
+                // whole-file direct stream, so skip the extra range probe.
+                var stream = picked
+                stream.servesWholeFile = true
+                return .direct(stream, clientTag: client.tag)
+            }
+            let whole = await servesWholeFile(picked)
+            if whole == true {
+                var stream = picked
+                stream.servesWholeFile = true
+                return .direct(stream, clientTag: client.tag)
+            }
+            if whole == false {
+                return .partial(picked, hls: Self.pickHLS(response, client: client), clientTag: client.tag)
+            }
+            // Range probe inconclusive: keep it as a fallback, not a winner.
+            return .unprobed(picked)
+        } catch let error as Failure {
+            return .failed(error)
+        } catch {
+            return .failed(nil)
         }
+    }
+
+    private func resolveStream(_ videoId: String, preferDirectFile: Bool) async throws -> Stream {
+        // Start the visitor session fetch in the background so it never delays
+        // playback. Cache warmup calls prepare() so it is usually ready already.
+        startVisitorFetchIfNeeded()
         let clients = Self.allPlayerClients
         var orderedClients: [PlayerClient] = []
         if !isRestricted(Self.primaryPlayerClient) { orderedClients.append(Self.primaryPlayerClient) }
@@ -392,64 +450,108 @@ public actor Innertube {
         var fallbackPartial: Stream?
         var fallbackUnprobed: Stream?
         var lastError: Error = Failure.noStream
-        for client in orderedClients {
-            try Task.checkCancellation()
-            let isPrimary = client.tag == Self.primaryPlayerClient.tag
-            let clientStart = Date()
-            do {
-                let response = try await postPlayer(videoId, client)
-                #if DEBUG
-                let postMs = Int(Date().timeIntervalSince(clientStart) * 1000)
-                #endif
-                let status = response.o("playabilityStatus").s("status")
-                if let status, status != "OK" {
-                    throw Failure.unplayable(response.o("playabilityStatus").s("reason") ?? status)
+        var rateLimitFailure: Failure?
+        let startedAt = Date()
+        let hedgeDelayMs = 260
+        let hlsGraceMs = 420
+
+        var nextClientIndex = 0
+        var inFlight = 0
+        var hlsGraceScheduled = false
+
+        // Race the player clients instead of waiting on each one in turn. The
+        // primary client starts first, the next ones are hedged in after a
+        // short delay, and the first verified whole-file direct stream wins.
+        // An HLS manifest is held for a short grace period so a fast direct
+        // stream can still beat it; otherwise playback starts without a wait.
+        let outcome: Stream? = await withTaskGroup(of: ResolveAttempt.self, returning: Stream?.self) { group in
+            func launchNext() {
+                guard nextClientIndex < orderedClients.count else { return }
+                let client = orderedClients[nextClientIndex]
+                nextClientIndex += 1
+                inFlight += 1
+                group.addTask { [self] in await self.attemptStream(videoId: videoId, client: client) }
+            }
+            func scheduleTick(_ milliseconds: Int) {
+                group.addTask {
+                    try? await Task.sleep(for: .milliseconds(milliseconds))
+                    return .hedge
                 }
-                if var picked = Self.pickStream(response, client: client) {
-                    if picked.isHLS {
-                        if preferDirectFile {
-                            if fallbackHLS == nil { fallbackHLS = picked }
-                            continue
-                        }
-                    } else if isPrimary {
-                        // Measured reliable on every tested song: VISIONOS returns
-                        // a whole-file direct stream, so skip the extra range probe.
-                        picked.servesWholeFile = true
-                        restrictedClients[client.tag] = nil
-                    } else {
-                        let whole = await servesWholeFile(picked)
-                        if whole == false {
-                            restrictedClients[client.tag] = Date().addingTimeInterval(Self.restrictedClientCooldown)
-                            if fallbackPartial == nil { fallbackPartial = picked }
-                            if fallbackHLS == nil, let hls = Self.pickHLS(response, client: client) { fallbackHLS = hls }
-                            lastError = Failure.badResponse(403)
-                            continue
-                        }
-                        if whole == true {
-                            picked.servesWholeFile = true
-                            restrictedClients[client.tag] = nil
-                        } else {
-                            // Range probe inconclusive: the stream may be the
-                            // ~first-minute partial variant. Keep it as a fallback.
-                            if fallbackUnprobed == nil { fallbackUnprobed = picked }
-                            if fallbackHLS == nil, let hls = Self.pickHLS(response, client: client) { fallbackHLS = hls }
-                            continue
+            }
+            func finish(_ stream: Stream) -> Stream? {
+                group.cancelAll()
+                return stream
+            }
+
+            launchNext()
+            if nextClientIndex < orderedClients.count { scheduleTick(hedgeDelayMs) }
+
+            while inFlight > 0 {
+                guard let attempt = await group.next() else { break }
+                switch attempt {
+                case .direct(let stream, let tag):
+                    restrictedClients[tag] = nil
+                    return finish(stream)
+                case .partial(let stream, let hls, let tag):
+                    restrictedClients[tag] = Date().addingTimeInterval(Self.restrictedClientCooldown)
+                    if fallbackPartial == nil { fallbackPartial = stream }
+                    if fallbackHLS == nil, let hls { fallbackHLS = hls }
+                    lastError = Failure.badResponse(403)
+                    inFlight -= 1
+                    if nextClientIndex < orderedClients.count { launchNext() }
+                case .unprobed(let stream):
+                    if fallbackUnprobed == nil { fallbackUnprobed = stream }
+                    inFlight -= 1
+                    if nextClientIndex < orderedClients.count { launchNext() }
+                case .hls(let stream):
+                    if fallbackHLS == nil { fallbackHLS = stream }
+                    inFlight -= 1
+                    if !preferDirectFile, !hlsGraceScheduled {
+                        hlsGraceScheduled = true
+                        group.addTask {
+                            try? await Task.sleep(for: .milliseconds(hlsGraceMs))
+                            return .hlsGrace
                         }
                     }
-                    rememberStream(picked, for: videoId)
-                    #if DEBUG
-                    let totalMs = Int(Date().timeIntervalSince(clientStart) * 1000)
-                    NSLog("INNERTUBE_STREAM song=%@ client=%@ postMs=%d totalMs=%d isHLS=%d", videoId, client.tag, postMs, totalMs, picked.isHLS ? 1 : 0)
-                    #endif
-                    return picked
+                    if nextClientIndex < orderedClients.count { launchNext() }
+                case .failed(let failure):
+                    if case .some(.rateLimited) = failure { rateLimitFailure = failure }
+                    inFlight -= 1
+                    if nextClientIndex < orderedClients.count { launchNext() }
+                case .empty:
+                    lastError = Failure.noStream
+                    inFlight -= 1
+                    if nextClientIndex < orderedClients.count { launchNext() }
+                case .hedge:
+                    if inFlight > 0, inFlight < 3, nextClientIndex < orderedClients.count {
+                        launchNext()
+                        if nextClientIndex < orderedClients.count, inFlight < 3 {
+                            scheduleTick(hedgeDelayMs)
+                        }
+                    } else if inFlight > 0, nextClientIndex < orderedClients.count {
+                        scheduleTick(400)
+                    }
+                case .hlsGrace:
+                    if let hls = fallbackHLS {
+                        return finish(hls)
+                    }
                 }
-                lastError = Failure.noStream
-            } catch let error as Failure {
-                if case .rateLimited = error { throw error }
-                lastError = error
-            } catch {
-                lastError = error
             }
+            group.cancelAll()
+            return nil
+        }
+
+        if let outcome {
+            if !outcome.isHLS {
+                // HLS streams are not restricted and need no extra bookkeeping.
+                restrictedClients[outcome.clientName ?? ""] = nil
+            }
+            rememberStream(outcome, for: videoId)
+            #if DEBUG
+            let totalMs = Int(Date().timeIntervalSince(startedAt) * 1000)
+            NSLog("INNERTUBE_STREAM song=%@ client=%@ totalMs=%d isHLS=%d", videoId, outcome.clientName ?? "?", totalMs, outcome.isHLS ? 1 : 0)
+            #endif
+            return outcome
         }
         if preferDirectFile {
             if fallbackPartial != nil { throw Failure.badResponse(403) }
@@ -465,6 +567,8 @@ public actor Innertube {
             rememberStream(fallback, for: videoId)
             return fallback
         }
+        if let rateLimitFailure { throw rateLimitFailure }
+        try Task.checkCancellation()
         throw lastError
     }
 
@@ -479,7 +583,29 @@ public actor Innertube {
         return (200..<300).contains(code) ? true : nil
     }
 
+    /// Single-flight visitor session fetch. The actor keeps one task so a
+    /// search and a stream request never start two visitor requests at once.
+    private func startVisitorFetchIfNeeded() {
+        guard visitorData == nil, visitorTask == nil else { return }
+        visitorTask = Task { [weak self] in
+            guard let self else { return }
+            await self.fetchVisitorData()
+            await self.finishVisitorFetch()
+        }
+    }
+
+    private func finishVisitorFetch() async {
+        visitorTask = nil
+    }
+
     private func ensureVisitorData() async {
+        guard visitorData == nil else { return }
+        startVisitorFetchIfNeeded()
+        guard let task = visitorTask else { return }
+        await task.value
+    }
+
+    private func fetchVisitorData() async {
         guard visitorData == nil else { return }
         let body: [String: Any] = ["context": ["client": ["clientName": "WEB_REMIX", "clientVersion": Self.webRemixVersion, "hl": language, "gl": region]]]
         let headers = [
@@ -527,7 +653,7 @@ public actor Innertube {
     }
 
     private func postMusic(
-        _ endpoint: String, _ extras: [String: Any], query: [String: String] = [:], retry: RetryPolicy = .default
+        _ endpoint: String, _ extras: [String: Any], query: [String: String] = [:], retry: RetryPolicy = .default, interactive: Bool = false
     ) async throws -> JSON {
         var client: [String: Any] = ["clientName": "WEB_REMIX", "clientVersion": Self.webRemixVersion, "hl": language, "gl": region]
         if let visitorData { client["visitorData"] = visitorData }
@@ -542,7 +668,7 @@ public actor Innertube {
             "X-YouTube-Client-Version": Self.webRemixVersion,
         ]
         if let visitorData { headers["X-Goog-Visitor-Id"] = visitorData }
-        let json = try await post("\(Self.musicBase)/\(endpoint)", body: body, headers: headers, query: query, interactive: false, retry: retry)
+        let json = try await post("\(Self.musicBase)/\(endpoint)", body: body, headers: headers, query: query, interactive: interactive, retry: retry)
         if visitorData == nil, let value = json.o("responseContext").s("visitorData") { storeVisitorData(value) }
         return json
     }
@@ -558,7 +684,7 @@ public actor Innertube {
         let body: [String: Any] = ["context": ["client": client], "videoId": videoId, "contentCheckOk": true, "racyCheckOk": true]
         var headers = ["User-Agent": c.userAgent, "X-YouTube-Client-Name": c.id, "X-YouTube-Client-Version": c.version]
         if let visitorData { headers["X-Goog-Visitor-Id"] = visitorData }
-        return try await post("\(Self.youtubeBase)/player", body: body, headers: headers, query: [:], timeout: 4, interactive: true, retry: .none)
+        return try await post("\(Self.youtubeBase)/player", body: body, headers: headers, query: [:], timeout: 3, interactive: true, retry: .none)
     }
 
     private func post(
@@ -611,6 +737,53 @@ public actor Innertube {
             guard let json = JSON.parse(data) else { throw Failure.badResponse(code) }
             return json
         }
+    }
+}
+
+/// Remembers artist profile pictures (header images, avatars, saved artist
+/// photos) so album and single views can reject them at any size. Album and
+/// song views must only ever show real cover art.
+public enum ArtistArtworkRegistry {
+    private final class Storage: @unchecked Sendable {
+        private let lock = NSLock()
+        private var keys = Set<String>()
+
+        func register(_ key: String) {
+            lock.lock()
+            defer { lock.unlock() }
+            if keys.count > 6000 { keys.removeAll(keepingCapacity: true) }
+            keys.insert(key)
+        }
+
+        func contains(_ key: String) -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return keys.contains(key)
+        }
+    }
+
+    private static let storage = Storage()
+
+    public static func register(_ urlString: String?) {
+        guard let key = normalizedKey(urlString) else { return }
+        storage.register(key)
+    }
+
+    public static func isArtistArtwork(_ urlString: String?) -> Bool {
+        guard let key = normalizedKey(urlString) else { return false }
+        return storage.contains(key)
+    }
+
+    private static func normalizedKey(_ raw: String?) -> String? {
+        guard var value = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+        if value.hasPrefix("//") { value = "https:" + value }
+        if value.hasPrefix("http://") { value = "https://" + value.dropFirst("http://".count) }
+        if let hash = value.firstIndex(of: "#") { value = String(value[..<hash]) }
+        if let query = value.firstIndex(of: "?") { value = String(value[..<query]) }
+        if let equals = value.lastIndex(of: "="), let slash = value.lastIndex(of: "/"), equals > slash {
+            value = String(value[..<equals])
+        }
+        return value.lowercased()
     }
 }
 
@@ -771,16 +944,19 @@ public enum MusicRepository {
 
     public static func artist(_ browseId: String, forceRefresh: Bool = false) async throws -> ArtistPage {
         if !forceRefresh, let hit = await CatalogCache.shared.cachedArtist(browseId, allowStale: false) {
+            ArtistArtworkRegistry.register(hit.page.thumbnailUrl)
             return hit.page
         }
         do {
             return try await artistRequests.execute(key: browseId) {
                 let page = InnertubeParser.parseArtist(try await Innertube.shared.browse(browseId))
+                ArtistArtworkRegistry.register(page.thumbnailUrl)
                 await CatalogCache.shared.storeArtist(page, browseId: browseId)
                 return page
             }
         } catch {
             if !forceRefresh, let stale = await CatalogCache.shared.cachedArtist(browseId, allowStale: true) {
+                ArtistArtworkRegistry.register(stale.page.thumbnailUrl)
                 return stale.page
             }
             throw error

@@ -119,6 +119,7 @@ extension SearchEntity {
             isrc: nil,
             payload: .browse(item)
         )
+        if kind == .artist { ArtistArtworkRegistry.register(item.thumbnailUrl) }
     }
 
     init(savedCollection saved: SavedCollection) {
@@ -149,6 +150,7 @@ extension SearchEntity {
             isrc: nil,
             payload: .browse(item)
         )
+        if kind == .artist { ArtistArtworkRegistry.register(saved.thumbnailUrl) }
     }
 
     init(savedArtist artist: SearchSavedArtist) {
@@ -176,6 +178,7 @@ extension SearchEntity {
             isrc: nil,
             payload: .browse(item)
         )
+        ArtistArtworkRegistry.register(artist.thumbnailUrl)
     }
 
     init(localPlaylist playlist: LocalPlaylist) {

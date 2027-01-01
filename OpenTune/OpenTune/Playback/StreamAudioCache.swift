@@ -14,7 +14,9 @@ final class StreamAudioCache: @unchecked Sendable {
     private let directory: URL
     private let maxBytes: Int64 = 180 * 1024 * 1024
     private let maxEntries = 20
-    private let chunkSize: Int64 = 512 * 1024
+    // 256 KB chunks cut the time until the first bytes are ready while
+    // keeping the number of range requests low for long songs.
+    private let chunkSize: Int64 = 256 * 1024
 
     private var lengths: [String: Int64] = [:]
     private var expectedLengths: [String: Int64] = [:]

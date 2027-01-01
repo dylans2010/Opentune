@@ -86,7 +86,7 @@ public final class WFKWatchConnectivityAdapter {
                 privacy: manager.configuration.preferences.complicationPrivacy,
                 favoriteTemplateIDs: manager.configuration.favoriteTemplateIDs
             )
-            await manager.sync.enqueue(WFKSyncMessage(kind: .snapshotUpdate, snapshot: disabled, featureEnabled: false))
+            await manager.sync.enqueue(WFKSyncMessage(kind: .snapshotUpdate, featureEnabled: false, snapshot: disabled))
             await manager.sync.enqueue(WFKSyncMessage(kind: .hello, featureEnabled: false))
             drainIfPossible()
             return
@@ -99,7 +99,7 @@ public final class WFKWatchConnectivityAdapter {
         snapshot.activeFaceID = active?.id
         snapshot.activeFaceName = active?.name
         await manager.sync.enqueue(WFKSyncMessage(kind: .snapshotUpdate, snapshot: snapshot))
-        await manager.sync.enqueue(WFKSyncMessage(kind: .settingsUpdate, configuration: manager.configuration, featureEnabled: true))
+        await manager.sync.enqueue(WFKSyncMessage(kind: .settingsUpdate, featureEnabled: true, configuration: manager.configuration))
         await manager.sync.enqueue(WFKSyncMessage(kind: .hello, featureEnabled: true, favoriteTemplateIDs: manager.configuration.favoriteTemplateIDs))
         if includeDesigns, manager.configuration.preferences.syncSavedDesigns {
             for design in manager.designs {
@@ -282,8 +282,9 @@ public final class WFKWatchConnectivityAdapter {
             }
         }
         session.onWFKFile = { url, metadata in
+            let box = WSEUncheckedSendableBox(value: metadata)
             Task { @MainActor in
-                await WFKWatchConnectivityAdapter.shared.receiveFile(url: url, metadata: metadata)
+                await WFKWatchConnectivityAdapter.shared.receiveFile(url: url, metadata: box.value)
             }
         }
     }
@@ -364,10 +365,10 @@ public final class WFKWatchConnectivityAdapter {
                    !(await manager.storage.artworkExists(fileName: fileName)) {
                     enqueue(WFKSyncMessage(
                         kind: .artworkRequest,
+                        designID: design.id,
                         artworkID: reference.id,
                         artworkFileName: fileName,
-                        artworkDesignID: design.id,
-                        designID: design.id
+                        artworkDesignID: design.id
                     ))
                 }
             }

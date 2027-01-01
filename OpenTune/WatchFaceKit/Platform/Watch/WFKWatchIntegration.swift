@@ -21,7 +21,7 @@ enum WFKWatchRoute: String, Hashable {
         switch destination {
         case .watchFaceInstall: self = .install
         case .watchFaceList: self = .list
-        case .watchFaceRadio: self = .radio
+        case .radio: self = .radio
         case .statistics: self = .statistics
         case .favorites: self = .favorites
         case .recents: self = .recents

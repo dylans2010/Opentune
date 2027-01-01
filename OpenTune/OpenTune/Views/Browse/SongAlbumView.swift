@@ -1,9 +1,10 @@
 import OpenTuneCore
 import SwiftUI
 
-/// Album and playlist page. The header always shows the real album or song
-/// cover — never an artist picture. When the catalogue provider has no usable
-/// cover, the iTunes Search API resolves the release or track artwork.
+/// Album and playlist page. Every artwork comes from the cover resolver
+/// (iTunes, Deezer, Cover Art Archive) which returns real release or track
+/// covers only. Provider thumbnails are never shown here, so an artist picture
+/// can never appear for a single, album or playlist.
 struct SongAlbumView: View {
     @PlayerHandle private var player
     @EnvironmentObject private var library: Library
@@ -41,36 +42,18 @@ struct SongAlbumView: View {
         }
     }
 
-    /// Cover taken from the release's own tracks — a song thumbnail is album
-    /// artwork, never an artist photo.
-    private var trackCoverURL: String? {
-        guard let page else { return nil }
-        if BrowseType.of(browseId) == .album {
-            let title = page.title.isEmpty ? (initialTitle ?? "") : page.title
-            if let match = page.songs.first(where: {
-                guard let album = $0.albumName, !album.isEmpty, !title.isEmpty else { return false }
-                return FuzzyMatcher.normalize(album) == FuzzyMatcher.normalize(title)
-            }), let url = match.thumbnailUrl, !url.isEmpty {
-                return url
-            }
-        }
-        return page.songs.first(where: { !($0.thumbnailUrl ?? "").isEmpty })?.thumbnailUrl
+    /// Only real cover art is allowed here. Artist profile pictures are
+    /// rejected at every size, so a single, album or playlist can never show
+    /// one.
+    private func safeSongCover(_ url: String?) -> String? {
+        guard let url, !url.isEmpty, !ArtistArtworkRegistry.isArtistArtwork(url) else { return nil }
+        return url
     }
 
-    /// The provider's own cover for an album page. Playlist pages never use
-    /// their own thumbnail here because it can be an artist or collage image.
-    private var providerCoverURL: String? {
-        guard let page else { return nil }
-        if BrowseType.of(browseId) == .album, let url = page.thumbnailUrl, !url.isEmpty {
-            return url
-        }
-        return trackCoverURL
-    }
-
-    /// Final header artwork: iTunes release/track cover first when resolved,
-    /// then the provider cover taken from the release or its tracks.
+    /// Header artwork comes only from the cover resolver. Provider thumbnails
+    /// are never used here because they can be an artist picture.
     private var headerArtworkURL: String? {
-        itunesCoverURL ?? providerCoverURL ?? trackCoverURL
+        safeSongCover(itunesCoverURL)
     }
 
     private var albumTitle: String {
@@ -240,7 +223,11 @@ struct SongAlbumView: View {
                         ForEach(section.songs.indexed) { entry in
                             let i = entry.index
                             let song = entry.song
-                            SongRow(song: song, number: isAlbum ? (song.trackNumber ?? i + 1) : nil) {
+                            SongRow(
+                                song: song,
+                                number: isAlbum ? (song.trackNumber ?? i + 1) : nil,
+                                artworkURLOverride: safeSongCover(itunesCoverURL) ?? ""
+                            ) {
                                 player.play(displayedSongs, from: displayedSongs.firstIndex(where: { $0.videoId == song.videoId }) ?? i, source: collectionSource)
                             }
                         }
@@ -316,10 +303,15 @@ struct SongAlbumView: View {
             artist = first.artist
         }
         guard !title.isEmpty else { return }
+        // Only song or album requests are used here. Never an artist lookup.
         let request = SearchITunesArtworkRequest(kind: isAlbum ? .album : .song, title: title, artist: artist)
         let resolved = await SearchITunesArtworkStore.shared.resolve(request)
         guard !Task.isCancelled else { return }
-        itunesCoverURL = resolved
+        if let resolved, !ArtistArtworkRegistry.isArtistArtwork(resolved) {
+            itunesCoverURL = resolved
+        } else {
+            itunesCoverURL = nil
+        }
     }
 
     private func openMusicBrainzAlbumEditions(_ page: CollectionPage) {

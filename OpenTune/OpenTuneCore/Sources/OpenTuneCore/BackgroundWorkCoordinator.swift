@@ -62,6 +62,9 @@ public struct BackgroundSystemConditions: Equatable, Sendable {
     public var isOnline: Bool
     public var isConstrainedNetwork: Bool
     public var downloadConcurrencyCap: Int?
+    /// Set by the CPU safeguard when the app stays under heavy CPU load. It
+    /// pauses optional lanes so the system watchdog never ends the app.
+    public var isCPUPressured: Bool
 
     public init(
         isPlaybackActive: Bool = false,
@@ -71,7 +74,8 @@ public struct BackgroundSystemConditions: Equatable, Sendable {
         isLowPowerModeEnabled: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled,
         thermalStateRaw: Int = ProcessInfo.processInfo.thermalState.rawValue,
         isOnline: Bool = true,
-        isConstrainedNetwork: Bool = false
+        isConstrainedNetwork: Bool = false,
+        isCPUPressured: Bool = false
     ) {
         self.isPlaybackActive = isPlaybackActive
         self.isPlaybackStarting = isPlaybackStarting
@@ -81,6 +85,7 @@ public struct BackgroundSystemConditions: Equatable, Sendable {
         self.thermalStateRaw = thermalStateRaw
         self.isOnline = isOnline
         self.isConstrainedNetwork = isConstrainedNetwork
+        self.isCPUPressured = isCPUPressured
     }
 
     public var isThermallyConstrained: Bool {
@@ -88,7 +93,7 @@ public struct BackgroundSystemConditions: Equatable, Sendable {
     }
 
     public var shouldThrottleBackgroundWork: Bool {
-        isMemoryPressured || isLowPowerModeEnabled || isThermallyConstrained
+        isMemoryPressured || isLowPowerModeEnabled || isThermallyConstrained || isCPUPressured
     }
 }
 
@@ -209,7 +214,7 @@ public actor BackgroundWorkCoordinator {
 
     public func shouldAllowAutomaticPrefetch() -> Bool {
         refreshProcessConditions()
-        if conditions.isMemoryPressured || conditions.isLowPowerModeEnabled || conditions.isThermallyConstrained {
+        if conditions.isMemoryPressured || conditions.isLowPowerModeEnabled || conditions.isThermallyConstrained || conditions.isCPUPressured {
             return false
         }
         if !conditions.isOnline || conditions.isConstrainedNetwork {
@@ -220,10 +225,26 @@ public actor BackgroundWorkCoordinator {
 
     public func shouldAllowHeavyBackgroundAI() -> Bool {
         refreshProcessConditions()
-        if conditions.isMemoryPressured || conditions.isThermallyConstrained {
+        if conditions.isMemoryPressured || conditions.isThermallyConstrained || conditions.isCPUPressured {
             return false
         }
         return !conditions.isLowPowerModeEnabled && resourcePolicy.allowsHeavyBackgroundAI
+    }
+
+    /// CPU safeguard hook: pauses optional work and cancels running optional
+    /// tasks immediately while the app is over its CPU budget.
+    public func handleCPUPressure(active: Bool) {
+        guard conditions.isCPUPressured != active else { return }
+        conditions.isCPUPressured = active
+        if active {
+            cancelLane(.intelligence)
+            cancelLane(.lyrics)
+            cancelLane(.vocalSeparation)
+            cancelLane(.maintenance)
+            cancelLane(.artwork)
+        } else {
+            resumeEligibleWaiters()
+        }
     }
 
     public func schedule(
@@ -368,6 +389,9 @@ public actor BackgroundWorkCoordinator {
         if conditions.isPlaybackStarting && priority >= .backgroundRefresh {
             return false
         }
+        if conditions.isCPUPressured && priority >= .backgroundRefresh {
+            return false
+        }
         if (conditions.isUserInteracting || resourcePolicy.holdsDeferrableWork) && priority >= .aiAndTranslation {
             return false
         }
@@ -384,27 +408,28 @@ public actor BackgroundWorkCoordinator {
 
     private func builtInLimit(for lane: BackgroundWorkLane, priority: BackgroundWorkPriority) -> Int {
         let throttled = conditions.shouldThrottleBackgroundWork
+        let cpuPressed = conditions.isCPUPressured
         switch lane {
         case .playback, .visibleUI:
             return 8
         case .catalog:
-            return throttled ? 2 : 4
+            return cpuPressed ? 1 : (throttled ? 2 : 4)
         case .artwork:
-            return throttled ? 2 : 6
+            return cpuPressed ? 1 : (throttled ? 2 : 6)
         case .downloads:
             return throttled ? 1 : 2
         case .transfers:
-            return throttled ? 2 : 4
+            return cpuPressed ? 1 : (throttled ? 2 : 4)
         case .intelligence:
-            if conditions.isMemoryPressured { return 0 }
+            if conditions.isMemoryPressured || cpuPressed { return 0 }
             return (throttled || conditions.isPlaybackActive) ? 1 : 2
         case .lyrics:
-            return throttled ? 1 : 2
+            return cpuPressed ? 0 : (throttled ? 1 : 2)
         case .vocalSeparation:
-            if conditions.isMemoryPressured { return 0 }
+            if conditions.isMemoryPressured || cpuPressed { return 0 }
             return 1
         case .maintenance:
-            return throttled ? 1 : 1
+            return cpuPressed ? 0 : 1
         }
     }
 

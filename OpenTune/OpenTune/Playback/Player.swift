@@ -2964,6 +2964,7 @@ final class Player: ObservableObject {
 
     private nonisolated static func warmSearchStream(for song: Song) async {
         guard !StreamAudioCache.shared.isComplete(song.videoId) else { return }
+        guard await BackgroundWorkCoordinator.shared.shouldAllowAutomaticPrefetch() else { return }
         guard let stream = try? await Innertube.shared.stream(song.videoId), !stream.isHLS else { return }
         await StreamAudioCache.shared.prefetch(
             videoId: song.videoId,
@@ -2976,6 +2977,7 @@ final class Player: ObservableObject {
 
     private nonisolated static func cacheStream(for song: Song) async {
         guard !StreamAudioCache.shared.isComplete(song.videoId) else { return }
+        guard await BackgroundWorkCoordinator.shared.shouldAllowAutomaticPrefetch() else { return }
         guard let stream = try? await Innertube.shared.stream(song.videoId), !stream.isHLS else { return }
         await StreamAudioCache.shared.prefetch(
             videoId: song.videoId,
@@ -4255,7 +4257,9 @@ final class Player: ObservableObject {
             let asset = AVURLAsset(url: StreamResourceLoader.proxyURL(for: placeholder))
             asset.resourceLoader.setDelegate(resource, queue: .global(qos: .userInitiated))
             let item = AVPlayerItem(asset: asset)
-            item.preferredForwardBufferDuration = 4
+            // Small forward buffer: start playback as soon as the first chunks
+            // arrive instead of waiting for four seconds of audio.
+            item.preferredForwardBufferDuration = 1
             let tapAttempted = streamProcessingWanted
             let tap = tapAttempted ? await Self.makeTap(for: item) : nil
             return PreparedItem(
@@ -4293,7 +4297,9 @@ final class Player: ObservableObject {
             asset.resourceLoader.setDelegate(resource, queue: .global(qos: .userInitiated))
         }
         let item = AVPlayerItem(asset: asset)
-        item.preferredForwardBufferDuration = 4
+        // Small forward buffer: start playback as soon as the first chunks
+        // arrive instead of waiting for four seconds of audio.
+        item.preferredForwardBufferDuration = 1
         let quality = losslessAudio ? "high" : (netStatus.isCellular ? cellularQuality : wifiOnlyQuality)
         if let peak = Self.peakBitrate(for: quality) {
             item.preferredPeakBitRate = peak

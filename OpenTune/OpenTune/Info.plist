@@ -75,6 +75,30 @@
 				<string>com.listenify.style</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Listenify Watch Face Design</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.listenify.watchface.design</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Apple Watch Face</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.apple.watchface</string>
+			</array>
+		</dict>
 	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
@@ -148,10 +172,10 @@
 	<string>$(SPOTIFY_CLIENT_ID)</string>
 	<key>OTSpotifyRedirectURI</key>
 	<string>$(SPOTIFY_REDIRECT_URI)</string>
-	<key>PKSUPABASEANONKEY</key>
-	<string>sb_publishable_uY6mOVIs1obgOfgCtzOOvg_XIbEz50e</string>
 	<key>PKPATREONMANAGEMENTENABLED</key>
 	<false/>
+	<key>PKSUPABASEANONKEY</key>
+	<string>sb_publishable_uY6mOVIs1obgOfgCtzOOvg_XIbEz50e</string>
 	<key>PKSUPABASEURL</key>
 	<string>https://hgsnppteyotryzcslzvt.supabase.co</string>
 	<key>SKAdNetworkItems</key>
@@ -425,6 +449,27 @@
 				</array>
 			</dict>
 		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.json</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Listenify Watch Face Design</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.listenify.watchface.design</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>listenifyface</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/vnd.listenify.watchface+json</string>
+				</array>
+			</dict>
+		</dict>
 	</array>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
@@ -469,6 +514,23 @@
 				<key>public.mime-type</key>
 				<array>
 					<string>application/xspf+xml</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Apple Watch Face</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.apple.watchface</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>watchface</string>
 				</array>
 			</dict>
 		</dict>
