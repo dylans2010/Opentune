@@ -73,6 +73,7 @@ struct LyricsSettingsView: View {
 
     @AppStorage("lyrics.fontSize") private var lyricsSize = LyricsFontSize.medium.rawValue
     @AppStorage("player.lyricsPreview") private var lyricsPreview = true
+    @ObservedObject private var lockScreenLyrics = LockScreenLyricsManager.shared
 
     @AppStorage(LyricsTranslationManager.automaticTranslationDefaultsKey) private var automaticTranslation = true
     @AppStorage(LyricsTranslationManager.translationModeDefaultsKey) private var translationModeRaw = LyricsTranslationMode.originalAndTranslated.rawValue
@@ -109,6 +110,7 @@ struct LyricsSettingsView: View {
     var body: some View {
         Form {
             featureSection
+            lockScreenLyricsSection
             displaySection
             customizationSection
             liveActivitySection
@@ -189,6 +191,19 @@ struct LyricsSettingsView: View {
             NavigationLink(value: SettingsDestination.lyricsCustomization) {
                 Label("Lyrics Customization", systemImage: "text.quote")
             }
+        }
+    }
+
+    @ViewBuilder
+    private var lockScreenLyricsSection: some View {
+        Section {
+            Toggle("Show Lyrics on Lock Screen", isOn: Binding(
+                get: { lockScreenLyrics.isEnabled },
+                set: { lockScreenLyrics.setEnabled($0) }
+            ))
+            .accessibilityIdentifier("lyrics-lock-screen-toggle")
+        } footer: {
+            Text("Replaces the artist name in the system Now Playing controls with the current lyric line. The line updates as the song plays.")
         }
     }
 

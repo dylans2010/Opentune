@@ -35,6 +35,7 @@ struct PlayerCheckButton: View {
     var onAddToPlaylist: (() -> Void)? = nil
 
     private var isLiked: Bool { library.isLiked(song) }
+    private var isInLibrary: Bool { library.isLiked(song) || library.isSavedSong(song) }
 
     var body: some View {
         Button {
@@ -45,7 +46,7 @@ struct PlayerCheckButton: View {
                 library.toggleLike(song)
             }
         } label: {
-            Image(systemName: "checkmark")
+            Image(systemName: isInLibrary ? "checkmark" : "plus")
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(isLiked ? Color.black.opacity(0.78) : inactiveTint)
                 .frame(width: 32, height: 32)

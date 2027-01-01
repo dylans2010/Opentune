@@ -81,6 +81,7 @@ struct OpenTuneApp: App {
         WFKAppIntegration.bootstrap(library: library, player: player)
         AdKitListenifyBridge.shared.start(player: player, library: library)
         LyricsLiveActivityController.shared.attach(player: player)
+        LockScreenLyricsManager.shared.attach(player: player)
         let siriManager = SiriManager(player: player, library: library)
         siriManager.social = social
         AppDependencyManager.shared.add(dependency: siriManager)
@@ -125,6 +126,38 @@ struct OpenTuneApp: App {
         // real library import path, then ask the watch engine to sync it. Used
         // to test stand-alone playback on the watch.
         let launchArgs = ProcessInfo.processInfo.arguments
+        if launchArgs.contains("-LockScreenLyricsDemo"),
+           let index = launchArgs.firstIndex(of: "-LockScreenLyricsDemoAudio"),
+           index + 1 < launchArgs.count {
+            let audioPath = launchArgs[index + 1]
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2))
+                LockScreenLyricsManager.shared.setEnabled(true)
+                if let demo = try? await library.importLocalAudio(from: URL(fileURLWithPath: audioPath)) {
+                    let seeded = Lyrics.synced([
+                        LyricLine(startMs: 0, endMs: 5_000, text: "Listenify Lock Screen demo"),
+                        LyricLine(startMs: 5_000, endMs: 10_000, text: "Lyrics in the system player"),
+                        LyricLine(startMs: 10_000, endMs: 15_000, text: "The artist name becomes the line"),
+                        LyricLine(startMs: 15_000, endMs: 20_000, text: "And it updates as the song goes"),
+                        LyricLine(startMs: 20_000, endMs: 25_000, text: "Line five is playing now"),
+                        LyricLine(startMs: 25_000, endMs: 30_000, text: "Line six keeps the lock screen live"),
+                        LyricLine(startMs: 30_000, endMs: 35_000, text: "Line seven follows the music"),
+                        LyricLine(startMs: 35_000, endMs: 40_000, text: "Line eight ends the demo"),
+                    ], source: "Demo")
+                    await LyricsCache.shared.set(seeded, for: demo.videoId)
+                    player.play([demo], source: .named("Lock Screen Lyrics Demo", icon: "lock"))
+                    try? await Task.sleep(for: .seconds(2))
+                    NotificationCenter.default.post(name: .openTuneShowNowPlaying, object: nil)
+                }
+            }
+        }
+        if launchArgs.contains("-OpenAppFeaturesDemo") {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(4))
+                PlayerTransitionCoordinator.shared.dismissImmediately()
+                SiriNavigator.shared.open(tab: .home, [.settings(.lyrics)])
+            }
+        }
         // Simulator validation hook: suppress "What's New" sheets that would
         // otherwise cover the pairing screen during the automated run.
         if launchArgs.contains("-WSESkipWhatsNew") {

@@ -196,6 +196,7 @@ enum FeatureFlags {
     static let featureFlagInspector = "com.Listenify.FeatureFlagInspector.isEnabled"
     static let songToNote = "com.Listenify.SongToNote.isEnabled"
     static let playerSongNavigation = "com.Listenify.PlayerSongNavigation.isEnabled"
+    static let lockScreenLyrics = "com.Listenify.LockScreenLyrics.isEnabled"
     static let playerTransitions = "com.listenify.PlayerTransitions.isEnabled"
     static let paidPlans = "com.Listenify.PaidPlans.isEnabled"
 

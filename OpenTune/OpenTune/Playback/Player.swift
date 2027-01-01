@@ -1028,6 +1028,10 @@ final class Player: ObservableObject {
     func localURL(for song: Song) -> URL? { library.offline(song.videoId)?.url }
 
     var current: Song? { queueState.current }
+    /// Optional artist text for the system Now Playing metadata. When set by
+    /// `LockScreenLyricsManager`, it replaces the artist name shown on the Lock
+    /// Screen and in Control Center. Nil keeps the real artist.
+    var nowPlayingArtistOverride: ((Song?) -> String?)?
     @Published private(set) var currentISRC: String?
     var currentSongISRC: String? { currentISRC }
 
@@ -1102,7 +1106,7 @@ final class Player: ObservableObject {
     private let audioEnginePlayer = AudioEnginePlayer()
     private var isUsingAudioEngine = false
     private var radioSuspended = false
-    private let library: Library
+    let library: Library
 
     private var timeObserver: Any?
     private var timeControlCancellable: AnyCancellable?
@@ -1414,6 +1418,10 @@ final class Player: ObservableObject {
 
     private func refreshPlaybackSessionStatus() {
         status.hasActivePlaybackSession = current != nil && !playbackSessionEnded
+    }
+
+    func setNowPlayingArtistProvider(_ provider: @escaping (Song?) -> String?) {
+        nowPlayingArtistOverride = provider
     }
 
     /// Re-resolve the current song's lyrics through the updated source
@@ -5694,7 +5702,7 @@ final class Player: ObservableObject {
         updateNowPlaying()
     }
 
-    private func updateNowPlaying() {
+    func updateNowPlaying() {
         defer { AppPlaybackBridge.shared.syncWidgetSnapshot() }
         guard !RadioPlaybackManager.shared.isActive else { return }
         if isPlaying { publishedPlaybackSinceLaunch = true }
@@ -5715,7 +5723,7 @@ final class Player: ObservableObject {
         }
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: song.title,
-            MPMediaItemPropertyArtist: song.artist,
+            MPMediaItemPropertyArtist: nowPlayingArtistOverride?(song) ?? song.artist,
             MPMediaItemPropertyPlaybackDuration: duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: precisePosition,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(speed) : 0.0,
