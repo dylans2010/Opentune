@@ -124,6 +124,7 @@ public actor BackgroundWorkCoordinator {
     private var resourcePolicy = BackgroundResourcePolicy.unrestricted
     private var activeByLane: [BackgroundWorkLane: Int] = [:]
     private var waiters: [Waiter] = []
+    private var conditionSubscribers: [UUID: AsyncStream<BackgroundSystemConditions>.Continuation] = [:]
     private var registeredTasks: [String: (id: UUID, lane: BackgroundWorkLane, task: Task<Void, Never>)] = [:]
     private var sequence: UInt64 = 0
     private var completedCount = 0
@@ -136,6 +137,28 @@ public actor BackgroundWorkCoordinator {
     public func currentConditions() -> BackgroundSystemConditions {
         refreshProcessConditions()
         return conditions
+    }
+
+    public func conditionUpdates() -> AsyncStream<BackgroundSystemConditions> {
+        let id = UUID()
+        let current = conditions
+        return AsyncStream { continuation in
+            continuation.yield(current)
+            conditionSubscribers[id] = continuation
+            continuation.onTermination = { [weak self] _ in
+                Task { await self?.removeConditionSubscriber(id: id) }
+            }
+        }
+    }
+
+    private func publishConditions() {
+        for continuation in conditionSubscribers.values {
+            continuation.yield(conditions)
+        }
+    }
+
+    private func removeConditionSubscriber(id: UUID) {
+        conditionSubscribers.removeValue(forKey: id)
     }
 
     public func diagnostics() -> BackgroundWorkDiagnostics {
@@ -151,6 +174,7 @@ public actor BackgroundWorkCoordinator {
 
     public func setPlaybackState(active: Bool, starting: Bool = false) {
         conditions.isPlaybackActive = active
+        defer { publishConditions() }
         conditions.isPlaybackStarting = starting
         playbackStartupResetTask?.cancel()
         if starting {
@@ -166,6 +190,7 @@ public actor BackgroundWorkCoordinator {
     private func clearPlaybackStarting() {
         guard conditions.isPlaybackStarting else { return }
         conditions.isPlaybackStarting = false
+        publishConditions()
         resumeEligibleWaiters()
     }
 
@@ -188,6 +213,7 @@ public actor BackgroundWorkCoordinator {
         guard policy != resourcePolicy else { return }
         resourcePolicy = policy
         conditions.downloadConcurrencyCap = policy.downloadConcurrencyCap
+        publishConditions()
         resumeEligibleWaiters()
     }
 
@@ -198,11 +224,13 @@ public actor BackgroundWorkCoordinator {
     public func setNetworkState(online: Bool, constrained: Bool) {
         conditions.isOnline = online
         conditions.isConstrainedNetwork = constrained
+        publishConditions()
         resumeEligibleWaiters()
     }
 
     public func handleMemoryPressure(active: Bool) {
         conditions.isMemoryPressured = active
+        publishConditions()
         if active {
             cancelLane(.artwork)
             cancelLane(.intelligence)
@@ -236,6 +264,7 @@ public actor BackgroundWorkCoordinator {
     public func handleCPUPressure(active: Bool) {
         guard conditions.isCPUPressured != active else { return }
         conditions.isCPUPressured = active
+        publishConditions()
         if active {
             cancelLane(.intelligence)
             cancelLane(.lyrics)
@@ -434,8 +463,12 @@ public actor BackgroundWorkCoordinator {
     }
 
     private func refreshProcessConditions() {
+        let wasThrottled = conditions.shouldThrottleBackgroundWork
         conditions.isLowPowerModeEnabled = ProcessInfo.processInfo.isLowPowerModeEnabled
         conditions.thermalStateRaw = ProcessInfo.processInfo.thermalState.rawValue
+        if wasThrottled != conditions.shouldThrottleBackgroundWork {
+            publishConditions()
+        }
     }
 
     private static func taskPriority(for priority: BackgroundWorkPriority) -> TaskPriority {

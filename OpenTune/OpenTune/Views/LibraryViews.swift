@@ -730,14 +730,7 @@ struct LibraryView: View {
         case .artists:
             artistsView
         case .liked, .favorites:
-            songSectionView(
-                songs: memoizedSongs("liked") { filteredAndSorted(library.liked) },
-                emptySystemImage: searchText.isEmpty ? "heart" : "magnifyingglass",
-                emptyTitle: searchText.isEmpty ? "No liked songs yet" : "No matching liked songs",
-                emptyMessage: searchText.isEmpty
-                    ? "Tap the heart in the player to keep a song here."
-                    : "Try a different song, artist, or album."
-            )
+            LocalPlaylistView(id: LocalPlaylist.likedSongsID, showsDelete: false)
         case .downloads:
             downloadsView
         case .offline:
@@ -905,7 +898,7 @@ struct LibraryView: View {
                 List {
                     if let likedPlaylist {
                         Section {
-                            playlistRow(likedPlaylist)
+                            likedPlaylistRow(likedPlaylist)
                         }
                     }
 
@@ -1041,7 +1034,11 @@ struct LibraryView: View {
 
     private func playlistGridCard(_ playlist: LocalPlaylist) -> some View {
         Button {
-            openRoute?(.playlist(id: playlist.id))
+            if playlist.isLikedSongs {
+                openLikedPlaylist()
+            } else {
+                openRoute?(.playlist(id: playlist.id))
+            }
         } label: {
             VStack(alignment: usesCircleCards ? .center : .leading, spacing: AppSpacing.xs) {
                 PlaylistCover(playlist: playlist, corner: usesCircleCards ? 0 : AppRadius.md)
@@ -1097,34 +1094,21 @@ struct LibraryView: View {
         }
     }
 
+    private func likedPlaylistRow(_ playlist: LocalPlaylist) -> some View {
+        Button {
+            openLikedPlaylist()
+        } label: {
+            playlistRowLabel(playlist)
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(Color.clear)
+    }
+
     private func playlistRow(_ playlist: LocalPlaylist) -> some View {
         Button {
             openRoute?(.playlist(id: playlist.id))
         } label: {
-            HStack(spacing: AppSpacing.sm) {
-                PlaylistCover(playlist: playlist)
-                    .frame(width: 56, height: 56)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(playlist.name)
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(AppTheme.primaryText)
-                        .lineLimit(1)
-                    Text(songCount(playlist.songs.count))
-                        .font(.subheadline)
-                        .foregroundStyle(AppTheme.subtle)
-                }
-                Spacer()
-                if playlist.isPinned {
-                    Image(systemName: "pin.fill")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(AppTheme.textAccent)
-                        .accessibilityLabel("Pinned")
-                }
-                Image(systemName: "chevron.forward")
-                    .font(.caption)
-                    .foregroundStyle(AppTheme.subtle)
-            }
-            .contentShape(Rectangle())
+            playlistRowLabel(playlist)
         }
         .buttonStyle(.plain)
         .listRowBackground(Color.clear)
@@ -1144,6 +1128,37 @@ struct LibraryView: View {
                 }
             }
         }
+    }
+
+    private func playlistRowLabel(_ playlist: LocalPlaylist) -> some View {
+        HStack(spacing: AppSpacing.sm) {
+            PlaylistCover(playlist: playlist)
+                .frame(width: 56, height: 56)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(playlist.name)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(AppTheme.primaryText)
+                    .lineLimit(1)
+                Text(songCount(playlist.songs.count))
+                    .font(.subheadline)
+                    .foregroundStyle(AppTheme.subtle)
+            }
+            Spacer()
+            if playlist.isPinned {
+                Image(systemName: "pin.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.textAccent)
+                    .accessibilityLabel("Pinned")
+            }
+            Image(systemName: "chevron.forward")
+                .font(.caption)
+                .foregroundStyle(AppTheme.subtle)
+        }
+        .contentShape(Rectangle())
+    }
+
+    private func openLikedPlaylist() {
+        openRoute?(.playlist(id: LocalPlaylist.likedSongsID))
     }
 
     @ViewBuilder
@@ -3878,6 +3893,16 @@ struct LocalPlaylistView: View {
         }
     }
     @State private var activeSheet: Sheet?
+    let showsDelete: Bool
+
+    init(id: String, showsDelete: Bool = true) {
+        self.id = id
+        self.showsDelete = showsDelete
+    }
+
+    private var allowsDeletion: Bool {
+        showsDelete && library.playlist(id)?.isLikedSongs != true
+    }
 
     var body: some View {
         Group {
@@ -3922,8 +3947,12 @@ struct LocalPlaylistView: View {
                 }
             }
         }
-        .confirmationDialog("Delete this playlist?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .confirmationDialog("Delete this playlist?", isPresented: Binding(
+            get: { allowsDeletion && confirmDelete },
+            set: { confirmDelete = $0 }
+        ), titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
+                guard allowsDeletion else { return }
                 library.deletePlaylist(id)
                 dismiss()
             }
@@ -3933,6 +3962,7 @@ struct LocalPlaylistView: View {
     @ViewBuilder
     private func playlistContent(_ p: LocalPlaylist) -> some View {
         let isLiked = p.isLikedSongs
+        let showsDelete = showsDelete
         let source: PlaybackSource = isLiked ? .named(String(localized: "Liked Songs"), icon: "heart.fill") : .route(title: p.name, icon: "music.note.list", route: .playlist(id: id))
         let duplicates = isLiked ? [] : library.duplicateTracks(in: id)
         let visibleSongs = filteredSongs(p.songs)
@@ -3956,8 +3986,8 @@ struct LocalPlaylistView: View {
                         },
                         onPlay: { player.play(p.songs, source: source) },
                         onShuffle: { ShuffleModePresenter.shared.activate(for: player, songs: p.songs, source: source) },
-                        onDownload: isLiked ? nil : { library.downloadPlaylist(p) },
-                        onRemoveDownloads: isLiked ? nil : { library.removeDownloads(forPlaylist: p.id, excluding: player.current.map { [$0.videoId] } ?? []) }
+                        onDownload: { library.downloadPlaylist(p) },
+                        onRemoveDownloads: { library.removeDownloads(forPlaylist: p.id, excluding: player.current.map { [$0.videoId] } ?? []) }
                     )
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
@@ -4038,10 +4068,9 @@ struct LocalPlaylistView: View {
                         .listRowSeparator(.hidden)
                         .id(song.videoId)
                     }
-                    .onDelete { offsets in
-                        guard !isLiked else { return }
+                    .onDelete(perform: allowsDeletion && !isLiked ? { offsets in
                         library.remove(offsets.map { visibleSongs[$0].videoId }, from: id)
-                    }
+                    } : nil)
                     .onMove(perform: searchText.isEmpty ? { from, to in
                         var songs = p.songs
                         songs.move(fromOffsets: from, toOffset: to)
@@ -4113,7 +4142,7 @@ struct LocalPlaylistView: View {
                                 .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
                         }
                     }
-                    if !isLiked {
+                    if !isLiked, showsDelete {
                     ToolbarItem(placement: .navigationBarTrailing) {
                         Menu {
                             Button {

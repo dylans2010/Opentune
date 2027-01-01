@@ -192,6 +192,7 @@ public actor DownloadManager {
     private var activeTasks: [String: Task<Void, Never>] = [:]
     private var cancellationBoxes: [String: SongDownloader.Cancellation] = [:]
     private var networkWatchTask: Task<Void, Never>?
+    private var coordinatorWatchTask: Task<Void, Never>?
     private var resumed = false
     private var backgroundRefreshScheduled = false
     private var automaticGate: AutomaticGate?
@@ -294,6 +295,7 @@ public actor DownloadManager {
 
     public func start() async {
         startNetworkObserverIfNeeded()
+        startCoordinatorObserverIfNeeded()
         await resumeOnLaunch()
         await pump()
     }
@@ -305,7 +307,18 @@ public actor DownloadManager {
                 guard !Task.isCancelled, let self else { return }
                 if status.isConnected {
                     await self.wakeConnectivityPausedJobs(isWiFi: status.isWiFi)
+                    await self.pump()
                 }
+            }
+        }
+    }
+
+    private func startCoordinatorObserverIfNeeded() {
+        guard coordinatorWatchTask == nil else { return }
+        coordinatorWatchTask = Task { [weak self] in
+            for await _ in await BackgroundWorkCoordinator.shared.conditionUpdates() {
+                guard !Task.isCancelled, let self else { return }
+                await self.pump()
             }
         }
     }
@@ -889,7 +902,7 @@ public actor DownloadManager {
     private func pump() async {
         guard resumed else { return }
         let conditions = await BackgroundWorkCoordinator.shared.currentConditions()
-        let allowed = DownloadScheduler.effectiveConcurrency(base: maxConcurrentJobs, conditions: conditions)
+        let allowed = min(maxConcurrentJobs, DownloadScheduler.effectiveConcurrency(base: maxConcurrentJobs, conditions: conditions))
         if allowed > 0 {
             while activeTasks.count < allowed {
                 let allJobs = await jobStore.all()
