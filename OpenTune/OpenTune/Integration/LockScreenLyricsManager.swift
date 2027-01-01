@@ -88,9 +88,8 @@ final class LockScreenLyricsManager: ObservableObject {
     /// Returns the lyric line that should replace the artist name in the
     /// system Now Playing metadata, or nil to keep the real artist.
     func artistOverride(for song: Song?) -> String? {
-        guard isEnabled, let song else { return nil }
-        let position = player?.position ?? 0
-        return activeLine(for: song, position: position)
+        guard isEnabled, let song, let player, player.current?.videoId == song.videoId else { return nil }
+        return activeLine(for: song, position: player.position)
     }
 
     /// The literal active synced line at `position`, or nil when the song has
@@ -112,7 +111,7 @@ final class LockScreenLyricsManager: ObservableObject {
     }
 
     private func lyricsFor(_ song: Song) -> Lyrics? {
-        guard let player, let lyrics = player.lyrics, player.current?.videoId == song.videoId else {
+        guard let player, player.current?.videoId == song.videoId, let lyrics = player.lyrics else {
             return nil
         }
         return lyrics
@@ -203,13 +202,13 @@ final class LockScreenLyricsManager: ObservableObject {
             return
         }
         let line = activeLine(for: song, position: player.position)
-        if line != currentLine {
+        if currentLine != line {
             currentLine = line
         }
         let changedSong = lastAppliedVideoID != song.videoId
         let changedLine = lastAppliedLine != line
         guard force || changedSong || changedLine else { return }
-        guard canWriteNowPlaying() else { return }
+        guard canWriteNowPlaying(), player.hasPublishedNowPlayingSession else { return }
         lastAppliedVideoID = song.videoId
         lastAppliedLine = line
         writeArtistToNowPlaying(line ?? song.artist, for: song, position: player.position)
@@ -218,6 +217,7 @@ final class LockScreenLyricsManager: ObservableObject {
     private func canWriteNowPlaying() -> Bool {
         !RadioPlaybackManager.shared.isActive
     }
+
 
     private func writeArtistToNowPlaying(_ artist: String, for song: Song, position: Double) {
         guard !isApplying else { return }
